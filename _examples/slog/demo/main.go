@@ -23,4 +23,8 @@ func main() {
 	logger.Info("This is an info message")
 	logger.Warn("This is a warning message")
 	logger.Error("This is an error message")
+
+	// Attributes bound with With are printed on every record of the derived
+	// logger, and chained With calls add to them.
+	logger.With("request_id", "abc123").With("user", "alice").Info("Request handled")
 }
