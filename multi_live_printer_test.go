@@ -162,6 +162,8 @@ func TestMultiPrinter_StopResetsBuffersForRestart(t *testing.T) {
 	started, err := multi.Start()
 	require.NoError(t, err)
 
+	defer started.Stop()
+
 	fmt.Fprint(firstWriter, "first run")
 	waitForFrameLines(t, buf, []string{"first run"})
 
@@ -180,10 +182,8 @@ func TestMultiPrinter_StopResetsBuffersForRestart(t *testing.T) {
 	// new writer's output, not the buffers from the previous run.
 	secondWriter := multi.NewWriter()
 
-	started, err = multi.Start()
+	_, err = multi.Start()
 	require.NoError(t, err)
-
-	defer started.Stop()
 
 	fmt.Fprint(secondWriter, "second run")
 	waitForFrameLines(t, buf, []string{"second run"})
