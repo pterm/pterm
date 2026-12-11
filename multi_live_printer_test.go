@@ -153,6 +153,42 @@ func TestMultiPrinter_LivePrintersRenderInside(t *testing.T) {
 	})
 }
 
+func TestMultiPrinter_StopResetsBuffersForRestart(t *testing.T) {
+	buf := &fdBuffer{}
+	multi := pterm.DefaultMultiPrinter.WithWriter(buf).WithUpdateDelay(time.Millisecond * 5)
+
+	firstWriter := multi.NewWriter()
+
+	started, err := multi.Start()
+	require.NoError(t, err)
+
+	defer started.Stop()
+
+	fmt.Fprint(firstWriter, "first run")
+	waitForFrameLines(t, buf, []string{"first run"})
+
+	_, err = started.Stop()
+	require.NoError(t, err)
+
+	// Stopping an already stopped MultiPrinter must be a no-op and leave
+	// the previously rendered output untouched.
+	buf.Reset()
+
+	_, err = started.Stop()
+	require.NoError(t, err)
+	assert.Empty(t, buf.String())
+
+	// Starting the MultiPrinter again with a new writer must only render the
+	// new writer's output, not the buffers from the previous run.
+	secondWriter := multi.NewWriter()
+
+	_, err = multi.Start()
+	require.NoError(t, err)
+
+	fmt.Fprint(secondWriter, "second run")
+	waitForFrameLines(t, buf, []string{"second run"})
+}
+
 // TestLivePrinter_StartStopContract verifies the shared live printer
 // lifecycle for all four live printers: Start returns the started instance
 // (leaving the original untouched where Start forks a copy), the activity
