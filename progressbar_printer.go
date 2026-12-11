@@ -509,9 +509,31 @@ func (p *ProgressbarPrinter) Add(count int) *ProgressbarPrinter {
 	return p
 }
 
+// cursorForWriter returns a Cursor bound to w (falling back to the package
+// default writer when w is nil) if w implements cursor.Writer and styled output
+// is enabled. Otherwise it returns nil so cursor control codes are not leaked
+// to os.Stdout.
+func cursorForWriter(w io.Writer) *cursor.Cursor {
+	if !outputEnabled() || rawOutput() {
+		return nil
+	}
+
+	if w == nil {
+		w = getDefaultWriter()
+	}
+
+	if cw, ok := w.(cursor.Writer); ok {
+		return cursor.NewCursor().WithWriter(cw)
+	}
+
+	return nil
+}
+
 // Start the ProgressbarPrinter.
 func (p ProgressbarPrinter) Start(title ...any) (*ProgressbarPrinter, error) {
-	cursor.Hide()
+	if c := cursorForWriter(p.Writer); c != nil {
+		c.Hide()
+	}
 
 	// Allocate the runtime mutex eagerly so the rerender goroutine and any
 	// subsequent user calls share the same lock without racing on lazy init.
@@ -557,7 +579,9 @@ func (p *ProgressbarPrinter) Stop() (*ProgressbarPrinter, error) {
 		task.Stop()
 	}
 
-	cursor.Show()
+	if c := cursorForWriter(writer); c != nil {
+		c.Show()
+	}
 
 	if !wasActive {
 		return p, nil
