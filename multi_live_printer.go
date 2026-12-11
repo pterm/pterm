@@ -102,6 +102,7 @@ func (p MultiPrinter) WithUpdateDelay(delay time.Duration) *MultiPrinter {
 
 // NewWriter returns a new writer that can be passed to a live printer
 // (e.g. via WithWriter) so its output is rendered inside the MultiPrinter.
+// Writers only last until Stop, so request new ones before restarting.
 func (p *MultiPrinter) NewWriter() io.Writer {
 	p.lock()
 	defer p.unlock()
@@ -178,6 +179,9 @@ func (p *MultiPrinter) Start() (*MultiPrinter, error) {
 }
 
 // Stop stops the MultiPrinter and all its registered live printers.
+// It detaches every writer returned by NewWriter, so a later Start renders
+// only writers created after this call. Stopping a stopped MultiPrinter does
+// nothing.
 func (p *MultiPrinter) Stop() (*MultiPrinter, error) {
 	p.lock()
 
