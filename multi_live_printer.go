@@ -180,6 +180,13 @@ func (p *MultiPrinter) Start() (*MultiPrinter, error) {
 // Stop stops the MultiPrinter and all its registered live printers.
 func (p *MultiPrinter) Stop() (*MultiPrinter, error) {
 	p.lock()
+
+	if !p.IsActive {
+		p.unlock()
+
+		return p, nil
+	}
+
 	p.IsActive = false
 	task := p.updateTask
 	p.updateTask = nil
@@ -198,10 +205,13 @@ func (p *MultiPrinter) Stop() (*MultiPrinter, error) {
 		_, _ = printer.GenericStop()
 	}
 
-	// Repaint once more so the printers' final output is visible.
+	// Repaint once more so the printers' final output is visible, then reset
+	// buffers and area state so a subsequent Start begins fresh.
 	p.lock()
 	p.area.Update(p.getStringLocked())
 	_ = p.area.Stop()
+	p.buffers = nil
+	p.area = AreaPrinter{}
 	p.unlock()
 
 	return p, nil
