@@ -2,12 +2,14 @@ package pterm_test
 
 import (
 	"fmt"
+	"os"
 	"regexp"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
 
+	"atomicgo.dev/cursor"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -415,4 +417,108 @@ func TestProgressbarPrinter_RawOutputPrintsPlainTitle(t *testing.T) {
 	out := buf.String()
 	assert.Contains(t, out, "raw title\n", "raw output must print the title as a plain line")
 	assert.NotContains(t, out, "\x1b[", "raw output must not contain escape codes")
+}
+
+func TestProgressbarPrinter_CursorUsesCustomWriter(t *testing.T) {
+	defaultCursorBuf := &areaWriter{}
+	cursor.SetTarget(defaultCursorBuf)
+	t.Cleanup(func() { cursor.SetTarget(os.Stdout) })
+
+	customBuf := &areaWriter{}
+
+	p, err := plainHalfBar().WithWriter(customBuf).Start()
+	require.NoError(t, err)
+
+	_, err = p.Stop()
+	require.NoError(t, err)
+
+	assert.Empty(t, defaultCursorBuf.String(), "cursor control sequences must not leak to the global default stdout cursor")
+
+	if runtime.GOOS != "windows" {
+		out := customBuf.String()
+		assert.Contains(t, out, "\x1b[?25l", "Start must hide the cursor on the configured writer")
+		assert.Contains(t, out, "\x1b[?25h", "Stop must show the cursor on the configured writer")
+	}
+}
+
+func TestProgressbarPrinter_CursorSkippedForNonCursorWriter(t *testing.T) {
+	defaultCursorBuf := &areaWriter{}
+	cursor.SetTarget(defaultCursorBuf)
+	t.Cleanup(func() { cursor.SetTarget(os.Stdout) })
+
+	buf := &syncBuffer{}
+
+	p, err := plainHalfBar().WithWriter(buf).Start()
+	require.NoError(t, err)
+
+	_, err = p.Stop()
+	require.NoError(t, err)
+
+	assert.Empty(t, defaultCursorBuf.String(), "non-cursor writers must not fall back to writing cursor sequences to stdout")
+}
+
+func TestProgressbarPrinter_CursorFallsBackToDefaultOutputWhenWriterNil(t *testing.T) {
+	defaultCursorBuf := &areaWriter{}
+	cursor.SetTarget(defaultCursorBuf)
+	t.Cleanup(func() { cursor.SetTarget(os.Stdout) })
+
+	defaultOut := &areaWriter{}
+	pterm.SetDefaultOutput(defaultOut)
+	t.Cleanup(setupStdoutCapture)
+
+	p, err := plainHalfBar().WithWriter(nil).Start()
+	require.NoError(t, err)
+
+	_, err = p.Stop()
+	require.NoError(t, err)
+
+	assert.Empty(t, defaultCursorBuf.String(), "nil Writer must use SetDefaultOutput rather than the global cursor target")
+
+	if runtime.GOOS != "windows" {
+		out := defaultOut.String()
+		assert.Contains(t, out, "\x1b[?25l", "Start must hide the cursor on the default output writer")
+		assert.Contains(t, out, "\x1b[?25h", "Stop must show the cursor on the default output writer")
+	}
+}
+
+func TestProgressbarPrinter_CursorSkippedWhenRawOrDisabled(t *testing.T) {
+	t.Run("raw output", func(t *testing.T) {
+		defaultCursorBuf := &areaWriter{}
+		cursor.SetTarget(defaultCursorBuf)
+		t.Cleanup(func() { cursor.SetTarget(os.Stdout) })
+
+		restoreGlobalStyling(t)
+		pterm.DisableStyling()
+
+		customBuf := &areaWriter{}
+
+		p, err := plainHalfBar().WithWriter(customBuf).Start()
+		require.NoError(t, err)
+
+		_, err = p.Stop()
+		require.NoError(t, err)
+
+		assert.Empty(t, defaultCursorBuf.String(), "raw output must not leak cursor escape codes to stdout")
+		assert.NotContains(t, customBuf.String(), "\x1b[", "raw output must not emit cursor escape codes")
+	})
+
+	t.Run("disabled output", func(t *testing.T) {
+		defaultCursorBuf := &areaWriter{}
+		cursor.SetTarget(defaultCursorBuf)
+		t.Cleanup(func() { cursor.SetTarget(os.Stdout) })
+
+		pterm.DisableOutput()
+		t.Cleanup(pterm.EnableOutput)
+
+		customBuf := &areaWriter{}
+
+		p, err := plainHalfBar().WithWriter(customBuf).Start()
+		require.NoError(t, err)
+
+		_, err = p.Stop()
+		require.NoError(t, err)
+
+		assert.Empty(t, defaultCursorBuf.String(), "disabled output must not leak cursor escape codes to stdout")
+		assert.Empty(t, customBuf.String(), "disabled output must not emit cursor escape codes")
+	})
 }
