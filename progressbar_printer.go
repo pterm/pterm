@@ -526,8 +526,10 @@ func (p ProgressbarPrinter) Start(title ...any) (*ProgressbarPrinter, error) {
 		p.Title = Sprint(title...)
 	}
 
-	registerProgressBar(&p)
+	// startedAt must be set before the bar is registered: Fprint on another
+	// goroutine renders registered bars and reads it.
 	p.startedAt = time.Now()
+	registerProgressBar(&p)
 
 	p.updateProgress()
 
