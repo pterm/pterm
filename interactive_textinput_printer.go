@@ -116,6 +116,7 @@ func (p InteractiveTextInputPrinter) Show(text ...string) (string, error) {
 	if p.DefaultValue != "" {
 		if p.MultiLine {
 			p.input = append(p.input, strings.Split(p.DefaultValue, "\n")...)
+			p.cursorYPos = len(p.input) - 1
 		} else {
 			p.input = append(p.input, p.DefaultValue)
 		}

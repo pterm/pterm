@@ -174,6 +174,14 @@ func TestInteractiveTextInputPrinter_MaskRendersMaskButReturnsText(t *testing.T)
 }
 
 func TestInteractiveTextInputPrinter_MultiLine(t *testing.T) {
+	t.Run("typing appends to the last line of a multi-line default value", func(t *testing.T) {
+		simulateKeys(t, '!', keys.Tab)
+
+		result := showTextInput(t, pterm.DefaultInteractiveTextInput.WithMultiLine().WithDefaultValue("line1\nline2"))
+
+		assert.Equal(t, "line1\nline2!", result)
+	})
+
 	t.Run("enter inserts a newline and tab submits", func(t *testing.T) {
 		var result string
 
