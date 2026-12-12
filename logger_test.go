@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"log/slog"
+	"math"
 	"os"
 	"os/exec"
 	"strings"
@@ -379,6 +380,34 @@ func TestSlogHandlerRoutesRecordsThroughTheLogger(t *testing.T) {
 	}
 }
 
+func TestSlogHandlerCustomLevels(t *testing.T) {
+	cases := []struct {
+		level slog.Level
+		want  pterm.LogLevel
+	}{
+		{math.MinInt, pterm.LogLevelTrace}, {-5, pterm.LogLevelTrace},
+		{-4, pterm.LogLevelDebug}, {-3, pterm.LogLevelDebug}, {-1, pterm.LogLevelDebug},
+		{0, pterm.LogLevelInfo}, {1, pterm.LogLevelInfo}, {3, pterm.LogLevelInfo},
+		{4, pterm.LogLevelWarn}, {5, pterm.LogLevelWarn}, {7, pterm.LogLevelWarn},
+		{8, pterm.LogLevelError}, {9, pterm.LogLevelError}, {math.MaxInt, pterm.LogLevelError},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.level.String(), func(t *testing.T) {
+			logger, buf := newBufferedLogger()
+			handler := pterm.NewSlogHandler(logger.WithLevel(tc.want).WithFormatter(pterm.LogFormatterJSON))
+			require.True(t, handler.Enabled(t.Context(), tc.level))
+			slog.New(handler).Log(t.Context(), tc.level, "custom level")
+			var record map[string]any
+			require.NoError(t, json.Unmarshal(buf.Bytes(), &record))
+			assert.Equal(t, tc.want.String(), record["level"])
+
+			stricter := pterm.NewSlogHandler(logger.WithLevel(tc.want + 1))
+			assert.False(t, stricter.Enabled(t.Context(), tc.level))
+		})
+	}
+}
+
 func TestSlogHandlerFiltersBelowLoggerLevel(t *testing.T) {
 	logger, buf := newBufferedLogger()
 	slogger := slog.New(pterm.NewSlogHandler(logger.WithLevel(pterm.LogLevelInfo)))
@@ -400,6 +429,19 @@ func TestSlogHandlerWithAttrs(t *testing.T) {
 
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &m))
 	assert.Equal(t, "abc123", m["request_id"], "attrs bound via With must be attached to every record")
+}
+
+func TestSlogHandlerChainedWithAttrs(t *testing.T) {
+	logger, buf := newBufferedLogger()
+	parent := slog.New(pterm.NewSlogHandler(logger)).With("request_id", "abc123")
+
+	parent.With("user", "alice").Info("first")
+	parent.With("user", "bob").Info("second")
+	parent.Info("parent")
+
+	assert.Equal(t, "INFO  first request_id=abc123 user=alice\n"+
+		"INFO  second request_id=abc123 user=bob\n"+
+		"INFO  parent request_id=abc123\n", stripANSI(buf.String()))
 }
 
 func TestSlogHandlerWithGroupFlattensAttrs(t *testing.T) {

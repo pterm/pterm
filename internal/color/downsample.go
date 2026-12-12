@@ -44,7 +44,7 @@ func RGBTo256(r, g, b uint8) uint8 {
 	gray := 8 + 10*grayIndex
 
 	if colorDistance([3]int{gray, gray, gray}, r, g, b) < colorDistance(cubeColor, r, g, b) {
-		return uint8(232 + grayIndex) //nolint:gosec // 232 + 235/10 = 255 always fits.
+		return uint8(232 + grayIndex)
 	}
 
 	return uint8(cube) //nolint:gosec // 16 + 36*5 + 6*5 + 5 = 231 always fits.

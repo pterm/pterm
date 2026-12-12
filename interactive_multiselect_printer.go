@@ -53,8 +53,8 @@ type InteractiveMultiselectPrinter struct {
 	selectedOptions       []int
 	text                  string
 	fuzzySearchString     string
-	fuzzySearchMatches    []string
-	displayedOptions      []string
+	fuzzySearchMatches    []int // indexes into Options
+	displayedOptions      []int
 	displayedOptionsStart int
 	displayedOptionsEnd   int
 
@@ -145,7 +145,7 @@ func (p *InteractiveMultiselectPrinter) Show(text ...string) ([]string, error) {
 	}
 
 	p.text = p.TextStyle.Sprint(text[0])
-	p.fuzzySearchMatches = append([]string{}, p.Options...)
+	p.fuzzySearchMatches = p.allOptionIndexes()
 
 	if p.MaxHeight == 0 {
 		p.MaxHeight = DefaultInteractiveMultiselect.MaxHeight
@@ -157,7 +157,7 @@ func (p *InteractiveMultiselectPrinter) Show(text ...string) ([]string, error) {
 		return nil, fmt.Errorf("no options provided")
 	}
 
-	p.displayedOptions = append([]string{}, p.fuzzySearchMatches[:maxHeight]...)
+	p.displayedOptions = append([]int{}, p.fuzzySearchMatches[:maxHeight]...)
 	p.displayedOptionsStart = 0
 	p.displayedOptionsEnd = maxHeight
 
@@ -200,8 +200,10 @@ func (p *InteractiveMultiselectPrinter) Show(text ...string) ([]string, error) {
 
 		case p.KeySelect:
 			if len(p.fuzzySearchMatches) > 0 {
-				// Select option if not already selected
-				p.selectOption(p.fuzzySearchMatches[p.selectedOption])
+				// Toggle the highlighted occurrence. fuzzySearchMatches holds
+				// indexes into Options, so duplicated option texts stay
+				// independent entries.
+				p.toggleOption(p.fuzzySearchMatches[p.selectedOption])
 			}
 
 			area.Update(p.renderSelectMenu())
@@ -214,7 +216,7 @@ func (p *InteractiveMultiselectPrinter) Show(text ...string) ([]string, error) {
 				p.selectedOption = 0
 				p.displayedOptionsStart = 0
 				p.displayedOptionsEnd = maxHeight
-				p.displayedOptions = append([]string{}, p.fuzzySearchMatches[:maxHeight]...)
+				p.displayedOptions = append([]int{}, p.fuzzySearchMatches[:maxHeight]...)
 			}
 
 			area.Update(p.renderSelectMenu())
@@ -234,7 +236,7 @@ func (p *InteractiveMultiselectPrinter) Show(text ...string) ([]string, error) {
 			}
 
 			if p.fuzzySearchString == "" {
-				p.fuzzySearchMatches = append([]string{}, p.Options...)
+				p.fuzzySearchMatches = p.allOptionIndexes()
 			}
 
 			p.renderSelectMenu()
@@ -244,15 +246,15 @@ func (p *InteractiveMultiselectPrinter) Show(text ...string) ([]string, error) {
 			p.selectedOption = 0
 			p.displayedOptionsStart = 0
 			p.displayedOptionsEnd = maxHeight
-			p.displayedOptions = append([]string{}, p.fuzzySearchMatches[p.displayedOptionsStart:p.displayedOptionsEnd]...)
+			p.displayedOptions = append([]int{}, p.fuzzySearchMatches[p.displayedOptionsStart:p.displayedOptionsEnd]...)
 
 			area.Update(p.renderSelectMenu())
 
 		case keys.Left:
 			// Deselect only the options visible under the current filter.
-			for _, match := range p.fuzzySearchMatches {
-				if p.isSelected(match) {
-					p.selectOption(match)
+			for _, optionIndex := range p.fuzzySearchMatches {
+				if p.isSelected(optionIndex) {
+					p.toggleOption(optionIndex)
 				}
 			}
 
@@ -260,9 +262,9 @@ func (p *InteractiveMultiselectPrinter) Show(text ...string) ([]string, error) {
 
 		case keys.Right:
 			// Select only the options visible under the current filter.
-			for _, match := range p.fuzzySearchMatches {
-				if !p.isSelected(match) {
-					p.selectOption(match)
+			for _, optionIndex := range p.fuzzySearchMatches {
+				if !p.isSelected(optionIndex) {
+					p.toggleOption(optionIndex)
 				}
 			}
 
@@ -286,13 +288,13 @@ func (p *InteractiveMultiselectPrinter) Show(text ...string) ([]string, error) {
 						p.displayedOptionsEnd = maxHeight
 					}
 
-					p.displayedOptions = append([]string{}, p.fuzzySearchMatches[p.displayedOptionsStart:p.displayedOptionsEnd]...)
+					p.displayedOptions = append([]int{}, p.fuzzySearchMatches[p.displayedOptionsStart:p.displayedOptionsEnd]...)
 				}
 			} else {
 				p.selectedOption = len(p.fuzzySearchMatches) - 1
 				p.displayedOptionsStart = len(p.fuzzySearchMatches) - maxHeight
 				p.displayedOptionsEnd = len(p.fuzzySearchMatches)
-				p.displayedOptions = append([]string{}, p.fuzzySearchMatches[p.displayedOptionsStart:p.displayedOptionsEnd]...)
+				p.displayedOptions = append([]int{}, p.fuzzySearchMatches[p.displayedOptionsStart:p.displayedOptionsEnd]...)
 			}
 
 			area.Update(p.renderSelectMenu())
@@ -308,13 +310,13 @@ func (p *InteractiveMultiselectPrinter) Show(text ...string) ([]string, error) {
 				if p.selectedOption >= p.displayedOptionsEnd {
 					p.displayedOptionsStart++
 					p.displayedOptionsEnd++
-					p.displayedOptions = append([]string{}, p.fuzzySearchMatches[p.displayedOptionsStart:p.displayedOptionsEnd]...)
+					p.displayedOptions = append([]int{}, p.fuzzySearchMatches[p.displayedOptionsStart:p.displayedOptionsEnd]...)
 				}
 			} else {
 				p.selectedOption = 0
 				p.displayedOptionsStart = 0
 				p.displayedOptionsEnd = maxHeight
-				p.displayedOptions = append([]string{}, p.fuzzySearchMatches[p.displayedOptionsStart:p.displayedOptionsEnd]...)
+				p.displayedOptions = append([]int{}, p.fuzzySearchMatches[p.displayedOptionsStart:p.displayedOptionsEnd]...)
 			}
 
 			area.Update(p.renderSelectMenu())
@@ -349,34 +351,51 @@ func (p InteractiveMultiselectPrinter) findOptionByText(text string) int {
 	return -1
 }
 
-func (p *InteractiveMultiselectPrinter) isSelected(optionText string) bool {
-	for _, selectedOption := range p.selectedOptions {
-		if p.Options[selectedOption] == optionText {
-			return true
-		}
+// allOptionIndexes returns the indexes of all options, in option order.
+func (p *InteractiveMultiselectPrinter) allOptionIndexes() []int {
+	indexes := make([]int, len(p.Options))
+	for i := range p.Options {
+		indexes[i] = i
 	}
 
-	return false
+	return indexes
 }
 
-func (p *InteractiveMultiselectPrinter) selectOption(optionText string) {
-	idx := p.findOptionByText(optionText)
-	if idx < 0 {
+func (p *InteractiveMultiselectPrinter) isSelected(optionIndex int) bool {
+	return slices.Contains(p.selectedOptions, optionIndex)
+}
+
+// toggleOption selects the option at optionIndex, or deselects it if it is
+// already selected. Selection is tracked by index, not by option text, so
+// duplicated option texts are independent entries (issue #535).
+func (p *InteractiveMultiselectPrinter) toggleOption(optionIndex int) {
+	if optionIndex < 0 || optionIndex >= len(p.Options) {
 		return
 	}
 
-	if p.isSelected(optionText) {
+	if p.isSelected(optionIndex) {
 		// Remove from selected options
 		for i, selectedOption := range p.selectedOptions {
-			if p.Options[selectedOption] == optionText {
+			if selectedOption == optionIndex {
 				p.selectedOptions = append(p.selectedOptions[:i], p.selectedOptions[i+1:]...)
 				break
 			}
 		}
 	} else {
 		// Add to selected options
-		p.selectedOptions = append(p.selectedOptions, idx)
+		p.selectedOptions = append(p.selectedOptions, optionIndex)
 	}
+}
+
+// selectOption toggles the first option with the given text. It is used for
+// DefaultOptions, which are matched by text.
+func (p *InteractiveMultiselectPrinter) selectOption(optionText string) {
+	idx := p.findOptionByText(optionText)
+	if idx < 0 {
+		return
+	}
+
+	p.toggleOption(idx)
 }
 
 func (p *InteractiveMultiselectPrinter) renderSelectMenu() string {
@@ -390,30 +409,25 @@ func (p *InteractiveMultiselectPrinter) renderSelectMenu() string {
 	// find options that match fuzzy search string
 	rankedResults := fuzzy.RankFindFold(p.fuzzySearchString, p.Options)
 	// map rankedResults to fuzzySearchMatches
-	p.fuzzySearchMatches = []string{}
+	p.fuzzySearchMatches = []int{}
 	if len(rankedResults) != len(p.Options) {
 		sort.Sort(rankedResults)
 	}
 
 	for _, result := range rankedResults {
-		p.fuzzySearchMatches = append(p.fuzzySearchMatches, result.Target)
+		p.fuzzySearchMatches = append(p.fuzzySearchMatches, result.OriginalIndex)
 	}
 
-	indexMapper := make([]string, len(p.fuzzySearchMatches))
-	for i := 0; i < len(p.fuzzySearchMatches); i++ {
-		// if in displayed options range
-		if i >= p.displayedOptionsStart && i < p.displayedOptionsEnd {
-			indexMapper[i] = p.fuzzySearchMatches[i]
-		}
-	}
-
-	for i, option := range indexMapper {
-		if option == "" {
+	for i, optionIndex := range p.fuzzySearchMatches {
+		// Only render options in the displayed options range.
+		if i < p.displayedOptionsStart || i >= p.displayedOptionsEnd {
 			continue
 		}
 
+		option := p.Options[optionIndex]
+
 		var checkmark string
-		if p.isSelected(option) {
+		if p.isSelected(optionIndex) {
 			checkmark = fmt.Sprintf("[%s]", p.Checkmark.Checked)
 		} else {
 			checkmark = fmt.Sprintf("[%s]", p.Checkmark.Unchecked)
