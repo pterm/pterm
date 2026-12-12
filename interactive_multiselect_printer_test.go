@@ -58,6 +58,45 @@ func TestInteractiveMultiselectPrinter_SelectAndConfirm(t *testing.T) {
 	assert.Contains(t, lastMenu, "confirm")
 }
 
+// TestInteractiveMultiselectPrinter_DuplicatedOptionsAreSeparateEntries is a
+// regression test for duplicated option names: selecting one occurrence
+// must not select or deselect the other occurrences with the same text
+// (issue #535).
+func TestInteractiveMultiselectPrinter_DuplicatedOptionsAreSeparateEntries(t *testing.T) {
+	t.Run("each occurrence can be selected separately", func(t *testing.T) {
+		captureAreaOutput(t)
+
+		printer := pterm.DefaultInteractiveMultiselect.WithOptions(
+			[]string{"a", "a", "a", "a", "a", "a", "a", "a", "a"})
+
+		simulateKeys(t, keys.Enter, keys.Down, keys.Down, keys.Enter, keys.Down, keys.Down, keys.Enter, keys.Tab)
+
+		result, err := showMultiselect(t, printer)
+
+		require.NoError(t, err)
+		assert.Equal(t, []string{"a", "a", "a"}, result)
+	})
+
+	t.Run("toggling one occurrence leaves the others selected", func(t *testing.T) {
+		area := captureAreaOutput(t)
+		printer := pterm.DefaultInteractiveMultiselect.WithOptions([]string{"a", "a", "a"})
+
+		// Select the first two occurrences, then toggle the first one off again.
+		simulateKeys(t, keys.Enter, keys.Down, keys.Enter, keys.Up, keys.Enter, keys.Tab)
+
+		result, err := showMultiselect(t, printer)
+
+		require.NoError(t, err)
+		assert.Equal(t, []string{"a"}, result)
+
+		frames := area.frames(multiselectPrompt)
+		require.GreaterOrEqual(t, len(frames), 2)
+		lastMenu := frames[len(frames)-2]
+		assert.Contains(t, lastMenu, checked("a"), "the remaining selected occurrence must render checked")
+		assert.Contains(t, lastMenu, unchecked("a"), "unselected occurrences must render unchecked")
+	})
+}
+
 func TestInteractiveMultiselectPrinter_SelectKeyTogglesSelection(t *testing.T) {
 	area := captureAreaOutput(t)
 	printer := pterm.DefaultInteractiveMultiselect.WithOptions([]string{"a", "b"})
