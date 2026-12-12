@@ -119,7 +119,7 @@ build_printers_table() {
 
 			name="${feature^}"
 			name="${name//_/ }"
-			printf '%s <br/> [(Examples)](https://github.com/pterm/pterm/tree/master/_examples/%s) |' "$name" "$feature"
+			printf '%s <br/> [(Examples)](https://github.com/pterm/pterm/tree/main/_examples/%s) |' "$name" "$feature"
 			((cell_count += 1))
 
 			if (( cell_count % 5 == 0 )); then
@@ -144,7 +144,7 @@ build_website_printers() {
 	for path in "$REPO_ROOT/_examples"/*; do
 		feature="$(basename "$path")"
 		[[ "$feature" == "README.md" || "$feature" == "demo" ]] && continue
-		printf '<li><a href="https://github.com/pterm/pterm/tree/master/_examples/%s">%s</a></li>\n' "$feature" "$feature" >>"$output"
+		printf '<li><a href="https://github.com/pterm/pterm/tree/main/_examples/%s">%s</a></li>\n' "$feature" "$feature" >>"$output"
 	done
 }
 
@@ -163,7 +163,7 @@ demo_url = os.environ["DEMO_URL"]
 readme = root / "README.md"
 text = readme.read_text()
 text, count = re.subn(
-    r'(<a href="https://github\.com/pterm/pterm/tree/master/_examples/demo/demo"[^>]*>\s*<img src=")[^"]+(" alt="PTerm">)',
+    r'(<a href="https://github\.com/pterm/pterm/tree/main/_examples/demo/demo"[^>]*>\s*<img src=")[^"]+(" alt="PTerm">)',
     r"\1" + demo_url + r"\2",
     text,
     count=1,

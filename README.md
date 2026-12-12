@@ -44,10 +44,10 @@
 <br/>
 <br/>
 
-<a href="https://github.com/pterm/pterm/tree/master/_examples/demo/demo" style="text-decoration: none">
+<a href="https://github.com/pterm/pterm/tree/main/_examples/demo/demo" style="text-decoration: none">
 <img src="https://vhs.charm.sh/vhs-CsXO6G3ouQR1XjYZYr2q8.gif" alt="PTerm">
 </a>
-<p align="center"><a href="https://github.com/pterm/pterm/tree/master/_examples/demo/demo" >Show Demo Code</p></p>
+<p align="center"><a href="https://github.com/pterm/pterm/tree/main/_examples/demo/demo" >Show Demo Code</p></p>
 
 </p>
 
@@ -62,7 +62,7 @@
 |
 <strong><a href="https://docs.pterm.sh/">Documentation</a></strong>
 |
-<strong><a href="https://github.com/pterm/pterm/tree/master/_examples">Examples</a></strong>
+<strong><a href="https://github.com/pterm/pterm/tree/main/_examples">Examples</a></strong>
 |
 <strong><a href="https://github.com/pterm/pterm/discussions?discussions_q=category%3AQ%26A">Q&A</a></strong>
 |
@@ -99,12 +99,12 @@ go get github.com/pterm/pterm
 <!-- printers:start -->
 | Feature | Feature | Feature | Feature | Feature |
 | :-------: | :-------: | :-------: | :-------: | :-------: |
-| Area <br/> [(Examples)](https://github.com/pterm/pterm/tree/master/_examples/area) |Barchart <br/> [(Examples)](https://github.com/pterm/pterm/tree/master/_examples/barchart) |Basictext <br/> [(Examples)](https://github.com/pterm/pterm/tree/master/_examples/basictext) |Bigtext <br/> [(Examples)](https://github.com/pterm/pterm/tree/master/_examples/bigtext) |Box <br/> [(Examples)](https://github.com/pterm/pterm/tree/master/_examples/box) |
-| Bulletlist <br/> [(Examples)](https://github.com/pterm/pterm/tree/master/_examples/bulletlist) |Center <br/> [(Examples)](https://github.com/pterm/pterm/tree/master/_examples/center) |Coloring <br/> [(Examples)](https://github.com/pterm/pterm/tree/master/_examples/coloring) |Header <br/> [(Examples)](https://github.com/pterm/pterm/tree/master/_examples/header) |Heatmap <br/> [(Examples)](https://github.com/pterm/pterm/tree/master/_examples/heatmap) |
-| Interactive confirm <br/> [(Examples)](https://github.com/pterm/pterm/tree/master/_examples/interactive_confirm) |Interactive continue <br/> [(Examples)](https://github.com/pterm/pterm/tree/master/_examples/interactive_continue) |Interactive multiselect <br/> [(Examples)](https://github.com/pterm/pterm/tree/master/_examples/interactive_multiselect) |Interactive select <br/> [(Examples)](https://github.com/pterm/pterm/tree/master/_examples/interactive_select) |Interactive textinput <br/> [(Examples)](https://github.com/pterm/pterm/tree/master/_examples/interactive_textinput) |
-| Logger <br/> [(Examples)](https://github.com/pterm/pterm/tree/master/_examples/logger) |Multiple-live-printers <br/> [(Examples)](https://github.com/pterm/pterm/tree/master/_examples/multiple-live-printers) |Panel <br/> [(Examples)](https://github.com/pterm/pterm/tree/master/_examples/panel) |Paragraph <br/> [(Examples)](https://github.com/pterm/pterm/tree/master/_examples/paragraph) |Prefix <br/> [(Examples)](https://github.com/pterm/pterm/tree/master/_examples/prefix) |
-| Progressbar <br/> [(Examples)](https://github.com/pterm/pterm/tree/master/_examples/progressbar) |Section <br/> [(Examples)](https://github.com/pterm/pterm/tree/master/_examples/section) |Slog <br/> [(Examples)](https://github.com/pterm/pterm/tree/master/_examples/slog) |Spinner <br/> [(Examples)](https://github.com/pterm/pterm/tree/master/_examples/spinner) |Style <br/> [(Examples)](https://github.com/pterm/pterm/tree/master/_examples/style) |
-| Table <br/> [(Examples)](https://github.com/pterm/pterm/tree/master/_examples/table) |Test.sh <br/> [(Examples)](https://github.com/pterm/pterm/tree/master/_examples/test.sh) |Theme <br/> [(Examples)](https://github.com/pterm/pterm/tree/master/_examples/theme) |Tree <br/> [(Examples)](https://github.com/pterm/pterm/tree/master/_examples/tree) | |
+| Area <br/> [(Examples)](https://github.com/pterm/pterm/tree/main/_examples/area) |Barchart <br/> [(Examples)](https://github.com/pterm/pterm/tree/main/_examples/barchart) |Basictext <br/> [(Examples)](https://github.com/pterm/pterm/tree/main/_examples/basictext) |Bigtext <br/> [(Examples)](https://github.com/pterm/pterm/tree/main/_examples/bigtext) |Box <br/> [(Examples)](https://github.com/pterm/pterm/tree/main/_examples/box) |
+| Bulletlist <br/> [(Examples)](https://github.com/pterm/pterm/tree/main/_examples/bulletlist) |Center <br/> [(Examples)](https://github.com/pterm/pterm/tree/main/_examples/center) |Coloring <br/> [(Examples)](https://github.com/pterm/pterm/tree/main/_examples/coloring) |Header <br/> [(Examples)](https://github.com/pterm/pterm/tree/main/_examples/header) |Heatmap <br/> [(Examples)](https://github.com/pterm/pterm/tree/main/_examples/heatmap) |
+| Interactive confirm <br/> [(Examples)](https://github.com/pterm/pterm/tree/main/_examples/interactive_confirm) |Interactive continue <br/> [(Examples)](https://github.com/pterm/pterm/tree/main/_examples/interactive_continue) |Interactive multiselect <br/> [(Examples)](https://github.com/pterm/pterm/tree/main/_examples/interactive_multiselect) |Interactive select <br/> [(Examples)](https://github.com/pterm/pterm/tree/main/_examples/interactive_select) |Interactive textinput <br/> [(Examples)](https://github.com/pterm/pterm/tree/main/_examples/interactive_textinput) |
+| Logger <br/> [(Examples)](https://github.com/pterm/pterm/tree/main/_examples/logger) |Multiple-live-printers <br/> [(Examples)](https://github.com/pterm/pterm/tree/main/_examples/multiple-live-printers) |Panel <br/> [(Examples)](https://github.com/pterm/pterm/tree/main/_examples/panel) |Paragraph <br/> [(Examples)](https://github.com/pterm/pterm/tree/main/_examples/paragraph) |Prefix <br/> [(Examples)](https://github.com/pterm/pterm/tree/main/_examples/prefix) |
+| Progressbar <br/> [(Examples)](https://github.com/pterm/pterm/tree/main/_examples/progressbar) |Section <br/> [(Examples)](https://github.com/pterm/pterm/tree/main/_examples/section) |Slog <br/> [(Examples)](https://github.com/pterm/pterm/tree/main/_examples/slog) |Spinner <br/> [(Examples)](https://github.com/pterm/pterm/tree/main/_examples/spinner) |Style <br/> [(Examples)](https://github.com/pterm/pterm/tree/main/_examples/style) |
+| Table <br/> [(Examples)](https://github.com/pterm/pterm/tree/main/_examples/table) |Test.sh <br/> [(Examples)](https://github.com/pterm/pterm/tree/main/_examples/test.sh) |Theme <br/> [(Examples)](https://github.com/pterm/pterm/tree/main/_examples/theme) |Tree <br/> [(Examples)](https://github.com/pterm/pterm/tree/main/_examples/tree) | |
 <!-- printers:end -->
 
 </div>
@@ -128,7 +128,7 @@ go get github.com/pterm/pterm
 <tbody>
 <td align="center">
 <img width="2000" height="0"><br>
-<a href="https://github.com/pterm/pterm/tree/master/_examples">‼️ You can find all the examples, in a much better structure and their source code, in "_examples" ‼️</a><br>
+<a href="https://github.com/pterm/pterm/tree/main/_examples">‼️ You can find all the examples, in a much better structure and their source code, in "_examples" ‼️</a><br>
 <sub>Click on the link above to show the examples folder.</sub>
 <img width="2000" height="0">
 </td>
