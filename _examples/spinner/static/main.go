@@ -9,7 +9,8 @@ import (
 )
 
 func main() {
-	// A terminal is detected. This output is static whatever it writes to.
+	// PTerm picks the static mode by itself where nothing can be redrawn.
+	// This program forces it, so that it looks the same in a terminal.
 	pterm.SetDefault(pterm.Default().WithMode(pterm.ModeStatic))
 
 	// A start line and a final line, and nothing in between.

@@ -1,4 +1,5 @@
-// Command multiple shows several spinners that run at once.
+// Command multiple shows several spinners that run at once, one per
+// goroutine.
 package main
 
 import (
@@ -24,11 +25,11 @@ func main() {
 	// Spinners stack in the order they started. One that ends leaves its
 	// line above the ones that still run.
 	for _, image := range images {
-		s := pterm.NewSpinner("Pulling " + image.name).Start()
+		pull := pterm.NewSpinner("Pulling " + image.name).Start()
 
 		wg.Go(func() {
 			time.Sleep(image.took)
-			s.Success("Pulled ", image.name)
+			pull.Success("Pulled ", image.name)
 		})
 	}
 

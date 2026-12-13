@@ -1,4 +1,5 @@
-// Command tail shows the last lines of a log under a spinner.
+// Command tail shows the last lines of a log under a spinner. Pick it for a
+// command whose output helps while it runs and matters when it fails.
 package main
 
 import (
