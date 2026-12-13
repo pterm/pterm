@@ -8,6 +8,14 @@ type Options struct {
 	// content, so a reader of piped output sees that the work started.
 	// Live regions ignore it.
 	Announce bool
+
+	// OnInterrupt is called when the process receives SIGINT or SIGTERM
+	// while the region is open, or when [Interrupt] is called. It runs on
+	// another goroutine than the caller's, before the screen closes the
+	// region with its last content and passes the signal on. Typically it
+	// finishes the region with a line that says what was interrupted and
+	// tells its owner to stop. Static regions never get the call.
+	OnInterrupt func()
 }
 
 // Region is a block of lines pinned below the scrolling output of a screen.
@@ -28,8 +36,9 @@ type Region struct {
 	w *Writer
 	s *screen
 
-	live     bool
-	announce bool
+	live        bool
+	announce    bool
+	onInterrupt func()
 
 	// The fields below are guarded by the lock of the screen.
 

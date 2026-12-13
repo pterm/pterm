@@ -1,0 +1,260 @@
+package screen
+
+import (
+	"fmt"
+	"os"
+	"runtime"
+	"slices"
+	"sync"
+	"syscall"
+	"testing"
+	"testing/synctest"
+)
+
+// recordRaise replaces the function that sends a signal to the process and
+// returns the signals it was asked to send.
+func recordRaise(t *testing.T) func() []os.Signal {
+	t.Helper()
+
+	var (
+		mu     sync.Mutex
+		raised []os.Signal
+	)
+
+	old := raise
+	raise = func(sig os.Signal) {
+		mu.Lock()
+		defer mu.Unlock()
+
+		raised = append(raised, sig)
+	}
+
+	t.Cleanup(func() { raise = old })
+
+	return func() []os.Signal {
+		mu.Lock()
+		defer mu.Unlock()
+
+		return slices.Clone(raised)
+	}
+}
+
+func watching() bool {
+	watch.Lock()
+	defer watch.Unlock()
+
+	return watch.w != nil
+}
+
+func TestInterrupt(t *testing.T) {
+	for _, sig := range []os.Signal{os.Interrupt, syscall.SIGTERM} {
+		t.Run(sig.String(), func(t *testing.T) {
+			raised := recordRaise(t)
+
+			synctest.Test(t, func(t *testing.T) {
+				v := newVT(40, 10)
+				w := NewWriter(v, v.config())
+
+				fmt.Fprintln(w, "log")
+
+				if watching() {
+					t.Error("a signal handler is installed before any region is open")
+				}
+
+				spinner := w.Open(Options{})
+				spinner.Set("spinner frame")
+
+				calls := 0
+
+				var prompt *Region
+
+				prompt = w.Open(Options{OnInterrupt: func() {
+					calls++
+
+					prompt.Finish("prompt interrupted")
+				}})
+				prompt.Set("prompt?\n> answer")
+
+				closed := w.Open(Options{OnInterrupt: func() { t.Error("OnInterrupt ran for a region that was closed before the signal") }})
+				closed.Erase()
+
+				silent := w.Open(Options{OnInterrupt: func() { calls++ }})
+				silent.Set("kept as it is")
+				synctest.Sleep(DefaultFrameInterval)
+
+				if !watching() {
+					t.Error("no signal handler is installed while regions are open")
+				}
+
+				Interrupt(sig)
+
+				if got, want := raised(), []os.Signal{sig}; !slices.Equal(got, want) {
+					t.Errorf("signals passed on after Interrupt(%v) = %v; want %v", sig, got, want)
+				}
+
+				if calls != 2 {
+					t.Errorf("OnInterrupt calls = %d; want 2", calls)
+				}
+
+				if got, want := v.text(), "log\nprompt interrupted\nspinner frame\nkept as it is"; got != want {
+					t.Errorf("text after Interrupt(%v) = %q; want %q", sig, got, want)
+				}
+
+				if v.cursorHidden() {
+					t.Errorf("cursor is hidden after Interrupt(%v); want visible", sig)
+				}
+
+				if x, _ := v.cursor(); x != 0 {
+					t.Errorf("cursor column after Interrupt(%v) = %d; want 0", sig, x)
+				}
+
+				if watching() {
+					t.Errorf("a signal handler is still installed after Interrupt(%v)", sig)
+				}
+
+				if got := openScreens(); got != 0 {
+					t.Errorf("screens in the registry after Interrupt(%v) = %d; want 0", sig, got)
+				}
+
+				// The regions are closed; their owners may still call them.
+				before := v.writeCount()
+
+				spinner.Set("late")
+				spinner.Finish("late")
+				silent.Erase()
+
+				if got := v.writeCount(); got != before {
+					t.Errorf("writes by regions closed by Interrupt(%v) = %d; want 0", sig, got-before)
+				}
+
+				// The program survived, so the screen keeps working.
+				r := w.Open(Options{})
+				r.Set("next")
+				r.Finish("next done")
+
+				if got, want := v.text(), "log\nprompt interrupted\nspinner frame\nkept as it is\nnext done"; got != want {
+					t.Errorf("text after a region opened after Interrupt(%v) = %q; want %q", sig, got, want)
+				}
+			})
+		})
+	}
+}
+
+// A signal made up by Interrupt has reached nobody else, so it is passed on
+// even for a program that handles signals itself.
+func TestInterruptWithNoReraise(t *testing.T) {
+	raised := recordRaise(t)
+
+	synctest.Test(t, func(t *testing.T) {
+		v := newVT(40, 10)
+		cfg := v.config()
+		cfg.NoReraise = true
+		w := NewWriter(v, cfg)
+
+		r := w.Open(Options{})
+		r.Set("working")
+
+		Interrupt(os.Interrupt)
+
+		if got, want := raised(), []os.Signal{os.Interrupt}; !slices.Equal(got, want) {
+			t.Errorf("signals passed on by Interrupt with NoReraise = %v; want %v", got, want)
+		}
+
+		if got, want := v.text(), "working"; got != want {
+			t.Errorf("text after Interrupt = %q; want %q", got, want)
+		}
+
+		if v.cursorHidden() {
+			t.Error("cursor is hidden after Interrupt; want visible")
+		}
+	})
+}
+
+func TestInterruptWithoutRegions(t *testing.T) {
+	raised := recordRaise(t)
+
+	synctest.Test(t, func(t *testing.T) {
+		var out safeBuffer
+
+		// A static region does not count: nothing on the terminal needs
+		// to be restored for it.
+		w := NewWriter(&out, Config{})
+		interrupted := false
+		r := w.Open(Options{Announce: true, OnInterrupt: func() { interrupted = true }})
+		r.Set("static")
+
+		if watching() {
+			t.Error("a signal handler is installed for a static region")
+		}
+
+		Interrupt(os.Interrupt)
+
+		if got, want := raised(), []os.Signal{os.Interrupt}; !slices.Equal(got, want) {
+			t.Errorf("signals passed on = %v; want %v", got, want)
+		}
+
+		if interrupted {
+			t.Error("OnInterrupt ran for a static region")
+		}
+
+		r.Finish("static done")
+
+		if got, want := out.String(), "static\nstatic done\n"; got != want {
+			t.Errorf("static output around Interrupt = %q; want %q", got, want)
+		}
+	})
+}
+
+// The handler is installed with the first live region and removed with the
+// last, and nothing of the engine keeps running afterwards.
+func TestNoGoroutineLeft(t *testing.T) {
+	before := runtime.NumGoroutine()
+
+	v := newVT(40, 10)
+	w := NewWriter(v, v.config())
+
+	a := w.Open(Options{})
+	b := w.Open(Options{})
+
+	if !watching() {
+		t.Error("no signal handler is installed while regions are open")
+	}
+
+	// Leave a frame timer and a view behind.
+	a.Set("one")
+	a.Set("two")
+	b.SetFunc(func(int) string { return "view" })
+	b.Refresh()
+	v.resize(30, 10)
+
+	a.Erase()
+
+	if !watching() {
+		t.Error("the signal handler went away with a region still open")
+	}
+
+	b.Finish("done")
+
+	if watching() {
+		t.Error("a signal handler is still installed after the last region closed")
+	}
+
+	// The goroutines of the engine have signaled their end, and may need
+	// a moment to be gone. Goroutines of earlier tests may leave too, so
+	// the count can only be compared in one direction.
+	for range 1000 {
+		if runtime.NumGoroutine() <= before {
+			break
+		}
+
+		runtime.Gosched()
+	}
+
+	if got := runtime.NumGoroutine(); got > before {
+		t.Errorf("goroutines after the last region closed = %d; want at most %d", got, before)
+	}
+
+	if got := openScreens(); got != 0 {
+		t.Errorf("screens in the registry = %d; want 0", got)
+	}
+}

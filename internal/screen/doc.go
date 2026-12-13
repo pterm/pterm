@@ -27,6 +27,19 @@
 // [Config.FrameInterval]. The first update after a pause is drawn at once,
 // later ones wait for the next slot, and closing a region never waits.
 //
+// # Signals
+//
+// While a live region is open, the package handles SIGINT and SIGTERM: it
+// runs the [Options.OnInterrupt] callbacks, closes every live region with
+// its last content, shows the cursor, removes its handler and sends the
+// same signal to the process again, so the default action ends the program
+// as if the package had not been there. The package never exits. No handler
+// is installed while no live region is open.
+//
+// A program with its own os/signal handler receives the signal from the Go
+// runtime at the same time as this package, and a second time when the
+// package sends it again. Such a program sets [Config.NoReraise].
+//
 // # Static mode
 //
 // A region of a Writer whose [Config.Live] is false is static: nothing is
