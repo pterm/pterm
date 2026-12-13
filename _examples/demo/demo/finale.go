@@ -40,12 +40,12 @@ func finale(st *stage, o *order) error {
 	// The last card stays on the screen when the program ends.
 	st.cover(pterm.NewBox(
 		pterm.NewStack(
-			pterm.Bold("That was PTerm v0.13"),
-			pterm.Muted("Every printer in this show is one import away."),
+			pterm.Bold("Now it is up to you"),
+			pterm.Muted("Try PTerm yourself:"),
 			"",
 			pterm.Code("go get github.com/pterm/pterm"),
 			"",
-			pterm.Faint("The story reads top to bottom in _examples/demo/demo."),
+			pterm.Faint("Source of this demo is in _examples/demo/demo"),
 		).WithAlign(pterm.AlignCenter),
 	).WithPadding(1, 4).WithTitle("Enjoy your coffee").WithTitleAlign(pterm.AlignCenter))
 
