@@ -1305,6 +1305,12 @@ func TestProgressCleansCallerText(t *testing.T) {
 		{"SetHint", true, func(out *Output, h string) {
 			run(NewProgress("Work", 10).WithOutput(out), func(rp *RunningProgress) { rp.SetHint(h) }, stop)
 		}},
+		{"Write", false, func(out *Output, h string) {
+			run(NewProgress("Work", 10).WithOutput(out), func(rp *RunningProgress) { fmt.Fprintln(rp, h) }, stop)
+		}},
+		{"Write with a tail", false, func(out *Output, h string) {
+			run(NewProgress("Work", 10).WithTail(2).WithOutput(out), func(rp *RunningProgress) { fmt.Fprint(rp, h) }, fail)
+		}},
 		{"Success", true, func(out *Output, h string) {
 			run(NewProgress("Work", 10).WithOutput(out), nil, func(rp *RunningProgress) { rp.Success(h) })
 		}},

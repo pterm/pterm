@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/pterm/pterm/internal/layout"
 	"github.com/pterm/pterm/internal/screen"
 )
 
@@ -42,6 +44,8 @@ const (
 // in, so the view only fits and never cleans.
 type liveLine struct {
 	cfg    Spinner
+	out    *Output
+	stream stream
 	t      target
 	c      Canvas
 	region *screen.Region
@@ -49,6 +53,9 @@ type liveLine struct {
 
 	// place is where the line stands in the rhythm of an open flow.
 	place railPlace
+
+	// frames is the animation, cleaned once when the line starts.
+	frames frameSet
 
 	// quit is closed when the line ends, and gone when the animation
 	// goroutine has returned.
@@ -65,6 +72,9 @@ type liveLine struct {
 
 	frame int
 	ended bool
+
+	// ending says how the line ended, once ended is set.
+	ending ending
 
 	// finished is closed when the ending has left its final line and
 	// released the region. finish makes it when it sets ended.
@@ -98,17 +108,20 @@ func (s Spinner) openLine(bar *barState) *liveLine {
 	}
 
 	l := &liveLine{
-		cfg:   s,
-		t:     t,
-		c:     t.canvas(),
-		start: time.Now(),
-		quit:  make(chan struct{}),
-		gone:  make(chan struct{}),
-		bar:   bar,
+		cfg:    s,
+		out:    s.out,
+		stream: live,
+		t:      t,
+		c:      t.canvas(),
+		start:  time.Now(),
+		quit:   make(chan struct{}),
+		gone:   make(chan struct{}),
+		bar:    bar,
 	}
 
 	l.text = t.look.cleanLine(s.text)
 	l.hint = t.look.cleanLine(s.hint)
+	l.frames = l.frameSet()
 
 	t.shared.live.Add(1)
 
@@ -124,6 +137,9 @@ func (s Spinner) openLine(bar *barState) *liveLine {
 		})
 	})
 
+	// A flow that closes for a panic or for Fatal ends the line first.
+	t.track(l.place, func() { l.end(endFail, nil) })
+
 	if bar != nil && t.live {
 		// The percentage goes to the region, which is open now.
 		bar.show(l)
@@ -137,8 +153,9 @@ func (s Spinner) openLine(bar *barState) *liveLine {
 		// A static region prints the first line of this content and its
 		// final content. It is the one place where a live line looks at the
 		// mode: the start line carries the pending mark, which no frame of
-		// the animation is.
-		l.region.Set(markLine(l.c, l.c.Glyph(GlyphPending), ToneFaint, false, l.text, ""))
+		// the animation is. It is laid out as one line, so that a pinned
+		// width does not leave only its first row.
+		l.region.Set(markLine(l.c.WithWidth(0), l.c.Glyph(GlyphPending), ToneFaint, false, l.text, ""))
 		close(l.gone)
 	}
 
@@ -184,7 +201,7 @@ func endingOf(ctx context.Context) ending {
 func (l *liveLine) animate() {
 	defer close(l.gone)
 
-	ticker := time.NewTicker(l.frameSet().interval)
+	ticker := time.NewTicker(l.frames.interval)
 	defer ticker.Stop()
 
 	for {
@@ -221,7 +238,7 @@ func (l *liveLine) view(size screen.Size) screen.Content {
 
 	cols := viewCols(l.t, size)
 
-	frames := l.frameSet().frames
+	frames := l.frames.frames
 	mark := c.SprintStyle(Style{fg: l.tone(), bold: true}, frames[l.frame%len(frames)]) + " "
 
 	// On the rail of a flow the mark takes the place of the rail.
@@ -246,13 +263,33 @@ func (l *liveLine) view(size screen.Size) screen.Content {
 		text = fitLive(c, l.text, joinHint(l.hint, l.elapsed()), room)
 	}
 
+	return screen.Content{Mark: mark, Text: text + tailLines(c, l.shownTail(room), room)}
+}
+
+// shownTail returns the log lines that show under the running line: the
+// last lines of the tail, the text after the last line break among them.
+// A room of 1 or 2 cells shows none, because the indent of the tail and
+// the cut would leave nothing of a line. The caller holds the lock.
+func (l *liveLine) shownTail(room int) []string {
+	if l.cfg.tail <= 0 || (room > 0 && room < minTailRoom) {
+		return nil
+	}
+
 	shown := l.tail
+	if l.partial != "" {
+		shown = append(slices.Clip(shown), l.t.look.cleanLine(lastVersion(l.partial)))
+	}
+
 	if len(shown) > l.cfg.tail {
 		shown = shown[len(shown)-l.cfg.tail:]
 	}
 
-	return screen.Content{Mark: mark, Text: text + tailLines(c, shown, room)}
+	return shown
 }
+
+// minTailRoom is the least room behind the mark in which a live line
+// shows its tail: the indent and one cell of text.
+const minTailRoom = 3
 
 // tone returns the tone of the running mark.
 func (l *liveLine) tone() Tone {
@@ -275,6 +312,27 @@ func tailLines(c Canvas, lines []string, room int) string {
 		}
 
 		b.WriteString("\n" + tailIndent + c.Sprint(ToneFaint, line))
+	}
+
+	return b.String()
+}
+
+// keptTail returns the log lines that stay under a final line like
+// tailLines does, but wrapped to room instead of cut: every row of a line
+// keeps the indent. A room of 0 wraps nothing.
+func keptTail(c Canvas, lines []string, room int) string {
+	var b strings.Builder
+
+	width := room - c.Cells(tailIndent)
+
+	for _, line := range lines {
+		if width > 0 {
+			line = c.lk().ruler.Wrap(line, width, layout.KeepSpaces)
+		}
+
+		for row := range strings.SplitSeq(line, "\n") {
+			b.WriteString("\n" + tailIndent + c.Sprint(ToneFaint, row))
+		}
 	}
 
 	return b.String()
@@ -323,34 +381,65 @@ func (l *liveLine) setHint(hint string) {
 	l.region.Refresh()
 }
 
-// write takes p as log lines. With a tail they show under the line, and
-// without one they are normal output of the screen, which prints it above
-// the line.
+// write takes p as log lines, which the caller wrote: they are cleaned
+// like any text of a caller, and a carriage return starts a new version of
+// its line, as on a terminal. With a tail the lines show under the line,
+// the unfinished last one included. Without one they are normal output of
+// the screen, which prints them above the line once they are complete.
 func (l *liveLine) write(p []byte) {
-	if l.cfg.tail <= 0 {
-		l.t.write(string(p))
+	l.mu.Lock()
+
+	if l.ended {
+		l.mu.Unlock()
 
 		return
 	}
 
-	l.mu.Lock()
-
 	lines := strings.Split(l.partial+string(p), "\n")
-	l.partial = lines[len(lines)-1]
+
+	l.partial = lastVersion(lines[len(lines)-1])
+	if len(l.partial) > maxPartial {
+		// This is no line any more. It counts as one that ended here.
+		lines = append(lines[:len(lines)-1], l.partial, "")
+		l.partial = ""
+	}
+
+	var out strings.Builder
 
 	for _, line := range lines[:len(lines)-1] {
-		l.log(line)
+		if l.cfg.tail > 0 {
+			l.log(line)
+		} else {
+			out.WriteString(l.t.look.clean(lastVersion(strings.TrimSuffix(line, "\r"))) + "\n")
+		}
 	}
 
 	l.mu.Unlock()
 
+	l.t.write(out.String())
 	l.region.Refresh()
+}
+
+// maxPartial is the longest unfinished line that a live line keeps for its
+// line break.
+const maxPartial = 64 << 10
+
+// lastVersion returns what a terminal shows of line after its carriage
+// returns: the text after the last one. A carriage return at the end may
+// be the first half of a line break that the next write completes, and
+// stays.
+func lastVersion(line string) string {
+	if i := strings.LastIndexByte(strings.TrimSuffix(line, "\r"), '\r'); i >= 0 {
+		return line[i+1:]
+	}
+
+	return line
 }
 
 // log appends one line to the tail and forgets the lines that neither the
 // running line nor a failure would show. The caller holds the lock.
 func (l *liveLine) log(line string) {
-	l.tail = append(l.tail, l.t.look.cleanLine(strings.TrimSuffix(line, "\r")))
+	l.tail = append(l.tail, l.t.look.cleanLine(lastVersion(strings.TrimSuffix(line, "\r"))))
 
 	if keep := max(l.cfg.tail, failTail); len(l.tail) > keep {
 		l.tail = append(l.tail[:0], l.tail[len(l.tail)-keep:]...)
@@ -404,18 +493,33 @@ func (l *liveLine) end(end ending, a []any) {
 		return
 	}
 
-	l.ended = true
+	l.ended, l.ending = true, end
 	l.finished = make(chan struct{})
 
+	// An unfinished line of the log ends with the line.
+	var rest string
+
 	if l.partial != "" {
-		l.log(l.partial)
+		if l.cfg.tail > 0 {
+			l.log(l.partial)
+		} else {
+			rest = l.t.look.clean(lastVersion(strings.TrimSuffix(l.partial, "\r"))) + "\n"
+		}
+
 		l.partial = ""
 	}
 
-	final, tail := l.final(end, a)
+	// The final line fits the terminal as it is now, which may not be the
+	// size it had when the line started.
+	now := l.out.target(l.stream)
+	c := now.markCanvas(now.canvas())
+
+	final, tail := l.final(c, end, a)
 	detach := l.detach
 
 	l.mu.Unlock()
+
+	l.t.write(rest)
 
 	if detach != nil {
 		detach()
@@ -427,14 +531,22 @@ func (l *liveLine) end(end ending, a []any) {
 	case final.Mark == "" && final.Text == "":
 		l.region.Erase()
 	case l.t.live:
-		// The log stays where it stood, under the line.
-		final.Text += tailLines(l.c, tail, 0)
+		// The log stays where it stood, under the line, and under its text
+		// when it wraps.
+		room := c.Width()
+		if !c.rail {
+			room -= c.Cells(final.Mark)
+		}
+
+		final.Text += keptTail(c, tail, room)
+
 		l.t.settled(pieceMark, l.place, func() { l.region.Finish(final) })
+
 	default:
 		// Static output is a transcript: the log of the work comes before
 		// the line that says how it ended.
 		if len(tail) > 0 {
-			l.t.write(strings.TrimPrefix(tailLines(l.c, tail, 0), "\n") + "\n")
+			l.t.write(strings.TrimPrefix(keptTail(c, tail, c.Width()), "\n") + "\n")
 		}
 
 		l.t.settled(pieceMark, l.place, func() { l.region.Finish(final) })
@@ -447,12 +559,10 @@ func (l *liveLine) end(end ending, a []any) {
 	close(l.finished)
 }
 
-// final returns the line that the ending leaves and the log lines that stay
-// with it. The zero content means that nothing stays. The caller holds the
-// lock.
-func (l *liveLine) final(end ending, a []any) (line screen.Content, tail []string) {
-	c := l.c
-
+// final returns the line that the ending leaves on c and the log lines that
+// stay with it. The zero content means that nothing stays. The caller
+// holds the lock.
+func (l *liveLine) final(c Canvas, end ending, a []any) (line screen.Content, tail []string) {
 	text := l.text
 	if len(a) > 0 {
 		text = l.t.look.cleanLine(fmt.Sprint(a...))

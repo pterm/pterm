@@ -1727,6 +1727,8 @@ func TestFlowPanicWithLivePrinters(t *testing.T) {
 		open func(out *Output)
 		want string
 	}{
+		{"spinner", func(out *Output) { NewSpinner("Working").WithTimer(false).WithOutput(out).Start() }, "│ ✗ Working"},
+		{"progress", func(out *Output) { NewProgress("Copying", 4).WithTimer(false).WithOutput(out).Start().Add(1) }, "│ ✗ Copying  1 of 4"},
 		{"area", func(out *Output) { NewArea().WithOutput(out).Start().Update("CPU   42%") }, "│ │ CPU   42%"},
 		{"prompt", func(out *Output) {
 			go func() {
@@ -1779,6 +1781,38 @@ func TestFlowPanicWithLivePrinters(t *testing.T) {
 			})
 		})
 	}
+}
+
+// Fatal ends what runs in the open flows first, as failed, then prints
+// its error and closes the flows.
+func TestFlowFatalWithLivePrinter(t *testing.T) {
+	noTaskbar(t)
+
+	synctest.Test(t, func(t *testing.T) {
+		out, vt := liveOutput(t, 40, 12)
+		code := -1
+		out = out.WithExit(func(c int) { code = c })
+
+		NewFlow("Deploy").WithOutput(out).Start()
+		NewSpinner("Working").WithTimer(false).WithOutput(out).Start()
+		synctest.Sleep(time.Second)
+
+		Fatal.WithOutput(out).Println("disk full")
+
+		want := strings.Join([]string{
+			"┌ Deploy",
+			"│",
+			"✗ Working",
+			"│",
+			"│ ┃ ✗ Fatal",
+			"│ ┃ disk full",
+			"│",
+			"└ Deploy failed  1.0s",
+		}, "\n")
+		if got := frame(vt); code != 1 || got != want {
+			t.Errorf("Fatal with a spinner exited with %d and shows:\n%s\nwant 1 and:\n%s", code, got, want)
+		}
+	})
 }
 
 // A live region is no piece of the rhythm while it is open: the bare

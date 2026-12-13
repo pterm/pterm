@@ -2,7 +2,8 @@
 ␛[1;38;2;110;223;135m✓␛[22;39m Installed 214 packages  ␛[38;2;147;149;154m4.1s␛[39m␛[0m
 ␛[1;38;2;147;149;154m○␛[22;39m Running the migrations
   ␛[38;2;147;149;154mapply 0041␛[39m
-  ␛[38;2;147;149;154mapply 0042: relation "orders" does not exist␛[39m
+  ␛[38;2;147;149;154mapply 0042: relation "orders" does not␛[39m
+  ␛[38;2;147;149;154mexist␛[39m
 ␛[1;38;2;255;98;118m✗␛[22;39m Running the migrations
 ␛[1;38;2;147;149;154m○␛[22;39m Waiting
 ␛[1;38;2;147;149;154m○␛[22;39m ␛[38;2;181;181;187mWaiting␛[39m  ␛[38;2;147;149;154mstopped␛[39m␛[0m

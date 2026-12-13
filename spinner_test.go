@@ -485,7 +485,8 @@ func TestSpinnerTail(t *testing.T) {
 		fmt.Fprint(s, "a line that is not finished and much too long for the terminal")
 		synctest.Sleep(braille.unicode.interval)
 
-		screenIs(t, vt, "while it runs", "⠙ Installing\n    fetch package 12\n    fetch package 13\n    fetch package 14")
+		// The unfinished line shows as the newest one.
+		screenIs(t, vt, "while it runs", "⠙ Installing\n    fetch package 13\n    fetch package 14\n    a line that is not finished and muc…")
 
 		fmt.Fprint(s, " yet\nlinking\twith a tab\n")
 		synctest.Sleep(braille.unicode.interval)
@@ -505,7 +506,8 @@ func TestSpinnerTail(t *testing.T) {
 			want = append(want, fmt.Sprintf("    fetch package %d", i))
 		}
 
-		want = append(want, "    a line that is not finished and much", " too long for the terminal yet", "    linking with a tab")
+		// A line that is too long wraps under its indent.
+		want = append(want, "    a line that is not finished and much", "    too long for the terminal yet", "    linking with a tab")
 		screenIs(t, vt, "after the failure", strings.Join(want, "\n"))
 	})
 
@@ -726,4 +728,256 @@ func TestFitLive(t *testing.T) {
 			t.Errorf("fitLive(%q, %q, %d) is %d cells wide; want at most %d", tt.text, tt.hint, tt.room, w, tt.room)
 		}
 	}
+}
+
+// Every text a caller hands to a spinner is cleaned: no control character
+// or escape sequence of it reaches the terminal.
+func TestSpinnerCleansCallerText(t *testing.T) {
+	// run starts a spinner of s, lets it turn, calls during and ends it
+	// with end.
+	run := func(s Spinner, during func(rs *RunningSpinner), end func(rs *RunningSpinner)) {
+		rs := s.Start()
+
+		synctest.Sleep(300 * time.Millisecond)
+
+		if during != nil {
+			during(rs)
+			synctest.Sleep(300 * time.Millisecond)
+		}
+
+		end(rs)
+	}
+
+	stop := (*RunningSpinner).Stop
+	fail := func(rs *RunningSpinner) { rs.Fail() }
+
+	checkCleaned(t, []cleanCase{
+		{"text", true, func(out *Output, h string) { run(NewSpinner(h).WithOutput(out), nil, stop) }},
+		{"hint", true, func(out *Output, h string) { run(NewSpinner("Work").WithHint(h).WithOutput(out), nil, stop) }},
+		{"frames", true, func(out *Output, h string) {
+			run(NewSpinner("Work").WithFrames([]string{h, "x"}, []string{h, "x"}).WithOutput(out), nil, stop)
+		}},
+		{"Update", true, func(out *Output, h string) {
+			run(NewSpinner("Work").WithOutput(out), func(rs *RunningSpinner) { rs.Update(h) }, stop)
+		}},
+		{"SetHint", true, func(out *Output, h string) {
+			run(NewSpinner("Work").WithOutput(out), func(rs *RunningSpinner) { rs.SetHint(h) }, stop)
+		}},
+		{"Write", false, func(out *Output, h string) {
+			run(NewSpinner("Work").WithOutput(out), func(rs *RunningSpinner) { fmt.Fprintln(rs, h) }, stop)
+		}},
+		{"Write unfinished", false, func(out *Output, h string) {
+			run(NewSpinner("Work").WithOutput(out), func(rs *RunningSpinner) { fmt.Fprint(rs, h) }, stop)
+		}},
+		{"Write with a tail", false, func(out *Output, h string) {
+			run(NewSpinner("Work").WithTail(3).WithOutput(out), func(rs *RunningSpinner) { fmt.Fprintln(rs, h) }, fail)
+		}},
+		{"Write unfinished with a tail", false, func(out *Output, h string) {
+			run(NewSpinner("Work").WithTail(3).WithOutput(out), func(rs *RunningSpinner) { fmt.Fprint(rs, h) }, fail)
+		}},
+		{"Success", true, func(out *Output, h string) {
+			run(NewSpinner("Work").WithOutput(out), nil, func(rs *RunningSpinner) { rs.Success(h) })
+		}},
+		{"Fail", true, func(out *Output, h string) {
+			run(NewSpinner("Work").WithOutput(out), nil, func(rs *RunningSpinner) { rs.Fail(h) })
+		}},
+		{"Warning", true, func(out *Output, h string) {
+			run(NewSpinner("Work").WithOutput(out), nil, func(rs *RunningSpinner) { rs.Warning(h) })
+		}},
+		{"success text", true, func(out *Output, h string) {
+			run(NewSpinner("Work").WithSuccessText(h).WithOutput(out), nil, func(rs *RunningSpinner) { rs.Success() })
+		}},
+		{"fail text", true, func(out *Output, h string) { run(NewSpinner("Work").WithFailText(h).WithOutput(out), nil, fail) }},
+	})
+}
+
+// A carriage return in the output of a command starts a new version of
+// its line, as on a terminal: the tail shows the newest, also while the
+// line is not finished.
+func TestSpinnerTailVersions(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		out, vt := liveOutput(t, 40, 8)
+
+		s := NewSpinner("Downloading").WithTail(2).WithTimer(false).WithOutput(out).Start()
+
+		fmt.Fprint(s, "fetch index\r\n")
+		fmt.Fprint(s, "  10% of 4 MB\r")
+		fmt.Fprint(s, "  50% of 4 MB\r")
+		synctest.Sleep(braille.unicode.interval)
+
+		screenIs(t, vt, "while the line is redrawn", "⠙ Downloading\n    fetch index\n      50% of 4 MB")
+
+		fmt.Fprint(s, " 100% of 4 MB\n")
+		s.Fail()
+
+		screenIs(t, vt, "after the failure", "✗ Downloading\n    fetch index\n     100% of 4 MB")
+	})
+
+	// An unfinished line does not grow without bound.
+	synctest.Test(t, func(t *testing.T) {
+		out, _ := liveOutput(t, 40, 8)
+
+		s := NewSpinner("Downloading").WithTail(2).WithOutput(out).Start()
+		defer s.Stop()
+
+		chunk := strings.Repeat("x", 4096)
+		for range 40 {
+			fmt.Fprint(s, chunk)
+		}
+
+		s.line.mu.Lock()
+		partial, lines := len(s.line.partial), len(s.line.tail)
+		s.line.mu.Unlock()
+
+		if partial > maxPartial || lines == 0 {
+			t.Errorf("after 160 KiB without a line break: unfinished line of %d bytes, %d lines; want at most %d bytes and a line", partial, lines, maxPartial)
+		}
+	})
+}
+
+// A spinner without a tail prints what is written to it above itself,
+// cleaned and in whole lines.
+func TestSpinnerWriteAbove(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		out, vt := liveOutput(t, 40, 8)
+
+		out.Println("line one")
+		out.Println("line two")
+
+		s := NewSpinner("Work").WithTimer(false).WithOutput(out).Start()
+		fmt.Fprint(s, "\x1b[1A\x1b[2Kprogress 10%\r\x1b[1A\x1b[2Kgone\n")
+		fmt.Fprint(s, "half")
+		synctest.Sleep(braille.unicode.interval)
+
+		screenIs(t, vt, "after the writes", "line one\nline two\ngone\n⠙ Work")
+
+		s.Stop()
+		screenIs(t, vt, "after Stop", "line one\nline two\ngone\nhalf\n○ Work  stopped")
+	})
+}
+
+// The final line is laid out for the terminal as it is when the line ends.
+func TestSpinnerFinalAfterResize(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		out, vt := liveOutput(t, 80, 8)
+
+		s := NewSpinner("Verifying signatures of everything").WithHint("gpg").WithTimer(false).WithOutput(out).Start()
+
+		synctest.Sleep(braille.unicode.interval)
+
+		vt.Resize(30, 8)
+		synctest.Sleep(time.Second)
+
+		s.Fail()
+
+		lastLineIs(t, vt, "after the resize", "  everything  gpg")
+	})
+}
+
+// At three and four columns a live line drops its tail instead of
+// wrapping it, and at two only the mark is left.
+func TestSpinnerNarrowTail(t *testing.T) {
+	for _, tt := range []struct {
+		cols int
+		want string
+	}{
+		{2, "⠙"},
+		{3, "⠙ …"},
+		{4, "⠙ W…"},
+		{5, "⠙ Wo…\n    …"},
+	} {
+		t.Run(fmt.Sprint(tt.cols), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				out, vt := liveOutput(t, tt.cols, 6)
+
+				s := NewSpinner("Working").WithTail(1).WithTimer(false).WithOutput(out).Start()
+				defer s.Stop()
+
+				fmt.Fprintln(s, "compile")
+				synctest.Sleep(braille.unicode.interval)
+
+				screenIs(t, vt, fmt.Sprintf("at %d columns", tt.cols), tt.want)
+			})
+		})
+	}
+}
+
+// The start line on a static output is printed whole, as one line, also
+// where the width is pinned.
+func TestSpinnerStaticStartLine(t *testing.T) {
+	var b bytes.Buffer
+
+	out := variantOutput(&b, vttest.Variant{Width: 30})
+
+	s := NewSpinner("Installing dependencies for the whole wide world").WithTimer(false).WithOutput(out).Start()
+	s.Success()
+
+	want := "○ Installing dependencies for the whole wide world\n✓ Installing dependencies for\n  the whole wide world\n"
+	if got := b.String(); got != want {
+		t.Errorf("static output = %q; want %q", got, want)
+	}
+}
+
+// A failure keeps the last 10 lines of a tail that shows more.
+func TestSpinnerFailKeepsTen(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		out, vt := liveOutput(t, 40, 30)
+
+		s := NewSpinner("Testing").WithTail(15).WithTimer(false).WithOutput(out).Start()
+
+		for i := range 20 {
+			fmt.Fprintf(s, "case %d\n", i+1)
+		}
+
+		s.Fail()
+
+		want := []string{"✗ Testing"}
+		for i := 11; i <= 20; i++ {
+			want = append(want, fmt.Sprintf("    case %d", i))
+		}
+
+		screenIs(t, vt, "after the failure", strings.Join(want, "\n"))
+	})
+}
+
+// An ending returns only when the animation goroutine has returned, also
+// while another live line keeps the screen busy.
+func TestSpinnerEndingWaitsForAnimation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		out, _ := liveOutput(t, 40, 6)
+
+		other := NewSpinner("Other").WithOutput(out).Start()
+		defer other.Stop()
+
+		s := NewSpinner("Working").WithOutput(out).Start()
+
+		synctest.Sleep(300 * time.Millisecond)
+		s.Stop()
+
+		select {
+		case <-s.line.gone:
+		default:
+			t.Errorf("the animation goroutine still runs after Stop returned")
+		}
+	})
+}
+
+// A context that ends while the function returns nil decides the line.
+func TestSpinnerContextWins(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		out, vt := liveOutput(t, 60, 4)
+
+		ctx, cancel := context.WithCancel(t.Context())
+
+		err := NewSpinner("Waiting").WithTimer(false).WithOutput(out).RunContext(ctx, func(context.Context) error {
+			cancel()
+
+			return nil
+		})
+		if err != nil {
+			t.Errorf("RunContext(fn that cancels and returns nil) = %v; want nil", err)
+		}
+
+		screenIs(t, vt, "after RunContext", "▲ Waiting  canceled")
+	})
 }

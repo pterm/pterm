@@ -8,9 +8,9 @@
 \ Installing dependencies
 ── frame 4 · cursor 25,0 hidden ──
 | Installing dependencies
-── with a tail, a second later · cursor 22,2 hidden ──
+── with a tail, a second later · cursor 8,2 hidden ──
 \ Installing dependencies  1.4s
-    resolve acme/api
     fetch 214 packages
+    link
 ── success · cursor 0,1 visible ──
 + Installed 214 packages  1.5s
