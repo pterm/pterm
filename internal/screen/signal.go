@@ -75,9 +75,9 @@ var raise = raiseSignal
 // The cleanup has one second. A terminal that takes no output and a
 // callback that does not return cannot keep the signal from being sent.
 //
-// Interrupt returns if the process survives, and it may return before the
-// default action has ended the process. The caller should stop what it is
-// doing and return.
+// Interrupt returns if the process survives, after a short grace in which
+// the operating system delivers the signal. The caller should stop what it
+// is doing and return.
 //
 // Interrupt must not be called from an OnInterrupt callback or a view.
 func Interrupt(sig os.Signal) {
@@ -104,6 +104,28 @@ func Interrupt(sig os.Signal) {
 			// that opened since has a handler of its own.
 		}
 	}
+}
+
+// Interrupting returns a channel that is closed when the screen has
+// handled the signal whose [Options.OnInterrupt] callbacks run now: the
+// regions are closed, the terminals restored, and the signal was passed on
+// with the grace in which it ends a process that has no handler for it.
+// The owner of a region learns this way when it may go on: returning to
+// the program earlier would let the program end with status 0 before the
+// signal ended it.
+//
+// Call it from an OnInterrupt callback. Elsewhere, and in a callback that
+// runs after the screen gave up waiting for it, it returns a closed
+// channel.
+func Interrupting() <-chan struct{} {
+	watch.Lock()
+	defer watch.Unlock()
+
+	if w := watch.w; w != nil && w.handling {
+		return w.done
+	}
+
+	return closedRegion
 }
 
 // watchRegion counts one more open live region and installs the handler

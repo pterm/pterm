@@ -667,3 +667,55 @@ func TestOnInterruptClosesOtherRegion(t *testing.T) {
 		}
 	})
 }
+
+// The owner of a region learns when the signal was passed on.
+func TestInterrupting(t *testing.T) {
+	var (
+		handled      <-chan struct{}
+		closedAtCall bool
+		closedRaised bool
+	)
+
+	isClosed := func(ch <-chan struct{}) bool {
+		select {
+		case <-ch:
+			return true
+		default:
+			return false
+		}
+	}
+
+	old := raise
+	raise = func(os.Signal) { closedRaised = isClosed(handled) }
+
+	t.Cleanup(func() { raise = old })
+
+	synctest.Test(t, func(t *testing.T) {
+		if !isClosed(Interrupting()) {
+			t.Error("Interrupting outside a callback is open; want closed")
+		}
+
+		v := newVT(40, 10)
+		w := NewWriter(v, v.config())
+
+		var r *Region
+
+		r = w.Open(Options{OnInterrupt: func() {
+			handled = Interrupting()
+			closedAtCall = isClosed(handled)
+
+			r.Finish(Text("interrupted"))
+		}})
+		r.Set(Text("prompt"))
+
+		deliver(t, syscall.SIGTERM)
+
+		if closedAtCall || closedRaised {
+			t.Errorf("Interrupting closed in the callback %t, when the signal was passed on %t; want neither", closedAtCall, closedRaised)
+		}
+
+		if !isClosed(handled) {
+			t.Error("Interrupting still open after the signal was handled")
+		}
+	})
+}
