@@ -13,7 +13,6 @@ import (
 // that is left, so a table in a box in a column wraps to the space it
 // really has. Pass the printer, not its String, to keep that working.
 func receipt(p player, o *order) error {
-	pterm.Println()
 	pterm.NewSection("Receipt").WithHint("Columns, Box, KeyValue, Checklist, Chip, Badge").Render()
 
 	// The one exception to the rule above: several chips share one value,
@@ -59,7 +58,6 @@ func receipt(p player, o *order) error {
 	)).Render()
 	p.wait(0.6)
 
-	pterm.Println()
 	pterm.NewSection("Orders today").WithHint("Table").Render()
 
 	// A table from structs takes its header from the field names, or from
@@ -86,7 +84,6 @@ func receipt(p player, o *order) error {
 		Render()
 	p.wait(1.5)
 
-	pterm.Println()
 	pterm.NewSection("Inside brewctl").WithHint("Tree, Definitions, List, Callout, EmptyState").Render()
 
 	repo := pterm.NewTree([]pterm.Node{{

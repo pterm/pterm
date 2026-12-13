@@ -13,7 +13,6 @@ func main() {
 		WithDescription("Apply the pending database migrations of every service in the cluster, " +
 			"in the order of their dependencies").
 		Render()
-	pterm.Println()
 
 	pterm.NewHeader("status").Render()
 }

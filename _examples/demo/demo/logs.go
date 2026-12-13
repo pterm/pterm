@@ -12,7 +12,6 @@ import (
 // output's stderr, so it never tears a spinner or a flow that runs at the
 // same time.
 func logs(p player, o *order) error {
-	pterm.Println()
 	pterm.NewSection("Meanwhile, in the logs").WithHint("slog handler, Inspect").Render()
 
 	// Usually this is slog.SetDefault(slog.New(...)) at the start of main.

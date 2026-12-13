@@ -9,7 +9,6 @@ import (
 
 // finale hands the coffee over and ends the show on one card.
 func finale(p player, o *order) error {
-	pterm.Println()
 	pterm.NewSection("Pick-up").WithHint("Continue, Summary, Rule, Box, Stack").Render()
 
 	// Continue waits for enter. In a pipe it returns nil at once, so a
@@ -39,11 +38,8 @@ func finale(p player, o *order) error {
 			pterm.Code("go get github.com/pterm/pterm"),
 			"",
 			pterm.Faint("The story reads top to bottom in _examples/demo/demo."),
-		).WithAlign(pterm.AlignCenter).WithEachLine(true),
-	).WithPadding(1, 4).WithTitle("Enjoy your coffee").WithTitleAlign(pterm.AlignCenter).
-		// TODO: drop WithExpand and WithWidth once a Box sizes itself to
-		// centered content; without them the lines sit off center.
-		WithExpand(true).WithWidth(64)
+		).WithAlign(pterm.AlignCenter),
+	).WithPadding(1, 4).WithTitle("Enjoy your coffee").WithTitleAlign(pterm.AlignCenter)
 
 	pterm.NewStack(card).WithAlign(pterm.AlignCenter).Render()
 

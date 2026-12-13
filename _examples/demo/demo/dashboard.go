@@ -17,7 +17,6 @@ var crema = pterm.FixedTone(color.Hex(0xD0894A))
 // drawn again on every Update. In a pipe nothing is redrawn and Stop
 // prints the last content once.
 func dashboard(p player, _ *order) error {
-	pterm.Println()
 	pterm.NewSection("Kitchen, live").WithHint("Area, Meter, Sparkline, BarChart, KeyHints").Render()
 
 	orders := []float64{3, 4, 4, 6, 5, 7, 9, 8, 6, 5, 7, 8, 11, 13, 12, 10}
@@ -64,7 +63,6 @@ func dashboard(p player, _ *order) error {
 
 	area.Stop()
 
-	pterm.Println()
 	pterm.NewSection("This week").WithHint("PieChart, Heatmap").Render()
 
 	beans := pterm.NewPieChart([]pterm.DataPoint{

@@ -18,6 +18,7 @@ Each program reads top to bottom like a short tutorial that a newcomer understan
 - **One idea per program.** The `demo` of a printer shows it the way a README would; every other folder shows one notable variant.
 - **Realistic data.** A deploy, a download, a package list, a region menu. Never `foo`, `bar` or `test`.
 - **Plain `main`.** The calls in the order they print. No helper layers, no abstractions, no unused code. A small type for the data is fine (`type region struct`).
+- **Blank lines.** A section gets one in front of it and a header one behind it, see "Blank lines" in the package doc; write no `pterm.Println()` there. Write one where the rule sets none and the reader needs a gap, such as between two boxes or two error blocks.
 - **Errors as a real tool handles them.** A canceled prompt is no error. Every prompt program checks the answer the same way, with the comment on the first check only:
 
   ```go

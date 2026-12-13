@@ -14,9 +14,8 @@ func main() {
 		}),
 	).WithHint("where this run happens").Render()
 
-	// Blank lines between printers are yours. Inside a container, such as
-	// a section, one stands before every section that is not the first.
-	pterm.Println()
+	// A section gets a blank line in front of it, unless nothing was
+	// printed before. Every other blank line is yours.
 	pterm.NewSection("Deploy",
 		pterm.Success.Sprint("Built image"),
 		pterm.Success.Sprint("Pushed ghcr.io/acme/api:1.4.2"),

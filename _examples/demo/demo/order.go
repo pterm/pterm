@@ -48,9 +48,8 @@ func defaultOrder() order {
 // Show returns the default at once and prints the answered line with the
 // hint "default"; without one it would return pterm.ErrNotInteractive.
 func takeOrder(p player, o *order) error {
-	// Blank lines between blocks are the program's to place. A section
-	// without content is a heading alone.
-	pterm.Println()
+	// A section gets a blank line in front of it. Without content it is a
+	// heading alone.
 	pterm.NewSection("Take the order").WithHint("Input, Select, MultiSelect, NumberInput, Confirm").Render()
 
 	// p.answer hands the script the keys for the next prompt. With

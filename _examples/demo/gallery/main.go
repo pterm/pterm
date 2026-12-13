@@ -31,7 +31,7 @@ func main() {
 	pterm.NewStack(
 		pterm.NewBigText("PTerm").WithGradient(pterm.TonePrimary, pterm.ToneAccent),
 		pterm.Muted("pretty terminal output for Go"),
-	).WithAlign(pterm.AlignCenter).WithEachLine(true).Render()
+	).WithAlign(pterm.AlignCenter).Render()
 	pterm.Println()
 
 	pterm.NewHeader("Gallery").
@@ -39,17 +39,15 @@ func main() {
 		WithDescription("every printer of v0.13 on one page").
 		Render()
 
-	// Top-level blocks follow each other without a blank line; the page
-	// places them. Inside a container, a section gets one before it.
+	// A section gets a blank line in front of it and a header one behind
+	// it; every other blank line is the page's to place.
 	for _, part := range []pterm.Section{statuses(), blocks(), text(), data(), charts(), finished()} {
-		pterm.Println()
 		part.Render()
 	}
 
 	pterm.Println()
 	flow()
 
-	pterm.Println()
 	debugging().Render()
 }
 

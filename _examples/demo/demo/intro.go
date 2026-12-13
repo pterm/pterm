@@ -10,11 +10,11 @@ import (
 func intro(p player, _ *order) error {
 	// BigText draws block letters, and the gradient runs from one theme
 	// tone to the other. A Stack centers the logo and its subtitle on the
-	// width of the terminal, also when the window is resized later.
+	// width of the terminal, each in one piece.
 	pterm.NewStack(
 		pterm.NewBigText("PTerm").WithGradient(pterm.TonePrimary, pterm.ToneAccent),
 		pterm.Muted("pretty terminal output for Go"),
-	).WithAlign(pterm.AlignCenter).WithEachLine(true).Render()
+	).WithAlign(pterm.AlignCenter).Render()
 	pterm.Println()
 	p.wait(1.6)
 
@@ -28,7 +28,6 @@ func intro(p player, _ *order) error {
 	}
 
 	header.Render()
-	pterm.Println()
 
 	// A paragraph wraps at word boundaries, at most 80 columns wide.
 	pterm.NewParagraph("Today brewctl ships one order to production: it takes the order, brews it, " +
