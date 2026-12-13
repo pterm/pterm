@@ -167,12 +167,15 @@ func (s Space) String() string {
 // and key-value list at once:
 //
 //	tight := pterm.ThemeAuto().WithSpace(pterm.SpaceColumnGap, 2)
+//
+// A distance lies within one line, so one above 4096 columns, wider than
+// any terminal, counts as 4096.
 func (t Theme) WithSpace(s Space, columns int) Theme {
 	if s <= 0 || s >= spaceCount {
 		return t
 	}
 
-	t.spaces[s] = max(columns, 0)
+	t.spaces[s] = capped(columns)
 	t.spaced |= 1 << s
 
 	return t

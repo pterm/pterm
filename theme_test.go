@@ -3,6 +3,7 @@ package pterm
 import (
 	"bytes"
 	"io"
+	"math"
 	"strings"
 	"testing"
 
@@ -317,5 +318,23 @@ func TestHelpers(t *testing.T) {
 
 	if FixedTone(color.None) != ToneDefault {
 		t.Errorf("FixedTone(color.None) != ToneDefault")
+	}
+}
+
+func TestThemeSpaceIsCapped(t *testing.T) {
+	theme := ThemeDark().WithSpace(SpaceIndent, math.MaxInt)
+
+	var buf bytes.Buffer
+
+	out := pinned(&buf).WithTheme(theme)
+	if got := out.Canvas().Space(SpaceIndent); got != 4096 {
+		t.Errorf("Space(SpaceIndent) after WithSpace(SpaceIndent, MaxInt) = %d; want 4096", got)
+	}
+
+	// The section must not try to allocate an indent of MaxInt columns.
+	out.Println(NewSection("Heading", "text"))
+
+	if buf.Len() == 0 {
+		t.Error("section with the largest indent printed nothing")
 	}
 }
