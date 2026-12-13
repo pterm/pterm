@@ -166,6 +166,12 @@ func TestSanitize(t *testing.T) {
 		{link("https://pterm.sh", "docs"), 8, link("https://pterm.sh", "docs")},
 		{"bad\xffbyte", 8, "bad\uFFFDbyte"},
 		{"lone\x1b", 8, "lone"},
+		{"user\u202Egnp.exe", 8, "usergnp.exe"},
+		{"\u202Aa\u202Bb\u202Cc\u202Dd", 8, "abcd"},
+		{"\u2066a\u2067b\u2068c\u2069d", 8, "abcd"},
+		{"\u202E\tx", 4, "    x"},
+		// Marks that only hint at a direction reorder nothing.
+		{"a\u200Eb\u200Fc", 8, "a\u200Eb\u200Fc"},
 		{"\x1b]8;id=a;https://pterm.sh\adocs\x1b]8;;\a", 8, "\x1b]8;id=a;https://pterm.sh\adocs\x1b]8;;\a"},
 		{"\x1b]8;;http://x\r\b\x0e\x00evil\x1b\\t", 8, "t"},
 		{"\x1b]8;;http://x\u009cevil\x1b\\t", 8, "t"},

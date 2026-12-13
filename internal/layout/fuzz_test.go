@@ -38,6 +38,7 @@ var fuzzSeeds = []string{
 	"a" + reset + "\uFE0F orphan",
 	"b" + red + "\u0301 mark",
 	"\u0600prepend",
+	"bidi \u202Eoverride\u202C and \u2066isolate\u2069",
 	"multi\nline\n\ntext\n",
 }
 
@@ -285,6 +286,10 @@ func FuzzSanitize(f *testing.F) {
 		for _, c := range plain {
 			if (c < 0x20 && c != '\n') || (c >= 0x7f && c < 0xa0) {
 				t.Fatalf("Sanitize(%q) = %q; contains control %U", s, out, c)
+			}
+
+			if (c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069) {
+				t.Fatalf("Sanitize(%q) = %q; contains bidi control %U", s, out, c)
 			}
 		}
 
