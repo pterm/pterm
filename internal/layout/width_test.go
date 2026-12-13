@@ -209,6 +209,69 @@ func TestSanitizeLine(t *testing.T) {
 	}
 }
 
+func TestControlPictures(t *testing.T) {
+	const (
+		open = "\x1b]8;;https://pterm.sh\x1b\\"
+	)
+
+	tests := []struct {
+		name      string
+		in        string
+		kept      string // the result with KeepStyles
+		pictured  string // the result with PictureStyles
+		unchanged bool   // both results are the input
+	}{
+		{name: "plain", in: "plain text, ünïcödé 日本", unchanged: true},
+		{name: "empty", in: "", unchanged: true},
+		{name: "tab and carriage return", in: "a\tb\r", kept: "a␉b␍", pictured: "a␉b␍"},
+		{name: "every c0 control", in: "\x00\x01\x07\x08\x0b\x0c\x1a\x1c\x1f", kept: "␀␁␇␈␋␌␚␜␟", pictured: "␀␁␇␈␋␌␚␜␟"},
+		{name: "del", in: "a\x7fb", kept: "a␡b", pictured: "a␡b"},
+		{name: "line breaks stay", in: "a\r\n\tb\n", kept: "a␍\n␉b\n", pictured: "a␍\n␉b\n"},
+		{name: "lone esc", in: "a\x1b", kept: "a␛", pictured: "a␛"},
+		{name: "cursor movement", in: "\x1b[2J\x1b[1;1Hx", kept: "␛[2J␛[1;1Hx", pictured: "␛[2J␛[1;1Hx"},
+		{name: "title", in: "\x1b]0;title\ax", kept: "␛]0;title␇x", pictured: "␛]0;title␇x"},
+		{name: "sgr", in: red + "x" + reset, kept: red + "x" + reset, pictured: "␛[31mx␛[0m"},
+		{name: "sgr colon form", in: "\x1b[38:2::1:2:3mx", kept: "\x1b[38:2::1:2:3mx", pictured: "␛[38:2::1:2:3mx"},
+		{name: "unfinished sgr", in: "\x1b[31", kept: "␛[31", pictured: "␛[31"},
+		{name: "private csi m", in: "\x1b[>4;2m", kept: "␛[>4;2m", pictured: "␛[>4;2m"},
+		{name: "esc before sgr", in: "\x1b" + red, kept: "␛" + red, pictured: "␛␛[31m"},
+		{name: "hyperlink", in: open + "x" + linkClose, kept: open + "x" + linkClose, pictured: "␛]8;;https://pterm.sh␛\\x␛]8;;␛\\"},
+		{name: "hyperlink with bel", in: "\x1b]8;;https://pterm.sh\ax", kept: "\x1b]8;;https://pterm.sh\ax", pictured: "␛]8;;https://pterm.sh␇x"},
+		{name: "hyperlink with a control", in: "\x1b]8;;http://x\revil\x1b\\t", kept: "␛]8;;http://x␍evil␛\\t", pictured: "␛]8;;http://x␍evil␛\\t"},
+		{name: "unfinished hyperlink", in: "\x1b]8;;http://x", kept: "␛]8;;http://x", pictured: "␛]8;;http://x"},
+		{name: "c1 and invalid bytes stay", in: "a\u0085b\u009bc\xff", unchanged: true},
+		{name: "pictures stay", in: "␛[0m ␉", unchanged: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.unchanged {
+				tt.kept, tt.pictured = tt.in, tt.in
+			}
+
+			if got := ControlPictures(tt.in, KeepStyles); got != tt.kept {
+				t.Errorf("ControlPictures(%q, KeepStyles) = %q; want %q", tt.in, got, tt.kept)
+			}
+
+			if got := ControlPictures(tt.in, PictureStyles); got != tt.pictured {
+				t.Errorf("ControlPictures(%q, PictureStyles) = %q; want %q", tt.in, got, tt.pictured)
+			}
+		})
+	}
+}
+
+// TestControlPicturesWidth checks that every control takes one column once
+// it is a picture, so a prompt can place its cursor by counting clusters.
+func TestControlPicturesWidth(t *testing.T) {
+	in := "\x1b[2J\ta\x7f"
+
+	for _, r := range []Ruler{{}, {EastAsian: true}} {
+		if got, want := r.Width(ControlPictures(in, PictureStyles)), 7; got != want {
+			t.Errorf("%+v.Width(ControlPictures(%q, PictureStyles)) = %d; want %d", r, in, got, want)
+		}
+	}
+}
+
 func TestEscapeLen(t *testing.T) {
 	tests := []struct {
 		in   string

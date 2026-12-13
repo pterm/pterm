@@ -254,6 +254,76 @@ func (r Ruler) sanitizeLine(b *strings.Builder, line string, tabWidth int) {
 	}
 }
 
+// Styles says what [ControlPictures] does with SGR sequences and OSC 8
+// hyperlinks. The zero value is KeepStyles.
+type Styles int
+
+const (
+	// KeepStyles leaves SGR sequences and OSC 8 hyperlinks in place, so
+	// styled text keeps its styles. It applies to the sequences that
+	// [Ruler.Sanitize] keeps: complete ones, and hyperlinks without control
+	// characters.
+	KeepStyles Styles = iota
+	// PictureStyles shows SGR sequences and OSC 8 hyperlinks as text, like
+	// every other escape sequence. Use it for text that is no markup, such
+	// as the input a user types.
+	PictureStyles
+)
+
+// ControlPictures makes the control characters of s visible. It replaces
+// every C0 control except '\n', and DEL, by its control picture from the
+// Unicode block at U+2400: ESC becomes ␛, a tab ␉, a carriage return ␍ and
+// DEL ␡. A prompt echoes input this way, so that a pasted escape sequence
+// shows up as "␛[2J" and does nothing.
+//
+// Every picture is one column wide. Line breaks stay, and styles says whether
+// SGR sequences and OSC 8 hyperlinks stay as well. C1 controls and bytes that
+// are not valid UTF-8 have no pictures and are left alone; [Ruler.Sanitize]
+// removes them, and keeps what ControlPictures has written.
+func ControlPictures(s string, styles Styles) string {
+	if !hasControl(s) {
+		return s
+	}
+
+	var b strings.Builder
+	b.Grow(len(s) + len(s)/4)
+
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+
+		if c == esc && styles == KeepStyles {
+			if n := escapeLen(s[i:]); safeStyle(s[i : i+n]) {
+				b.WriteString(s[i : i+n])
+				i += n - 1
+
+				continue
+			}
+		}
+
+		switch {
+		case c == 0x7f:
+			b.WriteRune(0x2421)
+		case c < 0x20 && c != '\n':
+			b.WriteRune(0x2400 + rune(c))
+		default:
+			b.WriteByte(c)
+		}
+	}
+
+	return b.String()
+}
+
+// hasControl reports whether s holds a C0 control other than '\n', or DEL.
+func hasControl(s string) bool {
+	for i := range len(s) {
+		if c := s[i]; (c < 0x20 && c != '\n') || c == 0x7f {
+			return true
+		}
+	}
+
+	return false
+}
+
 // replacement is U+FFFD, which Sanitize writes for each invalid byte.
 const replacement = "\uFFFD"
 
