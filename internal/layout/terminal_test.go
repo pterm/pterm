@@ -169,24 +169,29 @@ var unbroken = []string{
 // same cells. That only holds when each wrapped line re-opens exactly the
 // styles that were active at its start.
 func TestWrapMatchesAutowrap(t *testing.T) {
+	// Every check is a subtest, so the terminals it opens are closed when
+	// it ends. Under the race detector the terminals of all checks together
+	// take gigabytes, more than a Windows runner can commit.
 	check := func(t *testing.T, s string, width int) {
 		t.Helper()
 
-		var r Ruler
+		t.Run(fmt.Sprintf("width %d", width), func(t *testing.T) {
+			var r Ruler
 
-		out := r.Wrap(s, width, KeepSpaces)
+			out := r.Wrap(s, width, KeepSpaces)
 
-		want := show(t, s, width, 60).StyledScreen()
-		if got := show(t, out, width, 60).StyledScreen(); got != want {
-			t.Errorf("Wrap(%q, %d, KeepSpaces) = %q shows as\n%s\nthe terminal wraps the input as\n%s", s, width, out, got, want)
-		}
+			want := show(t, s, width, 60).StyledScreen()
+			if got := show(t, out, width, 60).StyledScreen(); got != want {
+				t.Errorf("Wrap(%q, %d, KeepSpaces) = %q shows as\n%s\nthe terminal wraps the input as\n%s", s, width, out, got, want)
+			}
 
-		// A line must not leave anything open: text printed after the
-		// wrapped lines has no style.
-		screen := show(t, out+"\nZ", width, 60).StyledScreen()
-		if last := screen[strings.LastIndexByte(screen, '\n')+1:]; last != "Z" {
-			t.Errorf("Wrap(%q, %d, KeepSpaces) = %q leaves a style open: text after it shows as %q", s, width, out, last)
-		}
+			// A line must not leave anything open: text printed after the
+			// wrapped lines has no style.
+			screen := show(t, out+"\nZ", width, 60).StyledScreen()
+			if last := screen[strings.LastIndexByte(screen, '\n')+1:]; last != "Z" {
+				t.Errorf("Wrap(%q, %d, KeepSpaces) = %q leaves a style open: text after it shows as %q", s, width, out, last)
+			}
+		})
 	}
 
 	t.Run("one sequence", func(t *testing.T) {
