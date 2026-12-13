@@ -99,6 +99,29 @@ func contractViewers() map[string]stringViewer {
 		"callout": NewCallout(long, NewTable(rows).WithHeader(true)).
 			WithTitle("Heads up").WithTone(ToneWarning).WithHint(long),
 		"callout/error": NewCalloutFromError(fmt.Errorf("deploy: %w", ErrorWithHint(errors.New(long), "Run it again"))),
+
+		"meter": NewMeter(2.1, 6.2).WithLabel("日本語のディスク").WithHint(styled + " of the quota that was set for the team").
+			WithWarningAt(0.3).WithDangerAt(0.9),
+		"sparkline": NewSparkline([]float64{2, 3, -1, 8, 5, 0, 13, 21}).WithLabel("日本語 " + styled).
+			WithValue("42 ms").WithHint("The file moved to the shared config in the last release."),
+		"barchart": NewBarChart([]DataPoint{
+			{Label: "日本語のサービス", Value: 1284}, {Label: styled, Value: -842, Tone: ToneWarning}, {Label: "short", Value: 7},
+		}).WithLegend(true),
+		"barchart/vertical": NewBarChart([]DataPoint{
+			{Label: "日本語", Value: 128400}, {Label: styled, Value: -842}, {Label: "short", Value: 7},
+		}).WithVertical(true).WithHeight(5),
+		"barchart/grouped": NewBarChartFromSeries([]string{"日本語のサービス", styled}, []Series{
+			{Label: "last week", Values: []float64{1104, 790.5}}, {Label: "this week " + styled, Values: []float64{1284}},
+		}),
+		"barchart/width": NewBarChart([]DataPoint{{Label: "eu-central-1", Value: 1284}, {Label: "us-east-1", Value: 842}}).WithWidth(24),
+		"piechart": NewPieChart([]DataPoint{
+			{Label: "日本語", Value: 48}, {Label: styled, Value: 27}, {Label: "The file moved to the shared config", Value: 15},
+		}),
+		"heatmap": NewHeatmap([][]float64{{1, 4, 9}, {2, 6}, {3, 5, 7}}).
+			WithAxes([]string{"月曜日", styled, "Wed"}, []string{"日本語", "short", styled}).WithUnit("requests/s"),
+		"heatmap/values":   NewHeatmap([][]float64{{1284, 4, 9}, {2, 6, 0.5}}).WithValues(true),
+		"bigtext":          NewBigText(styled + " 日本語 Deploy the api"),
+		"bigtext/gradient": NewBigText("Release 1.4.2").WithGradient(TonePrimary, ToneAccent, ToneSuccess),
 	}
 }
 
@@ -119,6 +142,13 @@ func zeroViewers() map[string]stringViewer {
 		"KeyHints":    KeyHints{},
 		"Summary":     Summary{},
 		"Section":     Section{},
+
+		// The zero Meter is an empty meter at 0%, so it is not here.
+		"Sparkline": Sparkline{},
+		"BarChart":  BarChart{},
+		"PieChart":  PieChart{},
+		"Heatmap":   Heatmap{},
+		"BigText":   BigText{},
 	}
 }
 
