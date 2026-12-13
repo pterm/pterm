@@ -523,26 +523,27 @@ func TestSpinnerTail(t *testing.T) {
 	})
 }
 
-// A live line never wraps: the text is cut first, then the hint goes.
+// A live line never wraps: the hint goes first, then the text is cut.
 func TestSpinnerFitsTheTerminal(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		out, vt := liveOutput(t, 30, 4)
+		out, vt := liveOutput(t, 40, 6)
 
-		s := NewSpinner("Installing the dependencies of the project").WithOutput(out).WithHint("214 packages").Start()
+		s := NewSpinner("Installing the dependencies").WithOutput(out).WithHint("214 packages").Start()
 		defer s.Stop()
 
+		// Text and hint take 41 of the 38 columns behind the mark.
 		synctest.Sleep(braille.unicode.interval)
-		screenIs(t, vt, "at 30 columns", "⠙ Installing th…  214 packages")
+		screenIs(t, vt, "at 40 columns", "⠙ Installing the dependencies")
 
-		// The line that was drawn for 30 columns takes two rows at 22, so
+		vt.Resize(60, 6)
+		synctest.Sleep(braille.unicode.interval)
+		lastLineIs(t, vt, "at 60 columns", "⠹ Installing the dependencies  214 packages")
+
+		// The line that was drawn for 60 columns takes two rows at 22, so
 		// the screen leaves it and draws below. What counts is the new line.
-		vt.Resize(22, 4)
+		vt.Resize(22, 6)
 		synctest.Sleep(braille.unicode.interval)
-		lastLineIs(t, vt, "at 22 columns", "⠹ Installing the depe…")
-
-		vt.Resize(60, 4)
-		synctest.Sleep(braille.unicode.interval)
-		lastLineIs(t, vt, "at 60 columns", "⠸ Installing the dependencies of the project  214 packages")
+		lastLineIs(t, vt, "at 22 columns", "⠸ Installing the depe…")
 
 		// A pinned layout width below the terminal still limits the line.
 		pinnedOut := out.WithWidth(20)
@@ -555,6 +556,21 @@ func TestSpinnerFitsTheTerminal(t *testing.T) {
 		synctest.Sleep(braille.unicode.interval + screen.DefaultFrameInterval)
 
 		lastLineIs(t, vt, "with a layout width of 20", "⠙ Compiling the who…")
+	})
+
+	// At 40 columns with wide characters: the hint goes when the text
+	// alone still fits, and the text is cut on a cell boundary.
+	synctest.Test(t, func(t *testing.T) {
+		out, vt := liveOutput(t, 40, 4)
+
+		fits := NewSpinner("依存関係をインストールしています").WithOutput(out).WithHint("214 個").Start()
+		defer fits.Stop()
+
+		cut := NewSpinner("プロジェクトの依存関係をすべてインストールしています").WithOutput(out).WithHint("214 個").Start()
+		defer cut.Stop()
+
+		synctest.Sleep(braille.unicode.interval + screen.DefaultFrameInterval)
+		screenIs(t, vt, "at 40 columns", "⠙ 依存関係をインストールしています\n⠙ プロジェクトの依存関係をすべてインス…")
 	})
 }
 
@@ -667,6 +683,8 @@ func TestSpinnerQuiet(t *testing.T) {
 	}
 }
 
+// A live line that does not fit drops its hint first and cuts its text
+// only when the text alone is too wide.
 func TestFitLive(t *testing.T) {
 	c := Canvas{}
 
@@ -677,17 +695,35 @@ func TestFitLive(t *testing.T) {
 	}{
 		{"Installing", "3.2s", 0, "Installing  3.2s"},
 		{"Installing", "", 0, "Installing"},
+		{"Installing", "3.2s", 17, "Installing  3.2s"},
 		{"Installing", "3.2s", 16, "Installing  3.2s"},
-		{"Installing dependencies", "3.2s", 20, "Installing de…  3.2s"},
-		{"Installing dependencies", "3.2s", 15, "Installing dep…"},
-		{"Installing dependencies", "", 12, "Installing …"},
-		{"Up", "a long hint", 12, "Up"},
-		{"Up", "hint", 8, "Up  hint"},
+		{"Installing", "3.2s", 15, "Installing"},
+		{"Installing", "3.2s", 11, "Installing"},
+		{"Installing", "3.2s", 10, "Installing"},
+		{"Installing", "3.2s", 9, "Installi…"},
+		{"Installing", "", 9, "Installi…"},
+		{"Installing", "3.2s", 1, "…"},
+		{"Up", "a long hint", 15, "Up  a long hint"},
+		{"Up", "a long hint", 14, "Up"},
+		{"日本語テキスト", "1.2s", 20, "日本語テキスト  1.2s"},
+		{"日本語テキスト", "1.2s", 19, "日本語テキスト"},
+		{"日本語テキスト", "1.2s", 14, "日本語テキスト"},
+		{"日本語テキスト", "1.2s", 13, "日本語テキス…"},
+		{"日本語テキスト", "1.2s", 12, "日本語テキ…"},
+		{"Build 日本", "日本語", 18, "Build 日本  日本語"},
+		{"Build 日本", "日本語", 17, "Build 日本"},
+		{"Build 日本", "日本語", 10, "Build 日本"},
+		{"Build 日本", "日本語", 9, "Build 日…"},
 	}
 
 	for _, tt := range tests {
-		if got := fitLive(c, tt.text, tt.hint, tt.room); got != tt.want {
+		got := fitLive(c, tt.text, tt.hint, tt.room)
+		if got != tt.want {
 			t.Errorf("fitLive(%q, %q, %d) = %q; want %q", tt.text, tt.hint, tt.room, got, tt.want)
+		}
+
+		if w := c.Cells(got); tt.room > 0 && w > tt.room {
+			t.Errorf("fitLive(%q, %q, %d) is %d cells wide; want at most %d", tt.text, tt.hint, tt.room, w, tt.room)
 		}
 	}
 }

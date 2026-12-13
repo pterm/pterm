@@ -17,10 +17,6 @@ import (
 // a glance.
 const failTail = 10
 
-// minLiveText is the least room the text of a live line keeps before its
-// hint is dropped to make space.
-const minLiveText = 10
-
 // braille is the default animation of a live line: a dot that turns in
 // one braille cell. Few monospace fonts carry braille, so terminals draw it
 // from a fallback font; the ASCII form is the way out where that fails.
@@ -298,34 +294,15 @@ func (l *liveLine) elapsed() string {
 }
 
 // fitLive returns text and hint as one line of at most room cells. A live
-// line never wraps: the text is cut first, and the hint goes when the text
-// would be left with too little. A room of 0 cuts nothing.
+// line never wraps: the hint goes first, and the text is cut only when it
+// does not fit alone. A room of 0 cuts nothing.
 func fitLive(c Canvas, text, hint string, room int) string {
-	withHint := func(text string) string {
-		if hint == "" {
-			return text
-		}
-
+	if hint != "" && (room <= 0 || c.Cells(text)+c.Cells(hintGap)+c.Cells(hint) <= room) {
 		return text + hintGap + c.Sprint(ToneFaint, hint)
 	}
 
 	if room <= 0 {
-		return withHint(text)
-	}
-
-	need := c.Cells(text)
-	behind := 0
-
-	if hint != "" {
-		behind = c.Cells(hintGap) + c.Cells(hint)
-	}
-
-	if need+behind <= room {
-		return withHint(text)
-	}
-
-	if left := room - behind; hint != "" && left >= min(need, minLiveText) {
-		return withHint(c.Truncate(text, left))
+		return text
 	}
 
 	return c.Truncate(text, room)

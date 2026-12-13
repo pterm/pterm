@@ -56,8 +56,9 @@ func (*noCopy) Unlock() {}
 // Several spinners and progress bars may run at once: a multi spinner is
 // several spinners that were started. They stack in the order they
 // started, and each collapses where it stands. Anything printed through
-// PTerm in the meantime appears above them. A spinner never wraps: text
-// that does not fit is cut.
+// PTerm in the meantime appears above them. A spinner never wraps: on a
+// line that is too narrow the hint goes first, and the text is cut only
+// when it does not fit alone.
 //
 // On a static output nothing moves: a spinner prints "○ text" once when it
 // starts and its final line when it ends. While a [Flow] is open the mark
