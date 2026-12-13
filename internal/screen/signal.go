@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/signal"
 	"slices"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -276,10 +277,54 @@ func (s *screen) interrupt() {
 		}
 	}
 
+	s.restore()
+}
+
+// Restore puts every terminal back into the state in which a program
+// should leave it: it closes the live regions with the content they showed
+// last, shows the cursor, prints the output that was held back and ends the
+// style that the normal output left open. Unlike a signal it calls no
+// [Options.OnInterrupt] and sends nothing to the process.
+//
+// Call it before the process ends in a way this package cannot see, such as
+// a call of os.Exit. A terminal that takes no output keeps Restore for at
+// most one second.
+func Restore() {
+	onScreens((*screen).restore)
+}
+
+// restore is [Restore] for one screen.
+func (s *screen) restore() {
 	s.lock()
 	defer s.unlock()
 
 	s.abandon()
+
+	var out []byte
+
+	// Under a decorator the unfinished line is still waiting, and would be
+	// lost with the process.
+	if len(s.pending) > 0 {
+		w := s.holder
+
+		out = append(out, s.style.close()...)
+
+		if s.mid {
+			out = append(out, '\n')
+		}
+
+		out = append(out, strings.Join(s.layout(w, Text(string(s.pending)), w.cols(), &s.style), "\n")...)
+		s.pending, s.mid = nil, true
+	} else {
+		out = append(out, s.style.close()...)
+	}
+
+	s.style, s.carry = style{}, ""
+
+	if len(out) > 0 {
+		// Restoring has no error path.
+		_, _ = s.out.Write(out)
+	}
 }
 
 // openRegions returns the regions that are open on the screen.
