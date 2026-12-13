@@ -1,33 +1,12 @@
 package pterm_test
 
 import (
-	"bytes"
-	"context"
-	"log"
+	"fmt"
 	"os"
-	"os/signal"
 
 	"atomicgo.dev/color"
 	"github.com/pterm/pterm"
 )
-
-func ExamplePrintln() {
-	// Println keeps running spinners intact and renders printers it is given.
-	pterm.Println("Listening on", pterm.Accent("localhost:8080"))
-	pterm.Println(pterm.NewBadge("NEW"), "Themes follow your terminal background")
-}
-
-func ExampleNew() {
-	// An isolated output for a buffer. A buffer is not a terminal, so the
-	// table arrives as plain text.
-	var buf bytes.Buffer
-	out := pterm.New(&buf)
-
-	table := pterm.NewTable([][]string{{"name", "state"}, {"api", "ready"}}).WithHeader(true)
-
-	out.Println(table)                             // a printer
-	pterm.Success.WithOutput(out).Println("Saved") // a status
-}
 
 func ExampleStack_WriteTo() {
 	report := pterm.NewSection("Services",
@@ -48,15 +27,6 @@ func ExampleStack_WriteTo() {
 	}
 }
 
-func ExampleOutput_WithQuiet() {
-	// Wire the output to the flags --quiet and --verbose.
-	quiet, verbose := true, false
-	pterm.SetDefault(pterm.Default().WithQuiet(quiet).WithDebug(verbose))
-
-	pterm.Info.Println("Reading input") // not printed
-	pterm.Warning.Println("Disk is almost full")
-}
-
 func ExampleSetDefault() {
 	// A program whose stdout carries data for a pipe sends everything PTerm
 	// prints to stderr.
@@ -66,11 +36,19 @@ func ExampleSetDefault() {
 }
 
 func ExampleOutput_WithColorLevel() {
+	old := pterm.Default()
+	defer pterm.SetDefault(old)
+
 	// Wire the output to a --no-color flag.
 	noColor := true
 	if noColor {
 		pterm.SetDefault(pterm.Default().WithColorLevel(color.LevelMono))
 	}
+
+	fmt.Println(pterm.Default().ColorLevel())
+
+	// Output:
+	// mono
 }
 
 func ExampleTheme() {
@@ -83,6 +61,9 @@ func ExampleTheme() {
 
 func ExampleTone() {
 	pterm.Println("Tests:", pterm.ToneSuccess.Sprint("12 passed"), pterm.ToneDanger.Sprintf("%d failed", 2))
+
+	// Output:
+	// Tests: 12 passed 2 failed
 }
 
 func ExampleTone_compare() {
@@ -103,6 +84,10 @@ func ExampleTone_compare() {
 	for _, tone := range []pterm.Tone{pterm.ToneSuccess, pterm.ToneDanger} {
 		pterm.Println(tone.Sprint(counts[tone], " ", word(tone)))
 	}
+
+	// Output:
+	// 12 passed
+	// 2 to check
 }
 
 func ExampleFixedTone() {
@@ -114,15 +99,27 @@ func ExampleFixedTone() {
 func ExampleStyle() {
 	title := pterm.NewStyle(pterm.TonePrimary).WithBold(true).WithUnderline(true)
 	pterm.Println(title.Sprint("Release notes"))
+
+	// Output:
+	// Release notes
 }
 
 func ExampleAccent() {
 	pterm.Printf("Wrote %s in %s\n", pterm.Accent("report.pdf"), pterm.Muted("1.2s"))
 	pterm.Println("Run", pterm.Code("app login"), "first.", pterm.Bold("This cannot be undone."))
+
+	// Output:
+	// Wrote report.pdf in 1.2s
+	// Run app login first. This cannot be undone.
 }
 
 func ExampleLink() {
+	// On a terminal the text is the link. Where nobody can click, as here,
+	// the address follows it.
 	pterm.Println("Docs:", pterm.Link("pterm.sh", "https://pterm.sh"))
+
+	// Output:
+	// Docs: pterm.sh (https://pterm.sh)
 }
 
 // quota is a component of the program's own. View makes it a Viewer.
@@ -163,56 +160,26 @@ func ExampleOutput_Canvas() {
 	pterm.Println(text)
 }
 
-func ExampleOutput() {
-	// Send the standard logger through PTerm, so that its lines appear
-	// above a running spinner instead of tearing it.
-	log.SetOutput(pterm.Default())
-
-	s := pterm.NewSpinner("Syncing").Start()
-	defer s.Stop()
-
-	log.Println("fetched 120 objects")
-	s.Success()
+// uptime is a component of the program's own. View makes it a Viewer.
+type uptime struct {
+	service string
+	days    int
 }
 
-func ExampleGlyphs() {
-	// Replace one symbol and keep the rest of the table. The ASCII form is
-	// used where the terminal cannot show Unicode.
-	glyphs := pterm.GlyphsAuto().WithGlyph(pterm.GlyphSuccess, "✓", "ok")
-	pterm.SetDefault(pterm.Default().WithGlyphs(glyphs))
+// View takes its colors, its glyphs and the width of text from the canvas.
+func (u uptime) View(c pterm.Canvas) string {
+	mark := c.Sprint(pterm.ToneSuccess, c.Glyph(pterm.GlyphSuccess))
+	line := fmt.Sprint(mark, " ", u.service, "  ", c.Sprint(pterm.ToneFaint, "up ", u.days, " days"))
 
-	pterm.Success.Println("Saved")
+	return c.Truncate(line, c.Width())
 }
 
-func ExampleOutput_testing() {
-	// A hermetic output for a test: nothing is detected, nothing is read
-	// from the environment.
-	var buf bytes.Buffer
-	out := pterm.New(&buf).
-		WithColorLevel(color.LevelNone).
-		WithTheme(pterm.ThemeDark()).
-		WithGlyphs(pterm.GlyphsASCII()).
-		WithEnvLook(false).
-		WithWidth(80).
-		WithHeight(24).
-		WithMode(pterm.ModeStatic)
+func ExampleCanvas() {
+	// A Viewer goes wherever a printer goes, at the width it is given.
+	pterm.Println(uptime{service: "api", days: 41})
+	fmt.Println(uptime{service: "scheduler", days: 3}.View(pterm.Default().Canvas().WithWidth(16)))
 
-	pterm.Success.WithOutput(out).Println("Saved")
-	// buf now holds "+ Saved\n".
-}
-
-func ExampleOutput_WithSignalReraise() {
-	// The program handles Ctrl+C itself, so PTerm only restores the
-	// terminal and leaves the signal to the handler.
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-
-	pterm.SetDefault(pterm.Default().WithSignalReraise(false))
-
-	sync := func(ctx context.Context) error { return ctx.Err() }
-
-	err := pterm.NewSpinner("Syncing").RunContext(ctx, sync)
-	if err != nil {
-		pterm.Warning.Println("Sync stopped")
-	}
+	// Output:
+	// ✓ api  up 41 days
+	// ✓ scheduler  up…
 }
