@@ -192,7 +192,9 @@ func Strip(s string) string {
 
 // Sanitize makes untrusted text safe to lay out. It expands tabs to spaces up
 // to the next multiple of tabWidth (8 when tabWidth is below 1), removes
-// carriage returns and all other C0 and C1 controls except '\n', and replaces
+// carriage returns and all other C0 and C1 controls except '\n', removes the
+// bidirectional embedding, override and isolate controls (U+202A to U+202E
+// and U+2066 to U+2069), which reorder the text around them, and replaces
 // every byte that is not valid UTF-8 with U+FFFD. Of the escape sequences it
 // keeps SGR and OSC 8 hyperlinks, and removes a hyperlink whose parameters or
 // URI hold a control character or bytes that are not valid UTF-8. Use
@@ -241,7 +243,7 @@ func (r Ruler) sanitizeLine(b *strings.Builder, line string, tabWidth int) {
 			b.WriteString(strings.Repeat(" ", n))
 			col += n
 
-		case isControl(t.s):
+		case isControl(t.s), isBidiControl(t.s):
 		case invalidAt(t.s):
 			col += r.lineWidth(replacement)
 			b.WriteString(replacement)
@@ -261,6 +263,15 @@ func isControl(g string) bool {
 	c, _ := utf8.DecodeRuneInString(g)
 
 	return controlRune(c)
+}
+
+// isBidiControl reports whether the grapheme cluster g starts with a
+// bidirectional embedding, override or isolate control. Like other format
+// controls, they form clusters of their own.
+func isBidiControl(g string) bool {
+	c, _ := utf8.DecodeRuneInString(g)
+
+	return (c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069)
 }
 
 // controlRune reports whether c is a C0 or C1 control or DEL.
