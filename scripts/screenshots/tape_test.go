@@ -7,7 +7,9 @@ import (
 )
 
 // The expected inputs are the sequences that atomicgo.dev/keyboard reads as
-// the key, so every key a prompt can bind can be typed from a tape.
+// the key, so every key a prompt can bind can be typed from a tape. They are
+// also the bytes VHS 2.0 sends for the keys it knows, measured by recording
+// a program that prints its input.
 func TestKeyInput(t *testing.T) {
 	tests := []struct {
 		name string
@@ -112,5 +114,42 @@ ScrollUp 2
 
 	if _, err := parseTape(path); err == nil {
 		t.Errorf("parseTape(%q) error = nil; want an error for an unknown key", "Entr")
+	}
+}
+
+// The cases follow what VHS 2.0 accepts, measured with vhs validate on a tape
+// that holds the key alone.
+func TestVHSPlays(t *testing.T) {
+	tests := []struct {
+		name string
+		want bool
+	}{
+		{"Enter", true},
+		{"PageDown", true},
+		{"Ctrl+D", true},
+		{"Ctrl+Shift+Left", true},
+		{"Ctrl+Alt+Left", true},
+		{"Ctrl+Space", true},
+		{"Alt+b", true},
+		{"Alt+Enter", true},
+		{"Alt+Tab", true},
+		{"Shift+Tab", true},
+		{"Shift+a", true},
+		{"Home", false},
+		{"End", false},
+		{"F1", false},
+		{"x", false},
+		{"Shift+Up", false},
+		{"Alt+Up", false},
+		{"Alt+Space", false},
+		{"Alt+PageUp", false},
+		{"Ctrl+Home", false},
+		{"Ctrl+Delete", false},
+	}
+
+	for _, tt := range tests {
+		if got := vhsPlays(tt.name); got != tt.want {
+			t.Errorf("vhsPlays(%q) = %v; want %v", tt.name, got, tt.want)
+		}
 	}
 }

@@ -177,6 +177,57 @@ func prefixAlt(in string, alt bool) string {
 	return in
 }
 
+// vhsPlays reports whether VHS 2 can press the key name, which [keyInput]
+// accepts. VHS sends the same bytes for every key it knows, but knows fewer:
+// no Home, End or F keys, no single character without Type, and modifiers
+// only on some keys.
+func vhsPlays(name string) bool {
+	switch name {
+	case "Enter", "Tab", "Space", "Backspace", "Delete", "Insert", "Escape",
+		"Up", "Down", "Left", "Right", "PageUp", "PageDown":
+		return true
+	}
+
+	mods, key := "", name
+	if i := strings.LastIndex(name, "+"); i > 0 && i < len(name)-1 {
+		mods, key = name[:i+1], name[i+1:]
+	}
+
+	single := len(key) == 1
+
+	switch {
+	case strings.HasPrefix(mods, "Ctrl+"):
+		return single || key == "Space" || key == "Up" || key == "Down" || key == "Left" || key == "Right"
+	case mods == "Alt+":
+		return single || key == "Enter" || key == "Tab"
+	case mods == "Shift+":
+		return single || key == "Tab"
+	}
+
+	return false
+}
+
+// vhsKeysCommand prints the keys of a tape that VHS cannot press, one per
+// line, so the script can skip the GIF of that tape.
+func vhsKeysCommand(args []string) error {
+	if len(args) != 1 {
+		return errors.New("vhs-keys: want one tape")
+	}
+
+	names, err := tapeKeys(args[0])
+	if err != nil {
+		return err
+	}
+
+	for _, name := range names {
+		if !vhsPlays(name) {
+			fmt.Println(name)
+		}
+	}
+
+	return nil
+}
+
 // tapeCommands are the VHS commands that type nothing. The helper skips them,
 // VHS acts on them when it records the GIF.
 var tapeCommands = map[string]bool{
@@ -191,14 +242,29 @@ var tapeCommands = map[string]bool{
 // such as Set or Output, are skipped, and anything else is an error, so a
 // typo does not silently drop a key.
 func parseTape(path string) ([]keyStep, error) {
+	steps, _, err := readTape(path)
+
+	return steps, err
+}
+
+// tapeKeys returns the key names of a tape in order, without Type and Sleep.
+func tapeKeys(path string) ([]string, error) {
+	_, names, err := readTape(path)
+
+	return names, err
+}
+
+// readTape returns the writes of a tape and the names of the keys it presses.
+func readTape(path string) ([]keyStep, []string, error) {
 	f, err := os.Open(path) //nolint:gosec // path comes from the caller
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer func() { _ = f.Close() }() // read only, nothing to flush
 
 	var (
 		steps   []keyStep
+		names   []string
 		pending time.Duration
 	)
 
@@ -216,7 +282,7 @@ func parseTape(path string) ([]keyStep, error) {
 		speed := typingDelay
 		if hasSpeed {
 			if speed, err = parseDuration(speedText); err != nil {
-				return nil, fmt.Errorf("%s: %q: %w", path, line, err)
+				return nil, nil, fmt.Errorf("%s: %q: %w", path, line, err)
 			}
 		}
 
@@ -226,7 +292,7 @@ func parseTape(path string) ([]keyStep, error) {
 		case name == "Sleep":
 			d, durErr := parseDuration(rest)
 			if durErr != nil {
-				return nil, fmt.Errorf("%s: %q: %w", path, line, durErr)
+				return nil, nil, fmt.Errorf("%s: %q: %w", path, line, durErr)
 			}
 
 			pending += d
@@ -236,7 +302,7 @@ func parseTape(path string) ([]keyStep, error) {
 		case name == "Type":
 			text, quoteErr := strconv.Unquote(rest)
 			if quoteErr != nil {
-				return nil, fmt.Errorf("%s: %q: %w", path, line, quoteErr)
+				return nil, nil, fmt.Errorf("%s: %q: %w", path, line, quoteErr)
 			}
 
 			for _, r := range text {
@@ -249,14 +315,15 @@ func parseTape(path string) ([]keyStep, error) {
 		default:
 			input, ok := keyInput(name)
 			if !ok {
-				return nil, fmt.Errorf("%s: %q: unknown key or command %q", path, line, name)
+				return nil, nil, fmt.Errorf("%s: %q: unknown key or command %q", path, line, name)
 			}
 
+			names = append(names, name)
 			count := 1
 
 			if rest != "" {
 				if count, err = strconv.Atoi(rest); err != nil {
-					return nil, fmt.Errorf("%s: %q: %w", path, line, err)
+					return nil, nil, fmt.Errorf("%s: %q: %w", path, line, err)
 				}
 			}
 
@@ -271,7 +338,7 @@ func parseTape(path string) ([]keyStep, error) {
 		}
 	}
 
-	return steps, scanner.Err()
+	return steps, names, scanner.Err()
 }
 
 // parseDuration accepts VHS durations, where a bare number means seconds.

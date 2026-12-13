@@ -63,9 +63,10 @@ usage() {
 		                           Ctrl+D, Ctrl+[, Alt+b, Shift+Tab, Ctrl+Shift+Left
 		  A command or key may carry a typing speed, as Down@100ms 3. Set, Output,
 		  Hide, Show, Wait and the other VHS commands that type nothing are skipped;
-		  anything else is an error. VHS plays only part of the keys: Home, End, the
-		  F keys, Shift with a named key and modifiers on arrow keys make it fail, so
-		  a tape with one of them gets PNGs but no GIF.
+		  anything else is an error. VHS sends the same bytes but knows fewer keys:
+		  Home, End, the F keys and some modified keys are missing. A tape with one
+		  of them gets PNGs and no GIF, and its manifest entry says why in
+		  gif_skipped, as it does when GIFs are off or vhs is missing.
 
 		Modes:
 		  --capture                Render examples into the --out directory (default)
@@ -96,7 +97,7 @@ usage() {
 		                           ASCII glyphs), narrow (40 columns), or all
 		  --timeout <seconds>      Kill an example after this long (default: 120)
 		  --no-gif                 Skip the GIF recordings, which are also skipped
-		                           when vhs, ttyd or ffmpeg is missing
+		                           when vhs or ffmpeg is missing
 
 		Sheet and contact options:
 		  --before <dir>           Capture directory shown on the left (the baseline)
@@ -224,6 +225,17 @@ record_gif() {
 		printf 'Wait@%ss\nSleep 2s\n' "${timeout}"
 	} >"${tape}"
 
+	# VHS presses fewer keys than the capture helper, and sends the same bytes
+	# for the ones it knows. A tape with another key gets no GIF.
+	if [[ -f ${dir}/keys.tape ]]; then
+		local -a missing=()
+		mapfile -t missing < <("${vtcapture}" vhs-keys "${dir}/keys.tape" | sort -u)
+		if ((${#missing[@]} > 0)); then
+			printf 'VHS cannot press %s\n' "${missing[*]}"
+			return 2
+		fi
+	fi
+
 	debug "vhs ${tape}"
 	(cd "${work_dir}" && run vhs "${tape}") >"${work_dir}/vhs.log" 2>&1 || {
 		tail -n 5 "${work_dir}/vhs.log"
@@ -297,16 +309,28 @@ capture_one() {
 
 	debug "${name}: kind ${kind}"
 
-	if [[ $status == ok && $kind != static && $no_gif -eq 0 ]]; then
-		if record_gif "${name}" "${dir}" "${bin}" "${kind}" "${out_dir}/${name}.gif" >"${err}" 2>&1; then
-			files+=("${name}.gif")
+	# A live or interactive example without a GIF says why in the manifest,
+	# so a still is never taken for the recording.
+	local gif_skipped='' gif_status=0
+	if [[ $status == ok && $kind != static ]]; then
+		if ((no_gif)); then
+			gif_skipped="${no_gif_reason}"
 		else
-			status='failed'
-			error_text="gif: $(tail -n 5 "${err}")"
+			record_gif "${name}" "${dir}" "${bin}" "${kind}" "${out_dir}/${name}.gif" >"${err}" 2>&1 || gif_status=$?
+			case "${gif_status}" in
+			0) files+=("${name}.gif") ;;
+			2) gif_skipped="$(head -n 1 "${err}")" ;;
+			*)
+				status='failed'
+				error_text="gif: $(tail -n 5 "${err}")"
+				;;
+			esac
 		fi
 	fi
 
-	if [[ $status == ok ]]; then
+	if [[ $status == ok && -n $gif_skipped && $no_gif -eq 0 ]]; then
+		flow_line "$(chip "${kind}" muted) ${name}" "no GIF: ${gif_skipped}"
+	elif [[ $status == ok ]]; then
 		flow_line "$(chip "${kind}" muted) ${name}"
 	else
 		flow_line "$(chip failed danger) ${name}" "${error_text%%$'\n'*}"
@@ -314,9 +338,10 @@ capture_one() {
 
 	((dry_run)) && return 0
 	jq -n --arg name "${name}" --arg kind "${kind}" --arg status "${status}" --arg error "${error_text}" \
-		--argjson exit_code "${exit_code}" \
+		--argjson exit_code "${exit_code}" --arg gif_skipped "${gif_skipped}" \
 		'{name: $name, printer: ($name | split("/")[0]), example: ($name | split("/")[1]),
 		  kind: $kind, status: $status, exit_code: $exit_code, files: $ARGS.positional,
+		  gif_skipped: (if $gif_skipped == "" then null else $gif_skipped end),
 		  error: (if $error == "" then null else $error end)}' \
 		--args "${files[@]}" >>"${work_dir}/entries.jsonl"
 }
@@ -353,9 +378,11 @@ select_examples() {
 
 capture() {
 	need go jq rsvg-convert
-	if ((! no_gif)) && ! { have vhs && have ttyd && have ffmpeg; }; then
-		warn 'vhs, ttyd or ffmpeg is missing, so no GIFs this run' 'PNGs of the final screen are still rendered'
+	if ((! no_gif)) && ! { have vhs && have ffmpeg; }; then
+		warn 'vhs or ffmpeg is missing, so no GIFs this run' 'PNGs of the final screen are still rendered'
 		no_gif=1
+		no_gif_reason='vhs or ffmpeg is missing'
+
 	fi
 	out_dir="${out_dir:-${SCREENSHOTS_DIR:-${repo_root}/.screenshots}}"
 	need_dir "${source_dir}/_examples" 'examples directory'
@@ -663,6 +690,7 @@ main() {
 	timeout=120
 	no_gif=0
 	examples=()
+	no_gif_reason=''
 	manifest_lock=''
 	cols="${default_cols}"
 	color=truecolor
@@ -749,7 +777,10 @@ main() {
 			timeout="${2:?--timeout needs seconds}"
 			shift
 			;;
-		--no-gif) no_gif=1 ;;
+		--no-gif)
+			no_gif=1
+			no_gif_reason='--no-gif'
+			;;
 		--before)
 			before_dir="${2:?--before needs a directory}"
 			shift

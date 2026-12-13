@@ -3,6 +3,7 @@
 //	vtcapture run [flags] -- <command> [args...]
 //	vtcapture paint -palette dark|light [flags]
 //	vtcapture theme -palette dark|light
+//	vtcapture vhs-keys <tape>
 //
 // run executes a program in a pseudo terminal of a fixed size, feeds its
 // output into a virtual terminal and writes what that terminal shows once the
@@ -18,6 +19,9 @@
 //
 // theme prints the palette as a VHS theme, so recordings use the same colors
 // as the painted screenshots.
+//
+// vhs-keys prints the keys of a tape that VHS cannot press, so the script
+// skips the GIF instead of recording a tape that VHS rejects or misreads.
 package main
 
 import (
@@ -39,6 +43,8 @@ func main() {
 		err = paintCommand(os.Args[2:])
 	case "theme":
 		err = themeCommand(os.Args[2:])
+	case "vhs-keys":
+		err = vhsKeysCommand(os.Args[2:])
 	default:
 		usage()
 	}
@@ -50,7 +56,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: vtcapture run|paint|theme [flags]")
+	fmt.Fprintln(os.Stderr, "usage: vtcapture run|paint|theme|vhs-keys [flags]")
 	os.Exit(2) //nolint:forbidigo // a command, not the library
 }
 

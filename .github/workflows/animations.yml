@@ -57,8 +57,9 @@ jobs:
           version: ${{ env.TASK_VERSION }}
 
       # rsvg-convert turns the SVG screens into PNGs; the fonts are the ones
-      # scripts/screenshots.sh draws with. vhs and ttyd are not installed, so
-      # the script skips the GIFs and renders PNGs of the final screens only.
+      # scripts/screenshots.sh draws with. vhs is not installed, so the script
+      # renders PNGs of the final screens only, and the manifest entry of every
+      # live and interactive example says in gif_skipped that it has no GIF.
       - name: Install renderer
         if: steps.inputs.outputs.ready == 'true'
         run: |
