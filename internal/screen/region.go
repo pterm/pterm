@@ -55,6 +55,9 @@ func (c Content) empty() bool {
 // and drops every other content except the one line [Options.Announce] asks
 // for.
 //
+// The screen closes a region itself when the process is interrupted and
+// when a view panics. [Region.Done] tells the owner.
+//
 // All methods are safe for concurrent use. Methods of a closed region do
 // nothing, and the zero Region is closed.
 type Region struct {
@@ -64,6 +67,9 @@ type Region struct {
 	live        bool
 	announce    bool
 	onInterrupt func()
+
+	// done is closed when the region is.
+	done chan struct{}
 
 	// The fields below are guarded by the lock of the screen.
 
@@ -198,6 +204,25 @@ func (r *Region) Refresh() {
 
 	s.request()
 }
+
+// Done returns a channel that is closed when the region is closed, by
+// [Region.Finish], by [Region.Erase] or by the screen. A goroutine that
+// updates the region on a timer ends on it.
+func (r *Region) Done() <-chan struct{} {
+	if r.done == nil {
+		return closedRegion
+	}
+
+	return r.done
+}
+
+// closedRegion is the Done channel of the zero Region.
+var closedRegion = func() chan struct{} {
+	c := make(chan struct{})
+	close(c)
+
+	return c
+}()
 
 // Finish closes the region and prints c in its place as normal output, where
 // it scrolls away with the rest. Finish does not wait for the frame
