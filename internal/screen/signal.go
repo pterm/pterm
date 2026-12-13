@@ -315,9 +315,10 @@ func (w *watcher) suspendProcess() {
 	onScreens((*screen).resume)
 }
 
-// suspend takes the regions off the terminal and leaves it as the shell
-// expects it, with the cursor showing and the echo on. The regions stay
-// open, and resume draws them again.
+// suspend takes the regions off the terminal, shows the cursor and turns
+// the echo back on if the screen turned it off. Other modes of the
+// terminal, such as the raw mode of a prompt, stay for the shell to reset.
+// The regions stay open, and resume draws them again.
 func (s *screen) suspend() {
 	s.lock()
 	defer s.unlock()

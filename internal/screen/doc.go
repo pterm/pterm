@@ -97,12 +97,14 @@
 //
 // On Unix the package also handles SIGTSTP, which Ctrl+Z sends, and
 // SIGCONT. Before the process stops, the regions leave the terminal, the
-// cursor shows and the echo is on, as the shell expects. When the process
-// runs again, the regions are drawn anew on the row where the cursor is. Go
-// cannot take the default action for SIGTSTP once a handler was installed
-// for it, so the package stops the process with SIGSTOP: the shell reports
-// the job as stopped by that signal, and a handler of the program for
-// SIGTSTP cannot prevent the stop.
+// cursor shows and the echo the package turned off is on again. Modes that
+// others set stay as they are: the raw mode of a prompt that reads keys
+// remains, and the shell resets it when it takes the terminal. When the
+// process runs again, the regions are drawn anew on the row where the
+// cursor is. Go cannot take the default action for SIGTSTP once a handler
+// was installed for it, so the package stops the process with SIGSTOP: the
+// shell reports the job as stopped by that signal, and a handler of the
+// program for SIGTSTP cannot prevent the stop.
 //
 // A program that ends in another way calls [Restore] first, which does the
 // same to the terminals and sends no signal.
