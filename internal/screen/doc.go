@@ -88,6 +88,12 @@
 // under a decorator are wrapped by the screen, and views and
 // [Writer.Width] see the width that is left.
 //
+// # Clearing
+//
+// [Writer.Clear] erases the terminal and starts over in its top left
+// corner. Regions that are open stay open and are drawn again from the top
+// row, and decorators stay pushed. Static writers clear nothing.
+//
 // # Signals
 //
 // While a live region is open or a decorator with an OnInterrupt callback

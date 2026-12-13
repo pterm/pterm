@@ -49,7 +49,7 @@ import (
 //
 // An inset has no lines of its own and no outcome, so it needs no context:
 // Ctrl+C ends the program with the terminal in order. Vertical placement
-// is up to the program: blank lines put content lower.
+// is up to the program: [Clear] and blank lines put content lower.
 //
 // The zero Inset is the inset that [NewInset] returns.
 type Inset struct {

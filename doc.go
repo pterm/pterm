@@ -59,6 +59,7 @@
 //	a run in steps, a wizard         Flow
 //	center live printers, prompts
 //	and everything else, a column    Inset
+//	clear the screen, slide show     Clear
 //	a spinner that vanishes          Spinner.WithTransient
 //	yes/no question                  Confirm
 //	timeout for a question           ShowContext, see "Signals, cancel,
@@ -245,7 +246,8 @@
 // Printf, the Output as an io.Writer, WriteTo with the Output, statuses,
 // live printers and prompts. A section printed while a live printer runs
 // stands above it with its blank line. String and WriteTo to any other
-// writer know nothing of what came before and render as at the top.
+// writer know nothing of what came before and render as at the top. After
+// [Clear] on a terminal, nothing was printed before.
 //
 // Inside a container the same holds: operands follow each other without a
 // blank line, except in front of a section that is not the first operand

@@ -241,6 +241,28 @@ func (w *Writer) WriteEntry(c Content) error {
 	return s.result(err)
 }
 
+// Clear erases the terminal of w and puts the cursor in its top left
+// corner. The scrollback stays. Writers that are not live clear nothing.
+//
+// Open regions stay open: the next frame draws them from the top row, so
+// a spinner that runs while the screen is cleared goes on at the top.
+// Normal output that waits for a frame is printed before the terminal is
+// cleared, and an unfinished line that waits for its newline goes on at
+// the top. While a fullscreen region shows, the main screen is cleared
+// when it comes back, before the output that waits for it, and what
+// waited until Clear is dropped. Decorators stay pushed, and the next line
+// starts in the first column with their prefixes.
+func (w *Writer) Clear() error {
+	s := w.enter()
+	defer s.unlock()
+
+	if !w.cfg.Live {
+		return nil
+	}
+
+	return s.result(s.clear(w))
+}
+
 // Open opens a region below the regions that are already open on the screen
 // of w. The region is empty until its content is set. It must be closed with
 // [Region.Finish] or [Region.Erase].

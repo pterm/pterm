@@ -62,8 +62,10 @@ type screen struct {
 	nlive   int
 	nfull   int
 
-	// alt says that the terminal shows the alternate screen.
-	alt bool
+	// alt says that the terminal shows the alternate screen. wiped says
+	// that the main screen is to be cleared when it shows again.
+	alt   bool
+	wiped bool
 
 	// decos are the pushed decorators, the outermost first. decoGen changes
 	// with every push and pop.
@@ -779,6 +781,40 @@ func (s *screen) result(err error) error {
 	return err
 }
 
+// clear erases the terminal of w, see [Writer.Clear].
+func (s *screen) clear(w *Writer) error {
+	if s.lw == nil {
+		// Nothing is drawn below the normal output. The erased rows take
+		// no style, and the output goes on in the style it left open.
+		out := slices.Concat([]byte(s.style.close()), []byte(seqClear), []byte(s.style.open()))
+		s.mid, s.cont, s.col = false, false, 0
+
+		_, err := s.direct(w.dest(), out)
+
+		return err
+	}
+
+	if s.altScreen() {
+		// What waits would be erased as soon as the main screen is back.
+		s.scroll = shrink(s.scroll)
+		s.wiped = true
+
+		return nil
+	}
+
+	if len(s.scroll) > 0 {
+		s.frame()
+	}
+
+	// The frame draws the regions on a screen with nothing on it. The
+	// cursor stays shown or hidden as it is; the frame puts it in place.
+	s.lead = append(s.lead, seqClear...)
+	s.lines, s.counts, s.placed = nil, nil, nil
+	s.frame()
+
+	return nil
+}
+
 // colsFor returns the width of the terminal that output of w is laid out
 // for.
 func (s *screen) colsFor(w *Writer) int {
@@ -1079,6 +1115,11 @@ func (s *screen) switchScreen(b []byte, alt bool) []byte {
 		b = append(b, seqAltEnter...)
 	} else {
 		b = append(b, seqAltLeave...)
+
+		if s.wiped {
+			b = append(b, seqClear...)
+			s.wiped = false
+		}
 	}
 
 	s.lines, s.counts, s.alt = nil, nil, alt

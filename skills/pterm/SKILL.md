@@ -36,6 +36,7 @@ Other skills: `pterm-testing` for tests of a program that prints with PTerm, `pt
 | a run in steps, a wizard | `NewFlow` |
 | a region that redraws | `NewArea` |
 | everything in a centered column, live printers and prompts included | `NewInset` |
+| a fresh screen for each step of a show | `Clear` |
 | yes or no | `NewConfirm` |
 | text, a password | `NewInput`, `Input.WithSecret` |
 | a number | `NewNumberInput` |

@@ -348,3 +348,21 @@ func ExampleCanvas() {
 	// ✓ api  up 41 days
 	// ✓ scheduler  up…
 }
+
+func ExampleClear() {
+	// A slide show: each scene starts on an empty screen. In a pipe, in CI
+	// or under a coding agent Clear does nothing, so a log keeps every
+	// scene, one below the other.
+	for _, scene := range []string{"Grind", "Brew", "Serve"} {
+		pterm.Clear()
+		pterm.NewSection(scene).Render()
+		work()
+	}
+
+	// Output:
+	// Grind
+	//
+	// Brew
+	//
+	// Serve
+}

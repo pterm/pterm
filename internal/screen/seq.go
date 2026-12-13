@@ -46,6 +46,10 @@ const (
 	seqProgress      = "\x1b]9;4;"
 	seqProgressClear = seqProgress + "0;0" + seqST
 
+	// seqClear moves the cursor to the top left corner and erases the
+	// screen. The scrollback stays.
+	seqClear = "\x1b[H\x1b[2J"
+
 	seqReturn = "\r"
 
 	// seqNewline carries its own carriage return, because a terminal in raw
