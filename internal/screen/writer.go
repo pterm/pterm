@@ -253,6 +253,19 @@ func (w *Writer) width(s string) int {
 	return max(w.cfg.Width(s), 0)
 }
 
+// clampCol returns col as a cell of text: not in front of it, and not
+// further behind it than the one cell that follows its last character.
+func (w *Writer) clampCol(text string, col int) int {
+	col = max(col, 0)
+
+	// Without the seam the width of the text is unknown.
+	if w.cfg.Width == nil {
+		return col
+	}
+
+	return min(col, w.width(text))
+}
+
 // sanitize returns s as Config.Sanitize cleans it.
 func (w *Writer) sanitize(s string) string {
 	if w.cfg.Sanitize == nil || s == "" {

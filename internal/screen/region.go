@@ -37,6 +37,33 @@ type Content struct {
 
 	// Text may hold any number of lines. One newline at its end is ignored.
 	Text string
+
+	// Cursor asks for the cursor of the terminal at a cell of Text, where
+	// it is then shown. A prompt marks the place where the user types this
+	// way, which screen readers and input methods follow. With nil the
+	// cursor stays hidden while the region is open.
+	//
+	// Only one region has the cursor: of those that ask for it, the one
+	// that was opened last. A region whose line with the cell is cut away
+	// does not count, and neither does a static region. Entries and final
+	// content ignore the field.
+	Cursor *Cell
+}
+
+// Cell is a place in the text of a [Content].
+type Cell struct {
+	// Line counts the lines of the text from zero.
+	Line int
+
+	// Col counts the cells of that line from zero. The cell behind the last
+	// character is a place for the cursor as well.
+	//
+	// The place is exact while the line fits the width that a view is told.
+	// In a longer line the cursor goes where the wrapping of the terminal
+	// or, under a decorator, of the screen takes the cell, as far as cells
+	// can tell: a wide character or a space that a line break swallows
+	// shifts it.
+	Col int
 }
 
 // Text returns the Content that shows s and has no mark.
@@ -99,10 +126,12 @@ type Region struct {
 
 	// content is the current content. lines is its laid out form for
 	// laidCols columns and the decorators of generation laidGen, valid if
-	// laid is set, and counts the rows each line takes.
+	// laid is set, and counts the rows each line takes. cursor is where
+	// the content wants the cursor in lines, nil for nowhere.
 	content  Content
 	lines    []string
 	counts   []int
+	cursor   *spot
 	laid     bool
 	laidCols int
 	laidGen  uint64
