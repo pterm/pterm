@@ -294,7 +294,7 @@ func FuzzSanitize(f *testing.F) {
 			n := escapeLen(out[i:])
 
 			var st style
-			if !st.apply(out[i : i+n]) {
+			if st.apply(out[i:i+n]) == seqOther {
 				t.Fatalf("Sanitize(%q) = %q; keeps sequence %q", s, out, out[i:i+n])
 			}
 

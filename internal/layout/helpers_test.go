@@ -97,3 +97,27 @@ func sgrOpens(params string) bool {
 func nonSpace(s string) string {
 	return strings.NewReplacer(" ", "", "\n", "").Replace(Strip(s))
 }
+
+// opened returns the sequences that restore st.
+func opened(st *style) string {
+	var b strings.Builder
+
+	b.WriteString(st.link)
+	st.writeSGR(&b)
+
+	return b.String()
+}
+
+// gradient returns n characters, each in a truecolor foreground of its own
+// and with nothing closed in between, as a color gradient is written.
+func gradient(n int) string {
+	var b strings.Builder
+
+	for i := range n {
+		fmt.Fprintf(&b, "\x1b[38;2;%d;%d;%dm%c", i%256, i/256%256, 255-i%256, 'a'+rune(i%26))
+	}
+
+	b.WriteString(reset)
+
+	return b.String()
+}

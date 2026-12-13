@@ -26,12 +26,16 @@
 //
 // # Styles
 //
-// The package has no notion of colors. It tracks SGR sequences (CSI ... m)
-// and OSC 8 hyperlinks as opaque bytes, only to keep them balanced: every line
-// that a function in this package produces closes the styles and hyperlinks it
-// opens, and re-opens the ones a previous line left active. Lines can then be
-// cut, reordered and placed side by side without colors bleeding into each
-// other.
+// The package has no notion of colors. It reads SGR sequences (CSI ... m) and
+// OSC 8 hyperlinks only to keep them balanced: every line that a function in
+// this package produces closes the styles and hyperlinks it opens, and
+// re-opens the ones a previous line left active. Lines can then be cut,
+// reordered and placed side by side without colors bleeding into each other.
+//
+// What a line re-opens is the state, not the history: one sequence for each
+// attribute and color that is still set, with the parameters the input used.
+// A color that a later one replaced and an attribute that was turned off
+// again are not written, so long styled texts do not grow.
 //
 // # Width limits
 //
