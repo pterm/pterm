@@ -67,6 +67,10 @@ type liveLine struct {
 	// released the region. finish makes it when it sets ended.
 	finished chan struct{}
 
+	// handled is closed when the screen is done with the signal that ended
+	// the line, nil when no signal did.
+	handled <-chan struct{}
+
 	// bar is the state of a progress bar, nil for a spinner.
 	bar *barState
 
@@ -115,7 +119,7 @@ func (s Spinner) openLine(bar *barState) *liveLine {
 		// A reader of piped output sees that the work started, unless the
 		// spinner is meant to leave nothing.
 		Announce:    !s.transient,
-		OnInterrupt: func() { l.finish(endInterrupted, nil) },
+		OnInterrupt: l.interrupted,
 	})
 
 	if t.live {
@@ -342,17 +346,42 @@ func (l *liveLine) log(line string) {
 	}
 }
 
-// finish ends the line the way end says and leaves its final line, or
+// interrupted is the OnInterrupt of the region: SIGINT or SIGTERM arrived.
+func (l *liveLine) interrupted() {
+	l.mu.Lock()
+	l.handled = screen.Interrupting()
+	l.mu.Unlock()
+
+	l.end(endInterrupted, nil)
+}
+
+// finish ends the line the way end says, see [liveLine.end]. When a
+// signal ended the line, finish returns only once the screen has passed
+// the signal on: a program without a handler for it ends then, and does
+// not go on to exit with status 0.
+func (l *liveLine) finish(end ending, a []any) {
+	l.end(end, a)
+
+	l.mu.Lock()
+	handled := l.handled
+	l.mu.Unlock()
+
+	if handled != nil {
+		<-handled
+	}
+}
+
+// end ends the line the way end says and leaves its final line, or
 // nothing. a are the operands of the final method, which replace the text.
 //
 // Only the first call ends the line. Every call returns only after the
 // final line is written, the region is released and the animation
 // goroutine has exited, whoever started the ending: a verb of the handle,
 // the watcher of the context or the interrupt path. A later call waits for
-// the first one. finish holds no lock of its own while it calls into the
+// the first one. end holds no lock of its own while it calls into the
 // screen, which runs the interrupt callbacks without its lock, so a call
 // from there and one from another goroutine cannot block each other.
-func (l *liveLine) finish(end ending, a []any) {
+func (l *liveLine) end(end ending, a []any) {
 	l.mu.Lock()
 
 	if l.ended {

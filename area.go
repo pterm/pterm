@@ -178,6 +178,10 @@ type liveArea struct {
 	// done is closed when the area has stopped.
 	done chan struct{}
 
+	// handled is closed when the screen is done with the signal that ended
+	// the area, nil when no signal did.
+	handled <-chan struct{}
+
 	// detach stops the watch of the context the area was started with.
 	detach func() bool
 }
@@ -213,7 +217,7 @@ func (a Area) open() *liveArea {
 
 	// A signal stops the area like Stop does: the last content stays, also
 	// one that no frame showed yet, and the alternate screen goes.
-	la.region = t.sw.Open(screen.Options{OnInterrupt: la.stop})
+	la.region = t.sw.Open(screen.Options{OnInterrupt: la.interrupted})
 
 	if t.live {
 		la.region.SetFunc(la.view)
@@ -386,9 +390,34 @@ func centerBlock(c Canvas, text string, cols int) string {
 	return strings.Join(lines, "\n")
 }
 
-// stop ends the area. Only the first call does anything; every call returns
-// when the area is gone from the terminal.
+// interrupted is the OnInterrupt of the region: SIGINT or SIGTERM arrived.
+func (la *liveArea) interrupted() {
+	la.mu.Lock()
+	la.handled = screen.Interrupting()
+	la.mu.Unlock()
+
+	la.end()
+}
+
+// stop ends the area, see [liveArea.end]. When a signal ended the area,
+// stop returns only once the screen has passed the signal on: a program
+// without a handler for it ends then, and does not go on to exit with
+// status 0.
 func (la *liveArea) stop() {
+	la.end()
+
+	la.mu.Lock()
+	handled := la.handled
+	la.mu.Unlock()
+
+	if handled != nil {
+		<-handled
+	}
+}
+
+// end ends the area. Only the first call does anything; every call returns
+// when the area is gone from the terminal.
+func (la *liveArea) end() {
 	la.mu.Lock()
 
 	if la.ended {

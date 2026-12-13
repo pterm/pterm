@@ -59,6 +59,16 @@ func TestLiveSignal(t *testing.T) {
 		{"area-handler", false, "CPU   42%", "", []string{"handled interrupt"}},
 		{"fullscreen", true, "", "", []string{altScreenEnter, altScreenLeave}},
 		{"fullscreen-handler", false, "", "", []string{altScreenLeave + "handled interrupt"}},
+
+		// The program stops the printer the moment the signal closed it,
+		// and its main returns: the signal still ends the process.
+		{"spinner-returns", true, "▲ Working  interrupted", "", nil},
+		{"area-returns", true, "CPU   42%", "", nil},
+
+		// A prompt that SIGTERM ends while its validator runs, and one
+		// whose Show returns to a main that exits with status 0.
+		{"input-checks", true, "▲ Name  canceled", "", nil},
+		{"input-returns", true, "▲ Name  canceled", "", nil},
 	}
 
 	for _, tt := range tests {
@@ -95,12 +105,24 @@ func TestLiveSignal(t *testing.T) {
 				t.Fatal(err)
 			}
 
+			if strings.HasPrefix(tt.mode, "input-") {
+				// The answer that runs the validator.
+				if _, err = io.WriteString(stdin, "a\r"); err != nil {
+					t.Fatal(err)
+				}
+			}
+
 			ready, err := bufio.NewReader(stderr).ReadString('\n')
 			if err != nil || ready != "ready\n" {
 				t.Fatalf("first line on the child's stderr = %q, %v; want %q", ready, err, "ready\n")
 			}
 
-			if err = cmd.Process.Signal(syscall.SIGINT); err != nil {
+			sig := syscall.SIGINT
+			if strings.HasPrefix(tt.mode, "input-") {
+				sig = syscall.SIGTERM
+			}
+
+			if err = cmd.Process.Signal(sig); err != nil {
 				t.Fatal(err)
 			}
 
@@ -159,6 +181,37 @@ func liveSignalChild(mode string) {
 	var stop func()
 
 	switch printer {
+	case "spinner-returns":
+		sp := NewSpinner("Working").WithOutput(out).Start()
+
+		fmt.Fprintln(os.Stderr, "ready")
+
+		<-sp.line.region.Done()
+		sp.Success()
+		os.Exit(0)
+
+	case "area-returns":
+		area := NewArea().WithOutput(out).Start()
+		area.Update("CPU   42%")
+		fmt.Fprintln(os.Stderr, "ready")
+
+		<-area.area.region.Done()
+		area.Stop()
+		os.Exit(0)
+
+	case "input-checks", "input-returns":
+		_, _ = NewInput("Name").WithValidate(func(string) error {
+			fmt.Fprintln(os.Stderr, "ready")
+
+			if printer == "input-checks" {
+				select {}
+			}
+
+			return errors.New("try again")
+		}).WithOutput(out).Show() // the error is the interrupt, which ends the process
+
+		os.Exit(0)
+
 	case "progress":
 		bar := NewProgress("Uploading", 10).WithOutput(out).Start()
 		bar.Add(3)
