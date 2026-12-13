@@ -57,7 +57,9 @@ var raise = raiseSignal
 // Then it sends sig to the process, also for writers with
 // [Config.NoReraise], because nobody else has seen this signal yet.
 // Whatever the program does about sig without this package happens next:
-// the default action ends the process, a handler of the program runs.
+// the default action ends the process, a handler of the program runs. On
+// Windows, where a process cannot signal itself, the screen ends the
+// process as described for [Config.NoReraise].
 //
 // The cleanup has one second. A terminal that takes no output and a
 // callback that does not return cannot keep the signal from being sent.

@@ -146,3 +146,41 @@ func TestRestoreWithStalledTerminal(t *testing.T) {
 		}
 	})
 }
+
+// Exit restores the terminals before it ends the process.
+func TestExit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		v := newVT(40, 10)
+		w := NewWriter(v, v.config())
+
+		r := w.Open(Options{})
+		r.Set(Text("spin"))
+
+		var (
+			codes  []int
+			hidden bool
+		)
+
+		old := exit
+		exit = func(code int) {
+			codes = append(codes, code)
+			hidden = v.cursorHidden()
+		}
+
+		defer func() { exit = old }()
+
+		Exit(3)
+
+		if len(codes) != 1 || codes[0] != 3 {
+			t.Errorf("exits after Exit(3) = %v; want [3]", codes)
+		}
+
+		if hidden {
+			t.Error("cursor was hidden when the process ended; want visible")
+		}
+
+		if got, want := v.text(), "spin"; got != want {
+			t.Errorf("text when the process ended = %q; want %q", got, want)
+		}
+	})
+}
