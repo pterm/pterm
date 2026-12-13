@@ -161,6 +161,53 @@ func TestKeyMapCheck(t *testing.T) {
 	}
 }
 
+func TestPromptUnknownKey(t *testing.T) {
+	bad := NewKeyMap().WithBinding(ActionCancel, "escape")
+
+	for _, out := range []*Output{pinned(&strings.Builder{}), pinned(&strings.Builder{}).WithKeyMap(bad)} {
+		show := map[string]func() error{
+			"Confirm": func() error {
+				_, err := NewConfirm("Q").WithDefault(true).WithKeyMap(bad).WithOutput(out).Show()
+				return err
+			},
+			"Continue": func() error { return NewContinue().WithKeyMap(bad).WithOutput(out).Show() },
+			"Input": func() error {
+				_, err := NewInput("Q").WithDefault("a").WithKeyMap(bad).WithOutput(out).Show()
+				return err
+			},
+			"NumberInput": func() error {
+				_, err := NewNumberInput[int]("Q").WithDefault(1).WithKeyMap(bad).WithOutput(out).Show()
+				return err
+			},
+		}
+
+		for name, f := range show {
+			if err := f(); errText(err) != `pterm: unknown key "escape" in key map` {
+				t.Errorf("%s with an unknown key: Show error = %v; want the unknown key", name, err)
+			}
+		}
+	}
+}
+
+func TestPromptNotInteractive(t *testing.T) {
+	var buf strings.Builder
+
+	out := pinned(&buf)
+
+	_, err := NewInput("Project name").WithOutput(out).Show()
+	if !errors.Is(err, ErrNotInteractive) {
+		t.Fatalf("Show on a static output = %v; want ErrNotInteractive", err)
+	}
+
+	if want := `pterm: not interactive: "Project name" has no default answer, set one with WithDefault`; err.Error() != want {
+		t.Errorf("error = %q; want %q", err, want)
+	}
+
+	if buf.Len() != 0 {
+		t.Errorf("Show without a default printed %q; want nothing", buf.String())
+	}
+}
+
 func TestPromptNilContext(t *testing.T) {
 	var buf strings.Builder
 
@@ -168,6 +215,40 @@ func TestPromptNilContext(t *testing.T) {
 	if _, err := NewConfirm("Q").WithDefault(true).WithOutput(pinned(&buf)).ShowContext(nil); err != nil {
 		t.Errorf("ShowContext(nil) = %v; want nil", err)
 	}
+}
+
+func TestPromptZeroValues(t *testing.T) {
+	var buf strings.Builder
+
+	out := pinned(&buf)
+
+	if _, err := (Confirm{}).WithOutput(out).Show(); !errors.Is(err, ErrNotInteractive) {
+		t.Errorf("zero Confirm: %v; want ErrNotInteractive", err)
+	}
+
+	if err := (Continue{}).WithOutput(out).Show(); err != nil {
+		t.Errorf("zero Continue: %v; want nil", err)
+	}
+
+	if _, err := (Input{}).WithOutput(out).Show(); !errors.Is(err, ErrNotInteractive) {
+		t.Errorf("zero Input: %v; want ErrNotInteractive", err)
+	}
+
+	if _, err := (NumberInput[int]{}).WithOutput(out).Show(); !errors.Is(err, ErrNotInteractive) {
+		t.Errorf("zero NumberInput: %v; want ErrNotInteractive", err)
+	}
+
+	synctest.Test(t, func(t *testing.T) {
+		got := scripted(t, []vttest.Keys{"y"}, func(out *Output) {
+			if ok, err := (Confirm{}).WithOutput(out).Show(); !ok || err != nil {
+				t.Errorf("zero Confirm after y = %t, %v; want true, nil", ok, err)
+			}
+		})
+
+		if got != "✓ yes" {
+			t.Errorf("zero Confirm left %q; want %q", got, "✓ yes")
+		}
+	})
 }
 
 func TestPromptContext(t *testing.T) {
@@ -233,6 +314,32 @@ func TestPromptContext(t *testing.T) {
 	}
 }
 
+func TestPromptQuiet(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		got := scripted(t, []vttest.Keys{"y", escKey}, func(out *Output) {
+			out = out.WithQuiet(true)
+
+			if ok, err := NewConfirm("Q").WithOutput(out).Show(); !ok || err != nil {
+				t.Errorf("quiet Confirm = %t, %v; want true, nil", ok, err)
+			}
+
+			if _, err := NewInput("Q").WithOutput(out).Show(); !errors.Is(err, ErrCanceled) {
+				t.Errorf("quiet Input = %v; want ErrCanceled", err)
+			}
+		})
+
+		if got != "" {
+			t.Errorf("a quiet output kept %q; want nothing", got)
+		}
+	})
+
+	var buf strings.Builder
+
+	if got, err := NewInput("Q").WithDefault("a").WithOutput(pinned(&buf).WithQuiet(true)).Show(); got != "a" || err != nil || buf.Len() != 0 {
+		t.Errorf("quiet static Input = %q, %v, printed %q; want a, nil and nothing", got, err, buf.String())
+	}
+}
+
 func TestPromptWhileSpinnerRuns(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		out, vt := promptOutput(t, 40, 6)
@@ -260,6 +367,25 @@ func TestPromptWhileSpinnerRuns(t *testing.T) {
 		spin.Success("Synced")
 
 		if got, want := frame(vt), "✓ Overwrite?  yes\n✓ Synced"; got != want {
+			t.Errorf("screen:\n%s\nwant:\n%s", got, want)
+		}
+	})
+}
+
+func TestPromptKeysGoToTheNextPrompt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		got := scripted(t, []vttest.Keys{"y", "a", "c", "m", "e", vttest.Enter, "4", vttest.Enter}, func(out *Output) {
+			ok, err1 := NewConfirm("Create it?").WithOutput(out).Show()
+			name, err2 := NewInput("Project name").WithOutput(out).Show()
+			n, err3 := NewNumberInput[int]("Replicas").WithOutput(out).Show()
+
+			if !ok || name != "acme" || n != 4 || errors.Join(err1, err2, err3) != nil {
+				t.Errorf("answers = %t, %q, %d, %v; want true, acme, 4", ok, name, n, errors.Join(err1, err2, err3))
+			}
+		})
+
+		want := "✓ Create it?  yes\n✓ Project name  acme\n✓ Replicas  4"
+		if got != want {
 			t.Errorf("screen:\n%s\nwant:\n%s", got, want)
 		}
 	})

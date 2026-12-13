@@ -163,6 +163,11 @@ func ExampleNumberInput() {
 	}
 
 	pterm.Info.Println("Port", port, "ratio", ratio)
+
+	// Output:
+	// ✓ Port  8080  default
+	// ✓ Sample ratio  0.5  default
+	// ● Port 8080 ratio 0.5
 }
 
 func ExampleKeyMap() {

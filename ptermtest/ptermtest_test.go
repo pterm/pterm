@@ -312,3 +312,36 @@ func TestNilTerminal(t *testing.T) {
 		}
 	}
 }
+
+func TestAnswersPrompts(t *testing.T) {
+	term := NewInteractive(t)
+
+	term.Paste("y")
+	term.Press("n")
+	term.Type("acme")
+	term.Paste("-api\x1b")
+	term.Press("left", "backspace", "enter")
+	term.Press("up", "up", "esc")
+
+	out := term.Output()
+
+	ok, err := pterm.NewConfirm("Create it?").WithOutput(out).Show()
+	if ok || err != nil {
+		t.Errorf("Confirm after a pasted y and n = %t, %v; want false, nil", ok, err)
+	}
+
+	name, err := pterm.NewInput("Project name").WithOutput(out).Show()
+	if name != "acme-ap\x1b" || err != nil {
+		t.Errorf("Input = %q, %v; want %q, nil", name, err, "acme-ap\x1b")
+	}
+
+	n, err := pterm.NewNumberInput[int]("Replicas").WithDefault(3).WithOutput(out).Show()
+	if n != 3 || !errors.Is(err, pterm.ErrCanceled) {
+		t.Errorf("NumberInput = %d, %v; want 3, ErrCanceled", n, err)
+	}
+
+	want := "✓ Create it?  no\n✓ Project name  acme-ap^[\n▲ Replicas  canceled"
+	if got := term.Screen(); got != want {
+		t.Errorf("screen:\n%s\nwant:\n%s", got, want)
+	}
+}
