@@ -280,6 +280,23 @@ func TestErrorChainThatWrapsItself(t *testing.T) {
 	}
 }
 
+// deref is an error whose methods dereference their receiver.
+type deref struct{ inner error }
+
+func (d *deref) Error() string { return "deref: " + d.inner.Error() }
+
+func (d *deref) Unwrap() error { return d.inner }
+
+func (d *deref) Hint() string { return d.inner.Error() }
+
+func TestErrorBlockOfANilPointer(t *testing.T) {
+	var err *deref
+
+	if got, want := Error.WithOutput(pinned(io.Discard)).Sprint("failed", err), "┃ ✗ Error\n┃ failed<nil>"; got != want {
+		t.Errorf("Sprint(text, nil *deref) = %q; want %q", got, want)
+	}
+}
+
 func FuzzStatus(f *testing.F) {
 	f.Add("Listening on :8080", "pid 4821", 40)
 	f.Add("one\ntwo\nthree", "", 12)

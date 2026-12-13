@@ -270,8 +270,9 @@ func (s Status) errorBlock(c Canvas, text string, a []any) string {
 	var causes []string
 
 	for _, v := range a {
+		// The methods of a nil pointer may dereference it.
 		err, ok := v.(error)
-		if !ok || err == nil {
+		if !ok || err == nil || isNilPointer(err) {
 			continue
 		}
 
