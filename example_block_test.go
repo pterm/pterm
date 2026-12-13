@@ -97,4 +97,8 @@ func ExampleEmptyState() {
 	pterm.NewEmptyState("No deployments yet").
 		WithHint("Create the first one with acme deploy <service>").
 		Render()
+
+	// Output:
+	// ○ No deployments yet
+	//   Create the first one with acme deploy <service>
 }
