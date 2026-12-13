@@ -82,14 +82,14 @@ Every Go file in this repo follows these rules. They distill Effective Go, the G
 
 43. Every exported name has a full-sentence comment that starts with the name and says what it does or returns, not how. Comments follow the `writing-comments` skill.
 44. Use `[Name]` doc links, `Deprecated:` paragraphs and indented code blocks.
-45. Godoc examples live in `_test.go` files of package `pterm_test`, named `ExampleT`, `ExampleT_Method` or `ExampleT_suffix`. Only examples with an `// Output:` comment run, so their output must be deterministic and free of trailing spaces. Prompts get examples without `// Output:`.
+45. Godoc examples follow the `writing-examples` skill.
 
 ## Tests
 
 46. Tests sit beside the code: the same package for white-box tests, `pterm_test` for API tests and examples.
 47. Table-driven subtests with `t.Run`. No assertion libraries.
 48. Failure messages name the input and put got before want: `t.Errorf("Wrap(%q, %d) = %q; want %q", in, w, got, want)`.
-49. Golden files update with `task update-snapshots` or, for one package, `go test ./some/pkg -update`. Both are ignored when `CI` is set. Read the golden diff before committing it.
+49. Golden files update and get read as the `internal-tests` skill says.
 50. Tests never read the wall clock and never sleep outside a `testing/synctest` bubble. Inside one, time is fake, so a sleep there costs nothing and is fine.
 
 ## PTerm deviations
