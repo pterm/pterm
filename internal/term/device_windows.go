@@ -3,9 +3,9 @@
 package term
 
 import (
-	"encoding/binary"
 	"io"
 	"sync"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -124,23 +124,27 @@ func ptyName(h windows.Handle) (string, bool) {
 	}
 
 	// FILE_NAME_INFO holds the name length in bytes followed by the name in
-	// UTF-16. Pty names are short, so a longer name fails and is no pty.
-	var info [4 + 2*windows.MAX_PATH]byte
-	if windows.GetFileInformationByHandleEx(h, windows.FileNameInfo, &info[0], uint32(len(info))) != nil {
+	// UTF-16. Pty names are short, so a longer name fails and is no pty. The
+	// struct keeps the buffer 4-byte aligned: Windows may fail the call with
+	// ERROR_NOACCESS for a buffer that is not, and Windows Server 2025 does.
+	var info struct {
+		length uint32
+		name   [windows.MAX_PATH]uint16
+	}
+
+	err = windows.GetFileInformationByHandleEx(h, windows.FileNameInfo,
+		(*byte)(unsafe.Pointer(&info)), //nolint:gosec // the call fills the struct through this pointer
+		uint32(unsafe.Sizeof(info)))
+	if err != nil {
 		return "", false
 	}
 
-	n := binary.LittleEndian.Uint32(info[:4]) / 2
+	n := info.length / 2
 	if n > windows.MAX_PATH {
 		return "", false
 	}
 
-	name := make([]uint16, n)
-	for i := range name {
-		name[i] = binary.LittleEndian.Uint16(info[4+2*i:])
-	}
-
-	s := windows.UTF16ToString(name)
+	s := windows.UTF16ToString(info.name[:n])
 
 	return s, isPtyName(s)
 }
