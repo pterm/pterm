@@ -156,7 +156,7 @@ func (r Ruler) sanitizeLine(b *strings.Builder, line string, tabWidth int) {
 		switch {
 		case t.esc:
 			var st style
-			if st.apply(t.s) && utf8.ValidString(t.s) {
+			if st.apply(t.s) != seqOther && utf8.ValidString(t.s) {
 				b.WriteString(t.s)
 			}
 

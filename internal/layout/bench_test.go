@@ -70,3 +70,33 @@ func BenchmarkPad(b *testing.B) {
 		sink = Ruler{}.Pad(line, 40, Start)
 	}
 }
+
+// BenchmarkGradient measures a line that changes its color with every
+// character and never closes one, which is the worst case for style tracking.
+func BenchmarkGradient(b *testing.B) {
+	line := gradient(32000)
+
+	b.Run("wrap", func(b *testing.B) {
+		b.SetBytes(int64(len(line)))
+
+		for b.Loop() {
+			sink = Ruler{}.Wrap(line, 80, KeepSpaces)
+		}
+	})
+
+	b.Run("truncate", func(b *testing.B) {
+		b.SetBytes(int64(len(line)))
+
+		for b.Loop() {
+			sink = Ruler{}.Truncate(line, 80, "…", Center)
+		}
+	})
+
+	b.Run("pad", func(b *testing.B) {
+		b.SetBytes(int64(len(line)))
+
+		for b.Loop() {
+			sink = Ruler{}.Pad(line, 80, Start)
+		}
+	})
+}

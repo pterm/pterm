@@ -137,7 +137,7 @@ func (r Ruler) Truncate(s string, width int, tail string, at Align) string {
 		lw := r.lineWidth(line)
 
 		switch {
-		case lw <= width && st == style{} && strings.IndexByte(line, esc) < 0:
+		case lw <= width && st.plain() && strings.IndexByte(line, esc) < 0:
 			b.WriteString(line)
 		case lw <= width:
 			st, _ = r.slice(&b, line, 0, lw, st)

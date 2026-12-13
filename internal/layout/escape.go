@@ -124,68 +124,195 @@ func sgrParams(seq string) (string, bool) {
 	return params, true
 }
 
-// sgrEffect says how an SGR sequence changes the active style.
-type sgrEffect int
+// slot is one independent part of the SGR state: an attribute or a color that
+// a later parameter sets again or turns off without touching the others.
+type slot uint8
 
 const (
-	sgrAdds     sgrEffect = iota // adds attributes to the active style
-	sgrReplaces                  // resets, then sets attributes of its own
-	sgrClears                    // ends with a reset
+	slotForeground slot = iota
+	slotBackground
+	slotUnderlineColor
+	slotBold
+	slotFaint
+	slotItalic
+	slotFraktur
+	slotUnderline
+	slotBlink
+	slotRapidBlink
+	slotReverse
+	slotConceal
+	slotStrike
+	slotFont
+	slotProportional
+	slotFrame
+	slotOverline
+	slotIdeogram
+	slotScript
+	// slotOther is the first of otherSlots slots that hold parameters this
+	// package cannot assign. Only a full reset turns those off.
+	slotOther
 )
 
-// effectOf reads the parameters of an SGR sequence. The numbers after 38, 48
-// and 58 select a color, so a 0 among them is no reset.
-func effectOf(params string) sgrEffect {
-	var (
-		skip       int
-		extended   bool
-		resetSeen  bool
-		resetsLast bool
-	)
+const (
+	otherSlots = 4
+	numSlots   = int(slotOther) + otherSlots
+)
 
-	for {
-		field, rest, more := strings.Cut(params, ";")
-
-		switch {
-		case skip > 0:
-			skip--
-			resetsLast = false
-		case extended:
-			extended = false
-			resetsLast = false
-
-			switch field {
-			case "5":
-				skip = 1
-			case "2":
-				skip = 3
-			}
-
-		case field == "38" || field == "48" || field == "58":
-			extended = true
-			resetsLast = false
-		case strings.Trim(field, "0") == "":
-			resetSeen = true
-			resetsLast = true
-		default:
-			resetsLast = false
-		}
-
-		if !more {
-			break
-		}
-
-		params = rest
-	}
-
+// setter returns the slot that the SGR parameter code sets.
+func setter(code int) (slot, bool) {
 	switch {
-	case resetsLast:
-		return sgrClears
-	case resetSeen:
-		return sgrReplaces
-	default:
-		return sgrAdds
+	case code == 1:
+		return slotBold, true
+	case code == 2:
+		return slotFaint, true
+	case code == 3:
+		return slotItalic, true
+	case code == 4, code == 21:
+		return slotUnderline, true
+	case code == 5:
+		return slotBlink, true
+	case code == 6:
+		return slotRapidBlink, true
+	case code == 7:
+		return slotReverse, true
+	case code == 8:
+		return slotConceal, true
+	case code == 9:
+		return slotStrike, true
+	case code >= 11 && code <= 19:
+		return slotFont, true
+	case code == 20:
+		return slotFraktur, true
+	case code == 26:
+		return slotProportional, true
+	case code >= 30 && code <= 37, code >= 90 && code <= 97:
+		return slotForeground, true
+	case code >= 40 && code <= 47, code >= 100 && code <= 107:
+		return slotBackground, true
+	case code == 51, code == 52:
+		return slotFrame, true
+	case code == 53:
+		return slotOverline, true
+	case code >= 60 && code <= 64:
+		return slotIdeogram, true
+	case code == 73, code == 74:
+		return slotScript, true
 	}
+
+	return 0, false
+}
+
+// closer returns the two slots that the SGR parameter code turns off. They
+// are the same slot when code turns off only one.
+func closer(code int) (a, b slot, ok bool) {
+	switch code {
+	case 10:
+		return slotFont, slotFont, true
+	case 22:
+		return slotBold, slotFaint, true
+	case 23:
+		return slotItalic, slotFraktur, true
+	case 24:
+		return slotUnderline, slotUnderline, true
+	case 25:
+		return slotBlink, slotRapidBlink, true
+	case 27:
+		return slotReverse, slotReverse, true
+	case 28:
+		return slotConceal, slotConceal, true
+	case 29:
+		return slotStrike, slotStrike, true
+	case 39:
+		return slotForeground, slotForeground, true
+	case 49:
+		return slotBackground, slotBackground, true
+	case 50:
+		return slotProportional, slotProportional, true
+	case 54:
+		return slotFrame, slotFrame, true
+	case 55:
+		return slotOverline, slotOverline, true
+	case 59:
+		return slotUnderlineColor, slotUnderlineColor, true
+	case 65:
+		return slotIdeogram, slotIdeogram, true
+	case 75:
+		return slotScript, slotScript, true
+	}
+
+	return 0, 0, false
+}
+
+// extended returns the slot of an SGR parameter that takes a color as
+// arguments: 38, 48 and 58.
+func extended(code int) (slot, bool) {
+	switch code {
+	case 38:
+		return slotForeground, true
+	case 48:
+		return slotBackground, true
+	case 58:
+		return slotUnderlineColor, true
+	}
+
+	return 0, false
+}
+
+// sgrCode splits one SGR parameter into its number and the sub-parameters
+// that follow the number after a colon. An empty number is 0, and a number
+// too long to be a known parameter is -1.
+func sgrCode(field string) (code int, sub string, hasSub bool) {
+	head, sub, hasSub := strings.Cut(field, ":")
+
+	head = strings.TrimLeft(head, "0")
+	if len(head) > 3 {
+		return -1, sub, hasSub
+	}
+
+	for i := range len(head) {
+		code = code*10 + int(head[i]-'0')
+	}
+
+	return code, sub, hasSub
+}
+
+// colorArgs returns the length of the parameters at the start of rest that
+// make a color after 38, 48 or 58: "5;n" or "2;r;g;b". It reports false when
+// the selector is another one or arguments are missing.
+func colorArgs(rest string) (int, bool) {
+	selector, rest, more := strings.Cut(rest, ";")
+
+	var args int
+
+	switch code, _, hasSub := sgrCode(selector); {
+	case hasSub:
+		return 0, false
+	case code == 5:
+		args = 1
+	case code == 2:
+		args = 3
+	default:
+		return 0, false
+	}
+
+	n := len(selector)
+
+	for range args {
+		if !more {
+			return 0, false
+		}
+
+		var arg string
+
+		arg, rest, more = strings.Cut(rest, ";")
+		if strings.IndexByte(arg, ':') >= 0 {
+			return 0, false
+		}
+
+		n += 1 + len(arg)
+	}
+
+	return n, true
 }
 
 // hyperlinkURI returns the URI of seq if it is a terminated OSC 8 sequence.
@@ -210,58 +337,214 @@ func hyperlinkURI(seq string) (string, bool) {
 	return uri, ok
 }
 
-// style is the SGR and hyperlink state at some point of a text. It stores the
-// sequences themselves, so replaying open restores the state exactly.
+// seqKind says what an escape sequence does to a [style].
+type seqKind int
+
+const (
+	seqOther     seqKind = iota // not tracked
+	seqSGR                      // changes SGR attributes
+	seqSGRReset                 // an SGR sequence that ends with a full reset
+	seqLinkOpen                 // opens a hyperlink
+	seqLinkClose                // closes the open hyperlink
+)
+
+// style is the SGR and hyperlink state at some point of a text. It keeps the
+// parameters that set each slot as they were written, so writing them again
+// restores the state for every terminal that understood the input. Its size
+// does not depend on how many sequences it has seen.
 type style struct {
-	sgr  string // SGR sequences since the last reset, in order
-	link string // the OSC 8 sequence of the open hyperlink
+	params [numSlots]string // the parameters that set each slot, "" when off
+	order  [numSlots]slot   // the slots that are set, oldest first
+	n      int              // how many entries of order are in use
+	link   string           // the OSC 8 sequence of the open hyperlink
 }
 
-// apply updates st with seq and reports whether seq is a sequence that st
-// tracks. Other sequences leave st unchanged.
-func (st *style) apply(seq string) bool {
+// plain reports whether st has no attribute set and no hyperlink open.
+func (st *style) plain() bool {
+	return st.n == 0 && st.link == ""
+}
+
+// apply updates st with seq and reports what seq did. Sequences other than
+// SGR and OSC 8 leave st unchanged.
+func (st *style) apply(seq string) seqKind {
 	if params, ok := sgrParams(seq); ok {
-		switch effectOf(params) {
-		case sgrClears:
-			st.sgr = ""
-		case sgrReplaces:
-			st.sgr = seq
-		case sgrAdds:
-			st.sgr += seq
+		if st.applySGR(params) {
+			return seqSGRReset
 		}
 
-		return true
+		return seqSGR
 	}
 
-	if uri, ok := hyperlinkURI(seq); ok {
+	uri, ok := hyperlinkURI(seq)
+	if !ok {
+		return seqOther
+	}
+
+	if uri == "" {
 		st.link = ""
-		if uri != "" {
-			st.link = seq
+
+		return seqLinkClose
+	}
+
+	st.link = seq
+
+	return seqLinkOpen
+}
+
+// applySGR updates st with the parameters of one SGR sequence. It reports
+// whether the last parameter is a full reset, which leaves every attribute
+// off.
+func (st *style) applySGR(params string) bool {
+	cleared := false
+
+	for more := true; more; {
+		rest := params
+
+		var field string
+
+		field, params, more = strings.Cut(params, ";")
+		code, sub, hasSub := sgrCode(field)
+		cleared = code == 0 && !hasSub
+
+		if cleared {
+			*st = style{link: st.link}
+
+			continue
 		}
 
-		return true
+		if s, ok := extended(code); ok && !hasSub {
+			// The numbers after 38, 48 and 58 select a color, so they are
+			// not parameters of their own: a 0 among them is no reset.
+			n, complete := colorArgs(params)
+			if !complete || !more {
+				// Terminals disagree on what a color without its
+				// arguments means, and on how they read the parameters
+				// after it. Keeping all of them as written reproduces
+				// either reading.
+				st.setOther(rest)
+
+				return false
+			}
+
+			st.set(s, rest[:len(field)+1+n])
+			params, more = strings.CutPrefix(params[n:], ";")
+
+			continue
+		}
+
+		st.applyParam(code, field, sub, hasSub)
 	}
 
-	return false
+	return cleared
 }
 
-// open returns the sequences that restore st.
-func (st style) open() string {
-	return st.link + st.sgr
+// applyParam updates st with one SGR parameter that takes no arguments.
+// field is the parameter as written, sub-parameters included.
+func (st *style) applyParam(code int, field, sub string, hasSub bool) {
+	if s, ok := extended(code); ok {
+		// The colon form carries the color in its sub-parameters.
+		st.set(s, field)
+
+		return
+	}
+
+	if code == 4 && hasSub && sub != "" && strings.Trim(sub, "0") == "" {
+		// 4:0 is the colon form of "underline off".
+		st.unset(slotUnderline)
+
+		return
+	}
+
+	if s, ok := setter(code); ok {
+		st.set(s, field)
+
+		return
+	}
+
+	if a, b, ok := closer(code); ok && !hasSub {
+		st.unset(a)
+		st.unset(b)
+
+		return
+	}
+
+	st.setOther(field)
 }
 
-// close returns the sequences that end st.
-func (st style) close() string {
-	var s string
-	if st.sgr != "" {
-		s = sgrReset
+// set stores params as what sets slot s and makes s the newest slot.
+func (st *style) set(s slot, params string) {
+	if st.n > 0 && st.order[st.n-1] == s {
+		st.params[s] = params
+
+		return
 	}
 
-	if st.link != "" {
-		s += linkClose
+	st.unset(s)
+	st.params[s] = params
+	st.order[st.n] = s
+	st.n++
+}
+
+// unset turns slot s off.
+func (st *style) unset(s slot) {
+	if st.params[s] == "" {
+		return
 	}
 
-	return s
+	st.params[s] = ""
+
+	for i, o := range st.order[:st.n] {
+		if o == s {
+			copy(st.order[i:], st.order[i+1:st.n])
+
+			break
+		}
+	}
+
+	st.n--
+	st.order[st.n] = 0
+}
+
+// setOther keeps params, which no slot covers, as written. Parameters that
+// are already kept move to the newest place, and the oldest ones make room
+// when all slots for them are taken.
+func (st *style) setOther(params string) {
+	// The slot to reuse when none is free: the oldest one in use.
+	target := slotOther
+
+	for _, o := range st.order[:st.n] {
+		if o >= slotOther {
+			target = o
+
+			break
+		}
+	}
+
+	for s := slotOther; int(s) < numSlots; s++ {
+		if st.params[s] == params {
+			target = s
+
+			break
+		}
+
+		if st.params[s] == "" {
+			target = s
+		}
+	}
+
+	st.set(target, params)
+}
+
+// writeSGR writes the sequences that restore the SGR state of st: one per
+// slot, in the order the input set them. A sequence per slot keeps
+// parameters apart that a terminal could read as arguments of the ones
+// before them.
+func (st *style) writeSGR(b *strings.Builder) {
+	for _, s := range st.order[:st.n] {
+		b.WriteString("\x1b[")
+		b.WriteString(st.params[s])
+		b.WriteByte('m')
+	}
 }
 
 // token is a grapheme cluster or an escape sequence.
@@ -386,6 +669,7 @@ type lineWriter struct {
 	b       *strings.Builder
 	st      style
 	started bool
+	styled  bool   // the line has written SGR parameters since its last full reset
 	last    string // the cluster written last, "" after an escape sequence
 	gap     bool   // an escape sequence after last was left out
 }
@@ -394,10 +678,18 @@ type lineWriter struct {
 // only update the state, which text then opens in one go. Incomplete
 // sequences are dropped.
 func (w *lineWriter) escape(seq string) {
-	if (w.st.apply(seq) && !w.started) || !complete(seq) {
+	kind := w.st.apply(seq)
+	if (kind != seqOther && !w.started) || !complete(seq) {
 		w.gap = w.started
 
 		return
+	}
+
+	switch kind {
+	case seqSGR:
+		w.styled = true
+	case seqSGRReset:
+		w.styled = false
 	}
 
 	w.b.WriteString(seq)
@@ -408,16 +700,16 @@ func (w *lineWriter) escape(seq string) {
 func (w *lineWriter) text(s string) {
 	switch {
 	case !w.started:
-		open := w.st.open()
-		if open == "" && joinsPrevious(s) {
-			open = sgrReset
+		if w.st.plain() && joinsPrevious(s) {
+			w.b.WriteString(sgrReset)
 		}
 
-		w.b.WriteString(open)
+		w.open()
 		w.started = true
 
 	case w.gap && w.last != "" && (joinsPrevious(s) || joinsNext(w.last)):
-		w.b.WriteString(sgrReset + w.st.open())
+		w.b.WriteString(sgrReset)
+		w.open()
 	}
 
 	w.b.WriteString(s)
@@ -425,19 +717,37 @@ func (w *lineWriter) text(s string) {
 	w.gap = false
 }
 
+// open writes what restores the state.
+func (w *lineWriter) open() {
+	w.b.WriteString(w.st.link)
+	w.st.writeSGR(w.b)
+	w.styled = w.st.n > 0
+}
+
 // endLine closes the open styles. The state carries over to the next line.
+//
+// A line that has written any SGR parameter since its last full reset ends
+// with a reset, even when the parameters that followed turned every
+// attribute off again. A terminal that does not know one of those closing
+// parameters then still ends the line in its default style.
 func (w *lineWriter) endLine() {
 	if !w.started {
 		return
 	}
 
-	end := w.st.close()
-	if end == "" && joinsNext(w.last) {
-		end = sgrReset
+	switch {
+	case w.styled:
+		w.b.WriteString(sgrReset)
+	case w.st.link == "" && joinsNext(w.last):
+		w.b.WriteString(sgrReset)
 	}
 
-	w.b.WriteString(end)
+	if w.st.link != "" {
+		w.b.WriteString(linkClose)
+	}
+
 	w.started = false
+	w.styled = false
 	w.last = ""
 	w.gap = false
 }

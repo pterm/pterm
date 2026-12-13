@@ -213,27 +213,72 @@ func TestEscapeLen(t *testing.T) {
 }
 
 func TestStyleApply(t *testing.T) {
+	const (
+		rgb  = "\x1b[38;2;10;20;30m"
+		href = "\x1b]8;;https://pterm.sh\x1b\\"
+	)
+
 	tests := []struct {
 		name string
 		seqs []string
-		want style
+		want string // the sequences that restore the state
 	}{
-		{"set", []string{red}, style{sgr: red}},
-		{"add", []string{red, bold}, style{sgr: red + bold}},
-		{"reset", []string{red, reset}, style{}},
-		{"empty reset", []string{red, "\x1b[m"}, style{}},
-		{"double zero reset", []string{red, "\x1b[00m"}, style{}},
-		{"reset then set", []string{red, "\x1b[0;1m"}, style{sgr: "\x1b[0;1m"}},
-		{"set then reset", []string{bold, "\x1b[31;0m"}, style{}},
-		{"256 color black", []string{"\x1b[38;5;0m"}, style{sgr: "\x1b[38;5;0m"}},
-		{"rgb black", []string{"\x1b[48;2;0;0;0m"}, style{sgr: "\x1b[48;2;0;0;0m"}},
-		{"rgb then reset", []string{"\x1b[38;2;0;0;0;0m"}, style{}},
-		{"default fg is no reset", []string{red, "\x1b[39m"}, style{sgr: red + "\x1b[39m"}},
-		{"private csi m", []string{"\x1b[>4;2m"}, style{}},
-		{"open link", []string{"\x1b]8;;https://pterm.sh\x1b\\"}, style{link: "\x1b]8;;https://pterm.sh\x1b\\"}},
-		{"link with id", []string{"\x1b]8;id=1;https://pterm.sh\a"}, style{link: "\x1b]8;id=1;https://pterm.sh\a"}},
-		{"close link", []string{"\x1b]8;;https://pterm.sh\a", "\x1b]8;;\a"}, style{}},
-		{"unterminated link", []string{"\x1b]8;;https://pterm.sh"}, style{}},
+		{"set", []string{red}, red},
+		{"add", []string{red, bold}, red + bold},
+		{"input order kept", []string{bold, red}, bold + red},
+		{"reset", []string{red, reset}, ""},
+		{"empty reset", []string{red, "\x1b[m"}, ""},
+		{"double zero reset", []string{red, "\x1b[00m"}, ""},
+		{"reset then set", []string{red, "\x1b[0;1m"}, bold},
+		{"set then reset", []string{bold, "\x1b[31;0m"}, ""},
+		{"empty parameter resets", []string{red, "\x1b[1;;4m"}, "\x1b[4m"},
+		{"same slot replaced", []string{red, "\x1b[32m", "\x1b[94m"}, "\x1b[94m"},
+		{"replaced slot moves last", []string{red, bold, "\x1b[32m"}, bold + "\x1b[32m"},
+		{"split into slots", []string{"\x1b[1;31;42m"}, bold + red + "\x1b[42m"},
+		{"default fg", []string{red, bold, "\x1b[39m"}, bold},
+		{"default bg", []string{"\x1b[41m", "\x1b[49m"}, ""},
+		{"default fg keeps bg", []string{"\x1b[31;41m", "\x1b[39m"}, "\x1b[41m"},
+		{"closer without setter", []string{"\x1b[39m", "\x1b[22m"}, ""},
+		{"bold and faint off", []string{bold, "\x1b[2m", red, "\x1b[22m"}, red},
+		{"italic off", []string{"\x1b[3m", "\x1b[23m"}, ""},
+		{"underline off", []string{"\x1b[4m", "\x1b[24m"}, ""},
+		{"double underline replaces", []string{"\x1b[4m", "\x1b[21m"}, "\x1b[21m"},
+		{"blink off", []string{"\x1b[5m", "\x1b[6m", "\x1b[25m"}, ""},
+		{"reverse off", []string{"\x1b[7m", "\x1b[27m"}, ""},
+		{"conceal off", []string{"\x1b[8m", "\x1b[28m"}, ""},
+		{"strike off", []string{"\x1b[9m", "\x1b[29m"}, ""},
+		{"font off", []string{"\x1b[11m", "\x1b[10m"}, ""},
+		{"overline off", []string{"\x1b[53m", "\x1b[55m"}, ""},
+		{"256 color black", []string{"\x1b[38;5;0m"}, "\x1b[38;5;0m"},
+		{"rgb black", []string{"\x1b[48;2;0;0;0m"}, "\x1b[48;2;0;0;0m"},
+		{"rgb then reset", []string{"\x1b[38;2;0;0;0;0m"}, ""},
+		{"rgb then attribute", []string{"\x1b[38;2;10;20;30;1m"}, rgb + bold},
+		{"rgb replaced", []string{rgb, "\x1b[38;5;9m", "\x1b[38;2;1;2;3m"}, "\x1b[38;2;1;2;3m"},
+		{"underline color off", []string{"\x1b[58;5;1m", "\x1b[4m", "\x1b[59m"}, "\x1b[4m"},
+		{"leading zeros", []string{"\x1b[038;05;1m", "\x1b[01m"}, "\x1b[038;05;1m\x1b[01m"},
+		{"colon rgb", []string{"\x1b[38:2::255:0:0m"}, "\x1b[38:2::255:0:0m"},
+		{"colon indexed then attribute", []string{"\x1b[38:5:1;4m"}, "\x1b[38:5:1m\x1b[4m"},
+		{"colon color closed", []string{"\x1b[48:2::1:2:3m", "\x1b[49m"}, ""},
+		{"curly underline", []string{"\x1b[4:3m"}, "\x1b[4:3m"},
+		{"colon underline off", []string{"\x1b[4:3m", "\x1b[4:0m"}, ""},
+		{"colon underline color", []string{"\x1b[58:2::1:2:3m", "\x1b[59m"}, ""},
+		// A color that lacks arguments is kept as written, with everything
+		// after it, because terminals disagree on what it means.
+		{"truncated indexed color", []string{bold, "\x1b[38;5m"}, bold + "\x1b[38;5m"},
+		{"truncated rgb", []string{"\x1b[1;38;2;1;2m"}, bold + "\x1b[38;2;1;2m"},
+		{"color without selector", []string{"\x1b[38m"}, "\x1b[38m"},
+		{"unknown color selector", []string{"\x1b[38;9;1m"}, "\x1b[38;9;1m"},
+		{"unknown parameter", []string{"\x1b[99m", red}, "\x1b[99m" + red},
+		{"unknown parameter once", []string{"\x1b[99m", red, "\x1b[99m"}, red + "\x1b[99m"},
+		{"unknown parameter reset", []string{"\x1b[99m", reset}, ""},
+		{"private csi m", []string{"\x1b[>4;2m"}, ""},
+		{"open link", []string{href}, href},
+		{"link with id", []string{"\x1b]8;id=1;https://pterm.sh\a"}, "\x1b]8;id=1;https://pterm.sh\a"},
+		{"close link", []string{"\x1b]8;;https://pterm.sh\a", "\x1b]8;;\a"}, ""},
+		{"link replaced", []string{"\x1b]8;;https://example.com\a", href}, href},
+		{"link survives reset", []string{href, red, reset}, href},
+		{"link before style", []string{red, href}, href + red},
+		{"unterminated link", []string{"\x1b]8;;https://pterm.sh"}, ""},
 	}
 
 	for _, tt := range tests {
@@ -243,9 +288,28 @@ func TestStyleApply(t *testing.T) {
 				st.apply(seq)
 			}
 
-			if st != tt.want {
-				t.Errorf("apply(%q) = %+q; want %+q", tt.seqs, st, tt.want)
+			if got := opened(&st); got != tt.want {
+				t.Errorf("apply(%q) restores with %q; want %q", tt.seqs, got, tt.want)
 			}
 		})
+	}
+}
+
+// TestStyleBounded feeds a style far more sequences than it has slots. What
+// restores the state must not grow with their number.
+func TestStyleBounded(t *testing.T) {
+	var st style
+
+	for i := range 100_000 {
+		st.apply(fmt.Sprintf("\x1b[38;2;%d;%d;%dm", i%256, i/256%256, i%7))
+		st.apply(fmt.Sprintf("\x1b[%dm", 1+i%9))
+		st.apply(fmt.Sprintf("\x1b[%dm", 21+i%9))
+		st.apply(fmt.Sprintf("\x1b[%dm", 110+i))
+		st.apply("\x1b[38;5m")
+		st.apply("\x1b[39m")
+	}
+
+	if got := opened(&st); len(got) > 256 {
+		t.Errorf("state after 600000 sequences restores with %d bytes; want at most 256", len(got))
 	}
 }

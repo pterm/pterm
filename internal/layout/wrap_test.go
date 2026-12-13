@@ -1,6 +1,9 @@
 package layout
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestWrap(t *testing.T) {
 	tests := []struct {
@@ -70,6 +73,21 @@ func TestWrap(t *testing.T) {
 			red + "abc" + reset + "\n" + red + "def" + reset,
 		},
 		{"control kept", "a\x01b c", 3, KeepSpaces, "a\x01b\nc"},
+		{
+			"closed color not carried",
+			red + "word\x1b[39m " + red + "word\x1b[39m " + red + "word\x1b[39m", 5, KeepSpaces,
+			red + "word\x1b[39m" + reset + "\n" + red + "word\x1b[39m" + reset + "\n" + red + "word\x1b[39m" + reset,
+		},
+		{
+			"closed attribute not carried",
+			bold + "aa\x1b[22m bb", 2, KeepSpaces,
+			bold + "aa\x1b[22m" + reset + "\nbb",
+		},
+		{
+			"replaced color carried once",
+			red + "aa \x1b[32mbb cc" + reset, 2, KeepSpaces,
+			red + "aa" + reset + "\n\x1b[32mbb" + reset + "\n\x1b[32mcc" + reset,
+		},
 	}
 
 	for _, tt := range tests {
@@ -87,5 +105,49 @@ func TestWrapEastAsian(t *testing.T) {
 
 	if got, want := r.Wrap(in, 4, KeepSpaces), "──\n──"; got != want {
 		t.Errorf("Wrap(%q, 4, KeepSpaces) = %q; want %q", in, got, want)
+	}
+}
+
+// TestStyledSize checks that the output stays proportional to the input when
+// a text sets and closes styles all the way through. Each output line may add
+// what restores and closes one style, and nothing that grows with the number
+// of sequences before it.
+func TestStyledSize(t *testing.T) {
+	var closers strings.Builder
+	for range 8000 {
+		closers.WriteString(red + "word\x1b[39m " + bold + "word\x1b[22m ")
+	}
+
+	inputs := []struct {
+		name string
+		s    string
+	}{
+		{"single closers", closers.String()},
+		{"gradient", gradient(32000)},
+	}
+
+	const perLine = 64
+
+	var r Ruler
+
+	for _, in := range inputs {
+		t.Run(in.name, func(t *testing.T) {
+			out := r.Wrap(in.s, 80, KeepSpaces)
+			if limit := len(in.s) + perLine*(strings.Count(out, "\n")+1); len(out) > limit {
+				t.Errorf("Wrap of %d bytes returns %d bytes; want at most %d", len(in.s), len(out), limit)
+			}
+
+			if out := r.Truncate(in.s, 80, "…", End); len(out) > len(in.s) {
+				t.Errorf("Truncate of %d bytes returns %d bytes; want fewer", len(in.s), len(out))
+			}
+
+			if out := r.Pad(in.s, 80, Start); len(out) > len(in.s) {
+				t.Errorf("Pad of %d bytes returns %d bytes; want fewer", len(in.s), len(out))
+			}
+
+			if out := r.Slice(in.s, 31000, 31010); len(out) > 1024 {
+				t.Errorf("Slice of 10 columns returns %d bytes; want at most 1024", len(out))
+			}
+		})
 	}
 }
