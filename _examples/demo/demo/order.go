@@ -52,7 +52,7 @@ func defaultOrder() order {
 func takeOrder(st *stage, o *order) error {
 	st.title("Take the order", "A script types the answers to five questions")
 
-	err := st.playUnder("Input", "Type a text", slip(o, 1), 44, 1, func() error {
+	err := st.playUnder("Input", "Type a text", slip(o, 1), slipCols, promptRows, func() error {
 		// st.p.answer hands the script the keys for the next prompt. With
 		// --interactive, and where nobody can answer, it does nothing.
 		st.p.answer("Ada", "enter")
@@ -77,7 +77,7 @@ func takeOrder(st *stage, o *order) error {
 		return err
 	}
 
-	err = st.playUnder("Select", "Type to filter the list", slip(o, 2), 56, 9, func() error {
+	err = st.playUnder("Select", "Type to filter the list", slip(o, 2), slipCols, promptRows, func() error {
 		st.p.answer("ken", "enter")
 
 		// A disabled option stays visible, faint, and the cursor skips
@@ -102,7 +102,7 @@ func takeOrder(st *stage, o *order) error {
 		return err
 	}
 
-	err = st.playUnder("MultiSelect", "Space selects, Enter confirms", slip(o, 3), 48, 7, func() error {
+	err = st.playUnder("MultiSelect", "Space selects, Enter confirms", slip(o, 3), slipCols, promptRows, func() error {
 		st.p.answer("down", "space", "down", "down", "down", "space", "enter")
 
 		// WithDefault ticks options before the prompt opens.
@@ -128,7 +128,7 @@ func takeOrder(st *stage, o *order) error {
 		return err
 	}
 
-	err = st.playUnder("NumberInput", "Accepts only numbers from 1 to 99", slip(o, 4), 44, 1, func() error {
+	err = st.playUnder("NumberInput", "Accepts only numbers from 1 to 99", slip(o, 4), slipCols, promptRows, func() error {
 		st.p.answer("3", "enter")
 
 		// A number input checks the range itself.
@@ -152,7 +152,7 @@ func takeOrder(st *stage, o *order) error {
 		return err
 	}
 
-	return st.playUnder("Confirm", "Yes or no", slip(o, 5), 52, 1, func() error {
+	return st.playUnder("Confirm", "Yes or no", slip(o, 5), slipCols, promptRows, func() error {
 		st.p.answer("y")
 
 		ok, err := pterm.NewConfirm(fmt.Sprintf("Brew %s of %s for %s?", cups(o.Cups), o.Roast.Name, o.Name)).
@@ -174,6 +174,14 @@ func takeOrder(st *stage, o *order) error {
 
 // questions is the number of prompts in this chapter.
 const questions = 5
+
+// Every scene of this chapter has the same size, so the slip stays where
+// it is from one question to the next: the slip and the prompts are
+// slipCols wide, and promptRows is the height of the tallest prompt.
+const (
+	slipCols   = 56
+	promptRows = 9
+)
 
 // slip returns the order slip for question number step: the head of the
 // scene. It shows which question is open and what is answered, and it is
@@ -230,7 +238,7 @@ func slip(o *order, step int) func(done bool) pterm.Viewer {
 			WithTitle(fmt.Sprintf("Order #%d", o.Number)).
 			WithFooter("not confirmed").
 			WithExpand(true).
-			WithWidth(46)
+			WithWidth(slipCols)
 
 		// The last answer confirms the order, and the frame turns green.
 		if answered == questions {
