@@ -349,6 +349,26 @@ func parseIndented(text string) []Node {
 	return convert(roots)
 }
 
+// minText is the room behind a prefix below which a deep entry of a tree
+// or a list stops wrapping: a text cut with an ellipsis reads better than
+// a column of single letters.
+const minText = 8
+
+// prefixed returns text, which is clean, behind the prefix first on its
+// first line and rest on the others, wrapped at width. room is what the
+// structure in front of the text leaves of the width. Where that is fewer
+// than [minText] cells, each line is cut at the width instead; text with
+// the whole width for itself always wraps.
+func prefixed(c Canvas, text string, width, room int, first, rest string) string {
+	ruler := c.lk().ruler
+
+	if width <= 0 || room >= min(minText, width) {
+		return ruler.WrapPrefix(text, width, layout.KeepSpaces, first, rest)
+	}
+
+	return c.Truncate(ruler.WrapPrefix(text, 0, layout.KeepSpaces, first, rest), width)
+}
+
 // finish is the last step of laying out data, which s holds as the layout
 // made it: it cuts lines that are wider than width and drops the spaces at
 // the end of every line and the empty lines at the end, which a [Viewer]
@@ -503,89 +523,6 @@ func (t Tree) View(c Canvas) string {
 
 // WriteTo writes the tree to w. See "Printing" in the package doc.
 func (t Tree) WriteTo(w io.Writer) (int64, error) {
-	return 0, nil
-}
-
-// A List prints items with bullets or numbers. Items may nest, two columns
-// per level, and each level has its own bullet.
-//
-//	pterm.NewListFromNodes(steps).Render()
-//
-//	• Build the image
-//	• Run the migrations
-//	  – schema first
-//	  – then data  in batches of 500
-//	• Switch traffic
-//
-// An item that does not fit wraps and continues under its text.
-//
-// The zero List has no items and prints nothing.
-type List struct {
-	nodes []Node
-}
-
-// NewList returns a bulleted list of items. [List.WithOrdered] makes it a
-// numbered list.
-//
-//	pterm.NewList([]string{"Build the image", "Run the migrations"}).Render()
-func NewList(items []string) List {
-	return List{}
-}
-
-// NewListFromNodes returns a nested list: the children of a [Node] are
-// indented under it. [List.WithOrdered] numbers the items.
-//
-//	pterm.NewListFromNodes([]pterm.Node{
-//		{Text: "Run the migrations", Children: []pterm.Node{{Text: "schema first"}}},
-//	}).Render()
-func NewListFromNodes(nodes []Node) List {
-	return List{nodes: nodes}
-}
-
-// NewListFromIndented returns a nested list read from indented text: every
-// line is an item, and a line indented deeper than the one above is nested
-// under it. Spaces and tabs both indent; blank lines are skipped.
-func NewListFromIndented(text string) List {
-	return List{}
-}
-
-// WithOrdered returns a copy of the list that numbers its items instead of
-// drawing bullets when on is true. Nested items are numbered per level, and
-// the numbers line up on their periods. The default is false.
-func (l List) WithOrdered(on bool) List {
-	return l
-}
-
-// WithBullet returns a copy of the list that draws a bullet of your own on
-// every level: unicode where the output draws Unicode glyphs, ascii where
-// it draws ASCII. It has no effect on an ordered list. To change the
-// bullets of every list, change [GlyphBullet], [GlyphBulletSecond] and
-// [GlyphBulletThird] in the glyph table of the output.
-func (l List) WithBullet(unicode, ascii string) List {
-	return l
-}
-
-// WithTone returns a copy of the list whose bullets or numbers use tone.
-// The default is [ToneFaint].
-func (l List) WithTone(tone Tone) List {
-	return l
-}
-
-// Render prints the list on the default output. See "Printing" in the package doc.
-func (l List) Render() {}
-
-// String returns what Render would print. See "Printing" in the package doc.
-func (l List) String() string {
-	return ""
-}
-
-// View returns the list laid out for c. It makes List a [Viewer].
-func (l List) View(c Canvas) string {
-	return ""
-}
-
-// WriteTo writes the list to w. See "Printing" in the package doc.
-func (l List) WriteTo(w io.Writer) (int64, error) {
 	return 0, nil
 }
 

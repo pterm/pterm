@@ -81,6 +81,10 @@ README.md
 
 func ExampleList() {
 	pterm.NewList([]string{"Install the CLI", "Sign in", "Deploy"}).WithOrdered(true).Render()
+	// Output:
+	// 1. Install the CLI
+	// 2. Sign in
+	// 3. Deploy
 }
 
 func ExampleNewListFromNodes() {
@@ -88,6 +92,36 @@ func ExampleNewListFromNodes() {
 		{Text: "Fruit", Children: []pterm.Node{{Text: "Apple"}, {Text: "Pear"}}},
 		{Text: "Bread"},
 	}).Render()
+	// Output:
+	// • Fruit
+	//   – Apple
+	//   – Pear
+	// • Bread
+}
+
+func ExampleNewListFromIndented() {
+	pterm.NewListFromIndented(`
+Build
+	compile
+	test
+Deploy
+	staging
+	production
+`).Render()
+	// Output:
+	// • Build
+	//   – compile
+	//   – test
+	// • Deploy
+	//   – staging
+	//   – production
+}
+
+func ExampleList_WithBullet() {
+	pterm.NewList([]string{"Pull the image", "Restart the service"}).WithBullet("→", "->").Render()
+	// Output:
+	// → Pull the image
+	// → Restart the service
 }
 
 func ExampleChecklist() {
