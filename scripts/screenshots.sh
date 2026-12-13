@@ -34,6 +34,7 @@ usage() {
 		plus <printer>/<example>.gif for live and interactive ones, the captured
 		terminal text with its ANSI styles as <printer>/<example>.<theme>.ans, and a
 		manifest.json listing every example, its kind, its files and its failures.
+		A run over some examples merges into the manifest that is there.
 		Each example runs once per theme in a ${cols} column terminal that reports the
 		background of that theme, as a real terminal answers PTerm's background
 		query, and sets COLORFGBG to match. Static examples are rendered in
@@ -261,6 +262,22 @@ capture_one() {
 		--args "${files[@]}" >>"${work_dir}/entries.jsonl"
 }
 
+# lock_manifest <manifest> waits until no other run writes the manifest, for
+# up to a minute. mkdir is atomic everywhere, flock is missing on macOS.
+lock_manifest() {
+	local lock="$1.lock" tries=0
+	until mkdir "${lock}" 2>/dev/null; do
+		((++tries < 600)) || die "Another capture holds ${lock}" 'Remove it if no capture is running'
+		sleep 0.1
+	done
+	manifest_lock="${lock}"
+}
+
+unlock_manifest() {
+	[[ -z ${manifest_lock} ]] || rmdir "${manifest_lock}"
+	manifest_lock=''
+}
+
 # The examples to capture, as printer/example, sorted.
 select_examples() {
 	local sel main rel
@@ -293,7 +310,7 @@ capture() {
 	((${#names[@]} > 0)) || die "No examples match: ${examples[*]}"
 
 	work_dir="$(mktemp -d)"
-	trap 'rm -rf "${work_dir}"' EXIT
+	trap 'rm -rf "${work_dir}"; unlock_manifest' EXIT
 	vtcapture="${work_dir}/vtcapture"
 
 	debug "source ${source_dir}"
@@ -321,19 +338,26 @@ capture() {
 	}
 
 	# A run over some examples updates their entries and keeps the others.
+	# Runs into the same directory take turns, or the later one would write
+	# its merge over the other's.
 	local manifest="${out_dir}/manifest.json"
+	lock_manifest "${manifest}"
 	if [[ -f $manifest ]]; then
 		jq -c '.examples[]' "${manifest}" >"${work_dir}/previous.jsonl"
 	else
 		: >"${work_dir}/previous.jsonl"
 	fi
 
+	# Each entry carries the settings of the run that captured it, since a
+	# merged manifest holds entries of several runs.
 	jq -s --arg source "${source_dir}" --arg date "$(date -Iseconds)" --argjson cols "${cols}" \
 		--argjson env "$(printf '%s\n' "${env_pairs[@]}" | jq -R . | jq -s 'map(select(. != ""))')" \
-		--slurpfile previous "${work_dir}/previous.jsonl" --argjson gifs "$((no_gif ? 0 : 1))" \
-		'(map(.name)) as $names
-		| ([$previous[] | select(.name as $n | $names | index($n) | not)] + .) | sort_by(.name)
-		| {source: $source, generated: $date, cols: $cols, env: $env, gifs: ($gifs == 1),
+		--slurpfile previous "${work_dir}/previous.jsonl" \
+		'map(. + {generated: $date, source: $source, cols: $cols, env: $env}) as $current
+		| ($current | map(.name)) as $names
+		| ([$previous[] | select(.name as $n | $names | index($n) | not)] + $current) | sort_by(.name)
+		| {source: $source, generated: $date, cols: $cols, env: $env,
+		  gifs: any(.[].files[]; endswith(".gif")),
 		  summary: {
 		    total: length,
 		    static: map(select(.kind == "static")) | length,
@@ -343,6 +367,7 @@ capture() {
 		  },
 		  examples: .}' "${work_dir}/entries.jsonl" >"${manifest}.tmp"
 	mv "${manifest}.tmp" "${manifest}"
+	unlock_manifest
 
 	local total failed
 	total="$(jq -s 'length' "${work_dir}/entries.jsonl")"
@@ -468,6 +493,7 @@ main() {
 	timeout=120
 	no_gif=0
 	examples=()
+	manifest_lock=''
 	env_pairs=()
 	interactive_env_pairs=()
 	sheet_printer=''
