@@ -505,6 +505,49 @@ func TestInterruptWithBlockingCallback(t *testing.T) {
 	})
 }
 
+// The signal that the screen passes on while a callback still runs must
+// reach the program: no handler of the screen may be installed to take it.
+// Only afterwards does the open region get a handler again.
+func TestPassedSignalFindsNoHandler(t *testing.T) {
+	for _, forced := range []bool{false, true} {
+		t.Run(fmt.Sprintf("forced %t", forced), func(t *testing.T) {
+			var handlerAtRaise []bool
+
+			old := raise
+			raise = func(os.Signal) { handlerAtRaise = append(handlerAtRaise, watching()) }
+
+			t.Cleanup(func() { raise = old })
+
+			synctest.Test(t, func(t *testing.T) {
+				v := newVT(40, 10)
+				w := NewWriter(v, v.config())
+
+				release := make(chan struct{})
+
+				r := w.Open(Options{OnInterrupt: func() { <-release }})
+				r.Set(Text("prompt"))
+
+				if forced {
+					Interrupt(syscall.SIGTERM)
+				} else {
+					deliver(t, syscall.SIGTERM)
+				}
+
+				if len(handlerAtRaise) != 1 || handlerAtRaise[0] {
+					t.Errorf("handler installed when the signal was passed on: %v; want one signal and no handler", handlerAtRaise)
+				}
+
+				if !watching() {
+					t.Error("no signal handler is installed for the region that is still open")
+				}
+
+				close(release)
+				synctest.Wait()
+			})
+		})
+	}
+}
+
 // isDone reports whether the channel of r.Done is closed.
 func isDone(r *Region) bool {
 	select {

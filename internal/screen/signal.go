@@ -20,6 +20,11 @@ var watch struct {
 	live  int // open live regions of all screens
 	quiet int // those of them whose writer sets Config.NoReraise
 	w     *watcher
+
+	// passing is set from the end of a cleanup until the signal is passed
+	// on. No handler is installed meanwhile, so that none takes the signal
+	// that the process sends itself.
+	passing bool
 }
 
 // watcher is one installed handler. Its goroutine ends after it handled a
@@ -113,7 +118,7 @@ func watchRegion(quiet bool) {
 		watch.quiet++
 	}
 
-	if watch.w == nil {
+	if watch.w == nil && !watch.passing {
 		startWatcher()
 	}
 }
@@ -188,16 +193,19 @@ func (w *watcher) uninstall() {
 func (w *watcher) run() {
 	defer close(w.done)
 
+	interrupted := false
+
 	for handled := false; !handled; {
 		select {
 		case sig := <-w.ch:
-			w.interrupt()
+			interrupted = w.interrupt()
 			w.pass(sig)
 
 			handled = true
 
 		case sig := <-w.forced:
-			w.interrupt()
+			interrupted = w.interrupt()
+
 			raise(sig)
 
 			handled = true
@@ -220,6 +228,27 @@ func (w *watcher) run() {
 	case sig := <-w.ch:
 		w.pass(sig)
 	default:
+	}
+
+	if interrupted {
+		replaceWatcher()
+	}
+}
+
+// replaceWatcher installs a handler for the regions that are open after a
+// signal was passed on: regions that opened during the cleanup, and
+// regions whose callback has not returned in time. Installed earlier, the
+// handler would take the signal that the process sent itself, and a
+// callback that never returns would keep every signal from ending the
+// program.
+func replaceWatcher() {
+	watch.Lock()
+	defer watch.Unlock()
+
+	watch.passing = false
+
+	if watch.w == nil && watch.live > 0 {
+		startWatcher()
 	}
 }
 
@@ -325,8 +354,10 @@ func (w *watcher) pass(sig os.Signal) {
 	}
 }
 
-// interrupt cleans up all screens and removes the handler.
-func (w *watcher) interrupt() {
+// interrupt cleans up all screens and removes the handler. It reports
+// whether w was the installed handler, which [replaceWatcher] then
+// replaces once the signal is passed on.
+func (w *watcher) interrupt() (installed bool) {
 	// The handler may be on its way out, with the regions gone that would
 	// have spoken for the signal. What they said stands.
 	watch.Lock()
@@ -339,13 +370,8 @@ func (w *watcher) interrupt() {
 	watch.Lock()
 
 	if watch.w == w {
-		watch.w = nil
-
-		// Regions that opened during the cleanup, and regions that the
-		// cleanup has not reached in time, need a handler of their own.
-		if watch.live > 0 {
-			startWatcher()
-		}
+		watch.w, watch.passing = nil, true
+		installed = true
 	}
 
 	watch.Unlock()
@@ -353,6 +379,8 @@ func (w *watcher) interrupt() {
 	// The handler stays installed until here, so a second signal during the
 	// cleanup cannot end the process with a hidden cursor.
 	w.uninstall()
+
+	return installed
 }
 
 // onScreens runs clean for every screen with open regions or decorators,
