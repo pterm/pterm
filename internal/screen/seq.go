@@ -2,6 +2,9 @@ package screen
 
 import "strconv"
 
+// esc starts every escape sequence.
+const esc = 0x1b
+
 // The escape sequences the screen writes. No other file of the package
 // spells one out.
 const (
@@ -16,10 +19,15 @@ const (
 	// seqEraseDown clears from the cursor to the end of the screen.
 	seqEraseDown = "\x1b[J"
 
-	// seqResetStyle ends every text attribute. It follows the drawn regions,
-	// so a style that a line left open cannot color what is erased or
-	// printed next.
+	// seqResetStyle ends every text attribute.
 	seqResetStyle = "\x1b[0m"
+
+	// An OSC 8 hyperlink starts with seqLink, its parameters and its URI,
+	// and ends like every string sequence with BEL or seqST. An empty URI
+	// closes the open hyperlink.
+	seqLink      = "\x1b]8;"
+	seqST        = "\x1b\\"
+	seqCloseLink = seqLink + ";" + seqST
 
 	seqReturn = "\r"
 

@@ -70,7 +70,9 @@ func (s *screen) pop(w *Writer, dec *decoration) {
 	if len(s.decos) == 1 && s.lw == nil && len(s.pending) > 0 {
 		// Nothing holds the unfinished line back any longer. It was
 		// written under the decorator, so it leaves with the prefix.
-		out := strings.Join(s.layout(w, Text(string(s.pending)), w.cols()), "\n")
+		before := s.style
+		out := strings.Join(s.layout(w, Text(string(s.pending)), w.cols(), &s.style), "\n")
+		out = before.close() + out + s.style.open()
 		s.pending = nil
 
 		if s.mid {
@@ -136,11 +138,22 @@ func (s *screen) gutter(w *Writer, mark string) (first, rest string) {
 // the gutter in front. Under decorators it wraps the text so that no line
 // is longer than the terminal is wide, because a row that the terminal
 // wraps by itself would start without the prefixes.
-func (s *screen) layout(w *Writer, c Content, cols int) []string {
+//
+// Every line closes the styles and the hyperlink that it leaves open, and
+// the line after it opens them again behind its gutter. st is the style
+// that the first line continues, and holds the style behind the last line
+// afterwards; nil stands for content that starts in no style.
+func (s *screen) layout(w *Writer, c Content, cols int, st *style) []string {
 	lines := strings.Split(strings.TrimSuffix(c.Text, "\n"), "\n")
 
+	if st == nil {
+		st = &style{}
+	}
+
+	styled := *st != style{} || strings.IndexByte(c.Text, esc) >= 0
+
 	first, rest := s.gutter(w, c.Mark)
-	if first == "" && rest == "" {
+	if first == "" && rest == "" && !styled {
 		return lines
 	}
 
@@ -152,6 +165,16 @@ func (s *screen) layout(w *Writer, c Content, cols int) []string {
 	out := make([]string, 0, len(lines))
 
 	for i, line := range lines {
+		if styled && line != "" {
+			line = st.open() + line
+			st.scan(line)
+
+			// Lines that Wrap returns close their styles themselves.
+			if width == 0 {
+				line += st.close()
+			}
+		}
+
 		pieces := []string{line}
 		if width > 0 {
 			pieces = strings.Split(w.cfg.Wrap(line, width), "\n")
@@ -175,8 +198,9 @@ func (s *screen) layout(w *Writer, c Content, cols int) []string {
 	return out
 }
 
-// decorate returns block, which holds complete lines, with every line laid
-// out for the decorators.
+// decorate returns block, which holds complete lines of normal output, with
+// every line laid out for the decorators. The style of the normal output
+// carries from line to line.
 func (s *screen) decorate(w *Writer, block []byte) []byte {
 	if len(s.decos) == 0 {
 		return block
@@ -187,7 +211,7 @@ func (s *screen) decorate(w *Writer, block []byte) []byte {
 	var out []byte
 
 	for line := range bytes.Lines(block) {
-		for _, row := range s.layout(w, Text(string(bytes.TrimSuffix(line, []byte("\n")))), cols) {
+		for _, row := range s.layout(w, Text(string(bytes.TrimSuffix(line, []byte("\n")))), cols, &s.style) {
 			out = append(out, row...)
 			out = append(out, '\n')
 		}

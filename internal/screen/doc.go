@@ -25,6 +25,15 @@
 // [Config.FrameInterval]. The first update after a pause is drawn at once,
 // later ones wait for the next slot, and closing a region never waits.
 //
+// # Styles
+//
+// The screen follows the SGR and OSC 8 sequences in the normal output of a
+// terminal. A style or a hyperlink that one write leaves open still holds
+// for the next write, however many frames lie between the two, and nothing
+// else is drawn in it: not a region, not an entry, not the prefix of a
+// decorator. Every line of a region or an entry closes what it opens, and
+// the next line of the same content opens it again.
+//
 // # Decorators
 //
 // A screen can carry a stack of [Decorator] values, pushed with

@@ -61,6 +61,14 @@ type screen struct {
 	// line, so the cursor is not in the first column.
 	mid bool
 
+	// style is what the normal output so far left open, carry the start of
+	// an escape sequence at its end that the next write may complete.
+	// Outside of a live phase the terminal is in this style. During a live
+	// phase it is in no style between two frames, and whatever a frame
+	// prints opens and closes its own.
+	style style
+	carry string
+
 	// lines are the lines drawn below the scrolling output, counts the rows
 	// each of them takes at cols columns. While lines is not empty the
 	// cursor rests behind the last of them, otherwise in the first column of
@@ -210,6 +218,8 @@ func (s *screen) open(r *Region) {
 			s.mid = false
 		}
 
+		s.lead = append(s.lead, s.style.close()...)
+
 		s.watchSize(w)
 	}
 
@@ -243,12 +253,29 @@ func (s *screen) close(r *Region, final Content, keep bool) {
 	s.after = append(s.after, s.release)
 }
 
+// maxCarry is the longest unfinished escape sequence that the screen keeps
+// for the next write. A hyperlink with a long URI fits.
+const maxCarry = 4096
+
+// track updates the style of the normal output with p.
+func (s *screen) track(p []byte) {
+	if s.carry == "" && bytes.IndexByte(p, esc) < 0 {
+		return
+	}
+
+	s.carry = s.style.scan(s.carry + string(p))
+	if len(s.carry) > maxCarry {
+		s.carry = ""
+	}
+}
+
 // write prints p as normal output of w.
 func (s *screen) write(w *Writer, p []byte) (int, error) {
 	if s.lw == nil && len(s.decos) == 0 {
 		n, err := w.dest().Write(p)
 		if n > 0 {
 			s.mid = p[n-1] != '\n'
+			s.track(p[:n])
 		}
 
 		return n, err
@@ -263,41 +290,73 @@ func (s *screen) write(w *Writer, p []byte) (int, error) {
 		return len(p), nil
 	}
 
-	block := s.decorate(w, s.pending[:end])
+	before := s.style
+	block := s.contain(w, s.pending[:end])
 	s.pending = bytes.Clone(s.pending[end:])
 
-	return len(p), s.emit(w, block)
+	return len(p), s.emit(w, block, before)
+}
+
+// contain returns lines, which are complete lines of normal output, in a
+// form that starts and ends in no style: under decorators every line laid
+// out for them, otherwise the lines between the sequences that open the
+// style of the normal output and close what the lines leave open.
+func (s *screen) contain(w *Writer, lines []byte) []byte {
+	if len(s.decos) > 0 {
+		return s.decorate(w, lines)
+	}
+
+	before := s.style
+	s.track(lines)
+
+	open, end := before.open(), s.style.close()
+	if open == "" && end == "" {
+		return lines
+	}
+
+	return slices.Concat([]byte(open), lines, []byte(end))
 }
 
 // entry prints c as normal output of w, on lines of its own.
 func (s *screen) entry(w *Writer, c Content) error {
 	var block []byte
 
+	before := s.style
+
 	if len(s.pending) > 0 {
 		// The entry ends the line that was waiting for its newline.
-		block = s.decorate(w, append(s.pending, '\n'))
+		block = s.contain(w, append(s.pending, '\n'))
 		s.pending = nil
 	}
 
-	for _, line := range s.layout(w, c, s.colsFor(w)) {
+	for _, line := range s.layout(w, c, s.colsFor(w), nil) {
 		block = append(block, line...)
 		block = append(block, '\n')
 	}
 
-	return s.emit(w, block)
+	return s.emit(w, block, before)
 }
 
-// emit sends block, which holds complete lines of normal output, to the
-// terminal of w: through a frame while regions are drawn, directly
-// otherwise.
-func (s *screen) emit(w *Writer, block []byte) error {
+// emit sends block to the terminal of w: through a frame while regions are
+// drawn, directly otherwise. block holds complete lines of normal output
+// that start and end in no style, and before is the style the normal output
+// was in ahead of them.
+func (s *screen) emit(w *Writer, block []byte, before style) error {
 	if s.lw == nil {
+		// Outside of a live phase the terminal is in the style of the
+		// normal output, which the block must not take.
+		out := make([]byte, 0, len(block)+1)
+
 		if s.mid {
-			block = append([]byte{'\n'}, block...)
+			out = append(out, '\n')
 			s.mid = false
 		}
 
-		_, err := w.dest().Write(block)
+		out = append(out, before.close()...)
+		out = append(out, block...)
+		out = append(out, s.style.open()...)
+
+		_, err := w.dest().Write(out)
 
 		return err
 	}
@@ -400,10 +459,6 @@ func (s *screen) frame(scroll []byte) error {
 			b = append(b, lines[i]...)
 		}
 
-		if keep < len(lines) {
-			b = append(b, seqResetStyle...)
-		}
-
 		s.lines, s.counts = lines, counts
 	}
 
@@ -415,9 +470,13 @@ func (s *screen) frame(scroll []byte) error {
 		}
 
 	default:
+		// The normal output goes on in the style it left open.
+		b = append(b, s.style.open()...)
+
 		// Under a decorator the unfinished line keeps waiting.
 		if len(s.pending) > 0 && len(s.decos) == 0 {
 			b = appendCRLF(b, s.pending)
+			s.track(s.pending)
 			s.pending = nil
 			s.mid = true
 		}
@@ -455,7 +514,7 @@ func (s *screen) compose(cols, height int) (lines []string, counts []int) {
 		if r.laidCols != cols || r.laidGen != s.decoGen || !r.laid {
 			r.lines = nil
 			if !r.content.empty() {
-				r.lines = s.layout(r.w, r.content, cols)
+				r.lines = s.layout(r.w, r.content, cols, nil)
 			}
 
 			r.laid, r.laidCols, r.laidGen = true, cols, s.decoGen
@@ -496,7 +555,7 @@ func (s *screen) clip(lines []string, counts []int, cols, limit int) ([]string, 
 		}
 
 		// The marker is a line like any other: decorators apply to it.
-		marker := s.layout(s.lw, Text(s.lw.more(len(lines)-k)), cols)
+		marker := s.layout(s.lw, Text(s.lw.more(len(lines)-k)), cols, nil)
 		rows := make([]int, len(marker))
 		total := used[k]
 
