@@ -79,10 +79,17 @@ func Indent(s string, n int) string {
 	return b.String()
 }
 
-// TrimRight removes the spaces at the end of every line of s. Escape
-// sequences between and after those spaces are kept in their order.
+// TrimRight removes the spaces at the end of every line of s that show
+// nothing. A space under a background color, reverse video, an underline, an
+// overline or a strike-through shows as a colored or lined cell, so it stays,
+// and so do the spaces before it. Escape sequences between and after the
+// removed spaces are kept in their order.
 func TrimRight(s string) string {
-	var b strings.Builder
+	var (
+		b  strings.Builder
+		st style
+	)
+
 	b.Grow(len(s))
 
 	first := true
@@ -93,23 +100,29 @@ func TrimRight(s string) string {
 
 		first = false
 
-		trimRightLine(&b, line)
+		trimRightLine(&b, line, &st)
 	}
 
 	return b.String()
 }
 
-func trimRightLine(b *strings.Builder, line string) {
+// trimRightLine writes line without its trailing spaces. st is the style
+// where the line starts, and is updated to the style where it ends.
+func trimRightLine(b *strings.Builder, line string, st *style) {
 	// end is the byte offset right after the last byte that is neither a
-	// space nor part of an escape sequence. A combining mark after a space
-	// counts, so a cluster that starts with a space stays whole.
+	// space that shows nothing nor part of an escape sequence. A combining
+	// mark after a space counts, so a cluster that starts with a space stays
+	// whole.
 	end := 0
 
 	for i := 0; i < len(line); {
-		switch line[i] {
-		case esc:
-			i += escapeLen(line[i:])
-		case ' ':
+		switch {
+		case line[i] == esc:
+			n := escapeLen(line[i:])
+			st.apply(line[i : i+n])
+			i += n
+
+		case line[i] == ' ' && !st.paintsSpaces():
 			i++
 		default:
 			i++

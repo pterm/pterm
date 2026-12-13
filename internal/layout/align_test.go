@@ -90,6 +90,21 @@ func TestTrimRight(t *testing.T) {
 		{"a \u0301", "a \u0301"},
 		{"a\t", "a\t"},
 		{"日本  ", "日本"},
+		{red + "ab   " + reset, red + "ab" + reset},
+		{"\x1b[41mab   " + reset, "\x1b[41mab   " + reset},
+		{"\x1b[48;5;4mab  " + reset + "  ", "\x1b[48;5;4mab  " + reset},
+		{"\x1b[7mab  " + reset, "\x1b[7mab  " + reset},
+		{"\x1b[4mab  " + reset, "\x1b[4mab  " + reset},
+		{"\x1b[4:3mab  " + reset, "\x1b[4:3mab  " + reset},
+		{"\x1b[9mab  " + reset, "\x1b[9mab  " + reset},
+		{"\x1b[53mab  " + reset, "\x1b[53mab  " + reset},
+		{"\x1b[41mab\x1b[49m   " + reset, "\x1b[41mab\x1b[49m" + reset},
+		{"\x1b[4mab\x1b[24m  ", "\x1b[4mab\x1b[24m"},
+		{"\x1b[1;41mab" + reset + "  ", "\x1b[1;41mab" + reset},
+		// The plain spaces before a visible one are part of the line.
+		{"ab  \x1b[41m " + reset + "  ", "ab  \x1b[41m " + reset},
+		{"\x1b[41mab  \ncd  " + reset + "  ", "\x1b[41mab  \ncd  " + reset},
+		{"\x1b[41mab" + reset + "\ncd  ", "\x1b[41mab" + reset + "\ncd"},
 	}
 
 	for _, tt := range tests {
