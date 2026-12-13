@@ -914,3 +914,55 @@ func joinsNext(g string) bool {
 
 	return false
 }
+
+// CloseLines returns s with every line self-contained: a line that ends
+// with a style or a hyperlink open gets the sequences that close them, and
+// the next line opens them again. Lines that start and end plain stay as
+// they are.
+func CloseLines(s string) string {
+	if strings.IndexByte(s, esc) < 0 {
+		return s
+	}
+
+	var (
+		b     strings.Builder
+		st    style
+		first = true
+	)
+
+	b.Grow(len(s))
+
+	for line := range strings.SplitSeq(s, "\n") {
+		if !first {
+			b.WriteByte('\n')
+		}
+
+		first = false
+
+		b.WriteString(st.link)
+		st.writeSGR(&b)
+		b.WriteString(line)
+
+		for i := 0; i < len(line); {
+			if line[i] != esc {
+				i++
+
+				continue
+			}
+
+			n := escapeLen(line[i:])
+			st.apply(line[i : i+n])
+			i += n
+		}
+
+		if st.n > 0 {
+			b.WriteString(sgrReset)
+		}
+
+		if st.link != "" {
+			b.WriteString(linkClose)
+		}
+	}
+
+	return b.String()
+}

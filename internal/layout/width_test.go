@@ -407,3 +407,20 @@ func TestStyleBounded(t *testing.T) {
 		t.Errorf("state after 600000 sequences restores with %d bytes; want at most 256", len(got))
 	}
 }
+
+func TestCloseLines(t *testing.T) {
+	tests := []struct{ in, want string }{
+		{"plain\ntext", "plain\ntext"},
+		{red + "closed" + reset, red + "closed" + reset},
+		{"x" + bold, "x" + bold + reset},
+		{red + "a\nb" + reset, red + "a" + reset + "\n" + red + "b" + reset},
+		{"\x1b]8;;u\x1b\\link", "\x1b]8;;u\x1b\\link" + linkClose},
+		{"\x1b]8;;u\x1b\\a\nb\x1b]8;;\x1b\\", "\x1b]8;;u\x1b\\a" + linkClose + "\n\x1b]8;;u\x1b\\b\x1b]8;;\x1b\\"},
+	}
+
+	for _, tt := range tests {
+		if got := CloseLines(tt.in); got != tt.want {
+			t.Errorf("CloseLines(%q) = %q; want %q", tt.in, got, tt.want)
+		}
+	}
+}

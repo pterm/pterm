@@ -1,0 +1,7 @@
+go test fuzz v1
+string("0")
+string("\x1b[1m")
+float64(-1)
+float64(0)
+int(0)
+int(-37)

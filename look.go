@@ -148,15 +148,22 @@ func (l *look) apply(s Style, text string) string {
 
 // clean is the boundary for text that comes from the caller: it returns s
 // safe to lay out and to print on this look. Tabs become spaces, control
-// characters and escape sequences other than SGR and hyperlinks go, and the
-// colors that are left are reduced to what the output shows.
+// characters and escape sequences other than SGR and hyperlinks go, every
+// line closes the styles and the hyperlink it leaves open, and the colors
+// that are left are reduced to what the output shows.
 //
 // Every printer passes caller text through clean exactly once, when it lays
 // the text out, and hands the result on as it is. Nothing behind a printer
 // cleans again: the output writes renderings unchanged, and the screen gets
 // no sanitizer of its own.
 func (l *look) clean(s string) string {
-	return reduce(l.ruler.Sanitize(s, 0), l.level)
+	return reduce(l.closed(l.ruler.Sanitize(s, 0)), l.level)
+}
+
+// closed returns s with every line self-contained, see [layout.CloseLines],
+// so that caller text styles nothing after it.
+func (l *look) closed(s string) string {
+	return layout.CloseLines(s)
 }
 
 // laid returns s, which a layout function made, as it is. The layout
@@ -169,7 +176,7 @@ func (l *look) laid(s string) string {
 // cleanLine is [look.clean] for text that must stay on one line: line
 // breaks become spaces.
 func (l *look) cleanLine(s string) string {
-	return reduce(l.ruler.SanitizeLine(s, 0), l.level)
+	return reduce(l.closed(l.ruler.SanitizeLine(s, 0)), l.level)
 }
 
 const esc = '\x1b'

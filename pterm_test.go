@@ -400,3 +400,26 @@ func TestErrorWithHint(t *testing.T) {
 		t.Errorf("hintOf(error without a hint) = %q; want nothing", got)
 	}
 }
+
+// Caller text styles nothing after it: every line of it closes the styles
+// and the hyperlink it leaves open.
+func TestCleanClosesStyles(t *testing.T) {
+	lk := pinned(io.Discard).WithColorLevel(color.LevelTrueColor).Canvas().lk()
+
+	tests := []struct{ in, want string }{
+		{"hint\x1b[1m", "hint\x1b[1m\x1b[0m"},
+		{"\x1b[4ma\nb", "\x1b[4ma\x1b[0m\n\x1b[4mb\x1b[0m"},
+		{"\x1b]8;;http://example.com\x1b\\docs", "\x1b]8;;http://example.com\x1b\\docs\x1b]8;;\x1b\\"},
+		{"\x1b[31mred\x1b[0m", "\x1b[31mred\x1b[0m"},
+	}
+
+	for _, tt := range tests {
+		if got := lk.clean(tt.in); got != tt.want {
+			t.Errorf("clean(%q) = %q; want %q", tt.in, got, tt.want)
+		}
+	}
+
+	if got, want := lk.cleanLine("a\x1b[1m\nb"), "a\x1b[1m b\x1b[0m"; got != want {
+		t.Errorf("cleanLine(%q) = %q; want %q", "a\x1b[1m\nb", got, want)
+	}
+}
