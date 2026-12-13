@@ -130,6 +130,74 @@ func TestFrame(t *testing.T) {
 			}},
 			want: "+" + bold + "-" + reset + "+\n|" + red + "a" + reset + "|\n|" + red + "b" + reset + "|",
 		},
+		{
+			name:    "width below the sides",
+			content: "hello",
+			f:       Frame{Border: rounded, Width: 1},
+			want:    "╭╮\n││\n╰╯",
+		},
+		{
+			name:    "width of the sides",
+			content: "hello",
+			f:       Frame{Border: rounded, Width: 2, PaddingX: 1, Title: "T"},
+			want:    "╭╮\n││\n╰╯",
+		},
+		{
+			name:    "border style",
+			content: "hi",
+			f:       Frame{Border: rounded, BorderStyle: faint},
+			want: faint + "╭──╮" + reset + "\n" +
+				faint + "│" + reset + "hi" + faint + "│" + reset + "\n" +
+				faint + "╰──╯" + reset,
+		},
+		{
+			name:    "border style around a title",
+			content: "hello",
+			f:       Frame{Border: rounded, BorderStyle: faint, Title: red + "T" + reset, PaddingX: 1, PaddingY: 1},
+			want: faint + "╭─" + reset + " " + red + "T" + reset + " " + faint + "───╮" + reset + "\n" +
+				faint + "│" + reset + "       " + faint + "│" + reset + "\n" +
+				faint + "│" + reset + " hello " + faint + "│" + reset + "\n" +
+				faint + "│" + reset + "       " + faint + "│" + reset + "\n" +
+				faint + "╰───────╯" + reset,
+		},
+		{
+			name:    "border style without edges",
+			content: "hi",
+			f:       Frame{Border: Border{Left: "│"}, BorderStyle: faint, PaddingX: 1},
+			want:    faint + "│" + reset + " hi ",
+		},
+		{
+			name:    "border style keeps only sgr",
+			content: "hi",
+			f:       Frame{Border: Border{Left: "|"}, BorderStyle: "x\x1b[2J" + red + "\x1b]8;;https://pterm.sh\x1b\\\n" + bold},
+			want:    red + bold + "|" + reset + "hi",
+		},
+		{
+			name:    "border style that sets nothing",
+			content: "hi",
+			f:       Frame{Border: Border{Left: "|"}, BorderStyle: red + reset},
+			want:    "|hi",
+		},
+		{
+			name:    "border style skips styled glyphs",
+			content: "hi",
+			f: Frame{BorderStyle: faint, Border: Border{
+				TopLeft: "+", Top: bold + "-" + reset, TopRight: "+",
+				Left: "|", Right: "|",
+			}},
+			want: faint + "+" + reset + bold + "-" + reset + bold + "-" + reset + faint + "+" + reset + "\n" +
+				faint + "|" + reset + "hi" + faint + "|" + reset,
+		},
+		{
+			name:    "border style with glyphs of different widths",
+			content: "hi",
+			f: Frame{BorderStyle: faint, Border: Border{
+				TopLeft: "+", Top: "-", TopRight: "+",
+				Left: "||", Right: "||",
+			}},
+			want: " " + faint + "+--+" + reset + " \n" +
+				faint + "||" + reset + "hi" + faint + "||" + reset,
+		},
 	}
 
 	for _, tt := range tests {
@@ -144,5 +212,23 @@ func TestFrame(t *testing.T) {
 func TestFrameZero(t *testing.T) {
 	if got, want := (Ruler{}).Frame("a\nbbb", Frame{}), "a  \nbbb"; got != want {
 		t.Errorf("Frame(%q, Frame{}) = %q; want %q", "a\nbbb", got, want)
+	}
+}
+
+// TestFrameBorderStyleSize checks that a styled border costs its sequences
+// once per run of border cells, whatever the width of the frame.
+func TestFrameBorderStyleSize(t *testing.T) {
+	var r Ruler
+
+	out := r.Frame("content", Frame{Border: rounded, BorderStyle: faint, Width: 80})
+	plain := r.Frame("content", Frame{Border: rounded, Width: 80})
+
+	// Two runs on the content line, one each on the top and bottom edges.
+	if got, want := len(out)-len(plain), 4*len(faint+reset); got != want {
+		t.Errorf("a border style adds %d bytes to a frame of 80 columns; want %d", got, want)
+	}
+
+	if got := Strip(out); got != plain {
+		t.Errorf("Frame with a border style has the text\n%s\nwant\n%s", got, plain)
 	}
 }

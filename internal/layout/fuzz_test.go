@@ -363,6 +363,12 @@ func FuzzFrame(f *testing.F) {
 			Width:    int(width % 60),
 		}
 
+		// The upper half of padY turns the border style on, which keeps
+		// the corpus of this target valid.
+		if padY >= 128 {
+			fr.BorderStyle = faint
+		}
+
 		out := r.Frame(content, fr)
 		lines := strings.Split(out, "\n")
 
