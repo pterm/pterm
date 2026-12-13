@@ -204,6 +204,9 @@ record_gif() {
 		printf 'env -i'
 		printf ' %q' "${envs[@]}" "${bin}"
 		printf '\n'
+		# The recording holds the last screen for a moment. Without a cursor it
+		# shows what the program left and not a shell that waits for input.
+		printf 'printf %q\n' '\033[?25l'
 	} >"${runner}"
 	chmod +x "${runner}"
 
@@ -219,7 +222,10 @@ record_gif() {
 		printf 'Set Framerate 30\n'
 		printf 'Set CursorBlink false\n'
 		printf 'Set Theme %s\n' "${theme_json}"
-		printf 'Hide\nType "%s"\nEnter\nShow\n' "${runner}"
+		# The prompt is concealed: VHS still finds it to know the program ended,
+		# and the last frames show no shell.
+		printf 'Hide\nType "%s"\nEnter\n' "PS1='\\[\\e[8m\\]>\\[\\e[28m\\]'"
+		printf 'Type "%s"\nEnter\nShow\n' "${runner}"
 		if [[ -f ${dir}/keys.tape ]]; then
 			cat "${dir}/keys.tape"
 			printf '\n'
