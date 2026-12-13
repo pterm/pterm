@@ -73,6 +73,8 @@ func TestWrap(t *testing.T) {
 			red + "abc" + reset + "\n" + red + "def" + reset,
 		},
 		{"control kept", "a\x01b c", 3, KeepSpaces, "a\x01b\nc"},
+		{"prepend mark", "ab \u060012 c", 4, KeepSpaces, "ab\n\u060012 c"},
+		{"prepend mark before wide", "\u0600日本", 2, KeepSpaces, "\u0600日\n本"},
 		{
 			"closed color not carried",
 			red + "word\x1b[39m " + red + "word\x1b[39m " + red + "word\x1b[39m", 5, KeepSpaces,

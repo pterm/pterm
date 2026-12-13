@@ -246,9 +246,11 @@ func FuzzRows(f *testing.F) {
 			// Removing an escape sequence can join the clusters on either
 			// side of it, which changes widths, and displaywidth groups a
 			// stray byte with the cluster before it where this package
-			// counts it as a column of its own. The reference cannot model
-			// such lines.
-			if r.Width(plain) != r.Width(line) || !utf8.ValidString(line) {
+			// counts it as a column of its own. It also measures a cluster
+			// that starts with a prepend mark by the mark alone. The
+			// reference cannot model such lines.
+			opts := displaywidth.Options{EastAsianWidth: eastAsian}
+			if r.Width(plain) != r.Width(line) || !utf8.ValidString(line) || opts.String(plain) != r.Width(plain) {
 				return
 			}
 

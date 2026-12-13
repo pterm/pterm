@@ -34,7 +34,7 @@ func (r Ruler) Width(s string) int {
 	return widest
 }
 
-// lineWidth returns the width of one line. It measures the same runs as
+// lineWidth returns the width of one line. It measures the same clusters as
 // scanner, so it agrees with the sum of the token widths.
 func (r Ruler) lineWidth(line string) int {
 	opts := r.options()
@@ -49,12 +49,89 @@ func (r Ruler) lineWidth(line string) int {
 			line = line[1:]
 		default:
 			n := runLen(line)
-			w += opts.String(line[:n])
+			w += textWidth(opts, line[:n])
 			line = line[n:]
 		}
 	}
 
 	return w
+}
+
+// textWidth returns the width of s, which is valid UTF-8 without escape
+// sequences.
+func textWidth(opts displaywidth.Options, s string) int {
+	w := 0
+
+	for s != "" {
+		n := asciiRun(s)
+		w += n
+		s = s[n:]
+
+		// The segmenter takes the clusters up to the next printable ASCII.
+		rest := len(s)
+		g := opts.StringGraphemes(s)
+
+		for g.Next() {
+			w += clusterWidth(opts, g.Value(), g.Width())
+			s = s[len(g.Value()):]
+
+			if s != "" && s[0] >= 0x20 && s[0] < 0x7f {
+				break
+			}
+		}
+
+		if n == 0 && len(s) == rest {
+			// The segmenter always makes progress on non-empty input;
+			// this guard keeps a broken segmenter from looping forever.
+			s = s[1:]
+		}
+	}
+
+	return w
+}
+
+// asciiRun returns the length of the printable ASCII at the start of s in
+// which every byte is a grapheme cluster of its own. The last byte of a run
+// does not count when a byte at 0x80 or above follows, which may start a
+// combining mark that belongs to it.
+func asciiRun(s string) int {
+	n := 0
+	for n < len(s) && s[n] >= 0x20 && s[n] < 0x7f {
+		n++
+	}
+
+	if n > 0 && n < len(s) && s[n] >= 0x80 {
+		n--
+	}
+
+	return n
+}
+
+// printableASCII reports whether s starts with a printable ASCII byte that
+// is a grapheme cluster of its own, as asciiRun counts them.
+func printableASCII(s string) bool {
+	return s[0] >= 0x20 && s[0] < 0x7f && (len(s) == 1 || s[1] < 0x80)
+}
+
+// clusterWidth returns the width of the grapheme cluster g, for which
+// displaywidth reports width.
+//
+// displaywidth takes the width of a cluster from its first code point. In a
+// cluster that starts with a prepended concatenation mark of no width, such
+// as U+0600 ARABIC NUMBER SIGN, that hides the characters the mark belongs
+// to. Such a cluster is as wide as it is without the mark.
+func clusterWidth(opts displaywidth.Options, g string, width int) int {
+	for width == 0 {
+		_, n := utf8.DecodeRuneInString(g)
+		if n >= len(g) || !joinsNext(g[:n]) {
+			break
+		}
+
+		g = g[n:]
+		width = opts.String(g)
+	}
+
+	return width
 }
 
 // Rows returns the number of terminal rows s occupies when printed at the

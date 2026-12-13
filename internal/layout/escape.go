@@ -579,10 +579,7 @@ func (sc *scanner) next() (token, bool) {
 		return token{s: s[:n], esc: true}, true
 	}
 
-	// Two printable ASCII bytes never join into one cluster, so the common
-	// case skips the segmenter. A byte at 0x80 or above may be a combining
-	// mark that belongs to the ASCII byte before it.
-	if c := s[0]; c >= 0x20 && c < 0x7f && (len(s) == 1 || s[1] < 0x80) {
+	if printableASCII(s) {
 		sc.pos++
 
 		return token{s: s[:1], width: 1}, true
@@ -609,7 +606,7 @@ func (sc *scanner) next() (token, bool) {
 
 	sc.pos += len(g.Value())
 
-	return token{s: g.Value(), width: g.Width()}, true
+	return token{s: g.Value(), width: clusterWidth(sc.opts, g.Value(), g.Width())}, true
 }
 
 // invalidAt reports whether s starts with a byte that is not valid UTF-8.
