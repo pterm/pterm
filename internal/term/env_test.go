@@ -49,7 +49,7 @@ func TestEnvAgent(t *testing.T) {
 		{env: map[string]string{"AI_AGENT": " cursor "}, wantKey: "AI_AGENT", wantValue: "cursor"},
 		{env: map[string]string{"AGENT": "amp"}, wantKey: "AGENT", wantValue: "amp"},
 		{env: map[string]string{"AGENT": "1"}, wantKey: "AGENT", wantValue: "1"},
-		{env: map[string]string{"CLAUDECODE": "1"}, wantKey: "CLAUDECODE", wantValue: "1"},
+		{env: map[string]string{"CLAUDECODE": "1"}},
 		{env: map[string]string{"CURSOR_AGENT": "1"}, wantKey: "CURSOR_AGENT", wantValue: "1"},
 		{env: map[string]string{"GEMINI_CLI": "1"}, wantKey: "GEMINI_CLI", wantValue: "1"},
 		{env: map[string]string{"CODEX_CI": "1"}, wantKey: "CODEX_CI", wantValue: "1"},
@@ -65,12 +65,12 @@ func TestEnvAgent(t *testing.T) {
 		{env: map[string]string{"ANTIGRAVITY_AGENT": "1"}, wantKey: "ANTIGRAVITY_AGENT", wantValue: "1"},
 		{env: map[string]string{"TRAE_AI_SHELL_ID": "42"}, wantKey: "TRAE_AI_SHELL_ID", wantValue: "42"},
 		{
-			env:     map[string]string{"AI_AGENT": "claude-code", "CLAUDECODE": "1", "AGENT": "amp"},
+			env:     map[string]string{"AI_AGENT": "claude-code", "CURSOR_AGENT": "1", "AGENT": "amp"},
 			wantKey: "AI_AGENT", wantValue: "claude-code",
 		},
 		{
-			env:     map[string]string{"AI_AGENT": "0", "CLAUDECODE": "1"},
-			wantKey: "CLAUDECODE", wantValue: "1",
+			env:     map[string]string{"AI_AGENT": "0", "CURSOR_AGENT": "1"},
+			wantKey: "CURSOR_AGENT", wantValue: "1",
 		},
 	}
 

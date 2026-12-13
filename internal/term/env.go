@@ -41,10 +41,12 @@ func (e Env) agent() (key, value string, ok bool) {
 	// AI_AGENT is the cross-vendor convention and AGENT its older form. The
 	// others are set by a single harness each, for the harnesses that do not
 	// set AI_AGENT, or did not in earlier releases.
+	//
+	// CLAUDECODE is not in the list: Claude Code also sets it in terminals
+	// where a person types, and it sets AI_AGENT when an agent runs.
 	keys := []string{
 		"AI_AGENT",
 		"AGENT",
-		"CLAUDECODE",
 		"CURSOR_AGENT",
 		"GEMINI_CLI",
 		"CODEX_CI",
