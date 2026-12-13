@@ -302,6 +302,47 @@ func TestZeroValues(t *testing.T) {
 		t.Errorf("zero LogHandler.Handle = %v; want nil", err)
 	}
 
+	var bar RunningProgress
+
+	bar.Add(1)
+	bar.Set(1)
+	bar.SetTotal(1)
+	bar.Update("x")
+	bar.SetHint("x")
+	bar.Success()
+	bar.Fail()
+	bar.Warning()
+	bar.Stop()
+
+	if n, err := bar.Write([]byte("x")); n != 1 || err != nil {
+		t.Errorf("zero RunningProgress.Write = %d, %v; want 1, nil", n, err)
+	}
+
+	if got, err := io.ReadAll(bar.Reader(strings.NewReader("x"))); string(got) != "x" || err != nil {
+		t.Errorf("zero RunningProgress.Reader read %q, %v; want %q, nil", got, err, "x")
+	}
+
+	var nilBar *RunningProgress
+
+	nilBar.Add(1)
+	nilBar.Stop()
+
+	Progress{}.WithOutput(out).Start().Stop()
+	Progress{}.WithOutput(out).StartContext(context.Background()).Success()
+
+	var area RunningArea
+
+	area.Update("x")
+	area.Stop()
+
+	var nilArea *RunningArea
+
+	nilArea.Update("x")
+	nilArea.Stop()
+
+	Area{}.WithOutput(out).Start().Stop()
+	Area{}.WithOutput(out).StartContext(context.Background()).Stop()
+
 	var c Canvas
 
 	if got := c.Sprint(ToneAccent, "x") + c.SprintStyle(Style{}, "y") + c.Truncate("z", 0); got != "xyz" {
