@@ -47,4 +47,13 @@
 //	term.Send(vttest.Type("Ada"), vttest.Enter)
 //
 // [Terminal.Queue] only queues keys, for tests outside a bubble.
+//
+// # Goroutine leaks
+//
+// [VerifyNoLeaks] runs the tests of a package and fails the run when
+// goroutines are still alive afterwards:
+//
+//	func TestMain(m *testing.M) {
+//		os.Exit(vttest.VerifyNoLeaks(m))
+//	}
 package vttest
