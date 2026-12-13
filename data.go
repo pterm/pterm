@@ -466,66 +466,6 @@ func (col columns) view(c Canvas, pairs []Pair) string {
 	return finish(c, strings.Join(out, "\n"), col.width)
 }
 
-// A Tree prints hierarchical data with branch lines, such as a directory
-// tree.
-//
-//	api
-//	├─ cmd
-//	│  └─ server  main package
-//	├─ internal
-//	│  └─ store
-//	└─ go.mod
-//
-// A root is printed in bold at the left edge and its entries branch off
-// below it. A text that does not fit wraps and continues under itself.
-//
-// The zero Tree has no roots and prints nothing.
-type Tree struct {
-	roots []Node
-}
-
-// NewTree returns a tree for each of roots, one below the other. Most trees
-// have one root.
-//
-//	pterm.NewTree([]pterm.Node{{
-//		Text: "api",
-//		Children: []pterm.Node{
-//			{Text: "cmd", Children: []pterm.Node{{Text: "server", Hint: "main package"}}},
-//			{Text: "go.mod"},
-//		},
-//	}}).Render()
-func NewTree(roots []Node) Tree {
-	return Tree{roots: roots}
-}
-
-// NewTreeFromIndented returns a tree read from indented text: every line is
-// an entry, and a line indented deeper than the one above is its child. The
-// lines with the smallest indent are the roots. Spaces and tabs both
-// indent; blank lines are skipped.
-//
-//	pterm.NewTreeFromIndented("api\n  cmd\n    server\n  go.mod").Render()
-func NewTreeFromIndented(text string) Tree {
-	return Tree{}
-}
-
-// Render prints the tree on the default output. See "Printing" in the package doc.
-func (t Tree) Render() {}
-
-// String returns what Render would print. See "Printing" in the package doc.
-func (t Tree) String() string {
-	return ""
-}
-
-// View returns the tree laid out for c. It makes Tree a [Viewer].
-func (t Tree) View(c Canvas) string {
-	return ""
-}
-
-// WriteTo writes the tree to w. See "Printing" in the package doc.
-func (t Tree) WriteTo(w io.Writer) (int64, error) {
-	return 0, nil
-}
-
 // A Checklist prints the state of a list of tasks, one status line each. It
 // only shows state. To let the user tick items, ask with a [MultiSelect].
 //

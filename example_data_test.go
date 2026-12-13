@@ -67,6 +67,11 @@ func ExampleTree() {
 			{Text: "stop"},
 		}},
 	}).Render()
+	// Output:
+	// doctor  diagnostics
+	// server  manage servers
+	// ├─ start
+	// └─ stop
 }
 
 func ExampleNewTreeFromIndented() {
@@ -77,6 +82,12 @@ src
   internal
 README.md
 `).Render()
+	// Output:
+	// src
+	// ├─ cmd
+	// │  └─ main.go
+	// └─ internal
+	// README.md
 }
 
 func ExampleList() {

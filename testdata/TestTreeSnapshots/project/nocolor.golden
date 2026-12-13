@@ -1,0 +1,10 @@
+api
+├─ cmd
+│  └─ server  main package
+├─ internal
+│  ├─ http  handlers and middleware
+│  └─ store  postgres access, migrations and the queries that every handler
+│     shares
+├─ go.mod
+└─ README.md
+

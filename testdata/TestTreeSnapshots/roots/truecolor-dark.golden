@@ -1,0 +1,5 @@
+␛[1mdoctor␛[22m  ␛[38;2;147;149;154mdiagnostics␛[39m␛[0m
+␛[1mserver␛[22m  ␛[38;2;147;149;154mmanage servers␛[39m␛[0m
+␛[38;2;91;94;98m├─ ␛[39m␛[0mstart
+␛[38;2;91;94;98m└─ ␛[39m␛[0mstop
+

@@ -1,0 +1,10 @@
+␛[1mapi␛[22m␛[0m
+␛[38;2;183;185;187m├─ ␛[39m␛[0mcmd
+␛[38;2;183;185;187m│  └─ ␛[39m␛[0mserver  ␛[38;2;99;102;107mmain package␛[39m␛[0m
+␛[38;2;183;185;187m├─ ␛[39m␛[0minternal
+␛[38;2;183;185;187m│  ├─ ␛[39m␛[0mhttp  ␛[38;2;99;102;107mhandlers and middleware␛[39m␛[0m
+␛[38;2;183;185;187m│  └─ ␛[39m␛[0mstore  ␛[38;2;99;102;107mpostgres access, migrations and the queries that every handler␛[0m
+␛[38;2;183;185;187m│     ␛[39m␛[0m␛[38;2;99;102;107mshares␛[39m␛[0m
+␛[38;2;183;185;187m├─ ␛[39m␛[0mgo.mod
+␛[38;2;183;185;187m└─ ␛[39m␛[0mREADME.md
+
