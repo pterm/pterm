@@ -42,9 +42,11 @@ var ignoredGoroutines = []string{
 // as leaked. When the tests fail, the check is skipped.
 //
 // It also makes tests that install signal handlers safe to run in a synctest
-// bubble, see startSignalLoop.
+// bubble, see startSignalLoop, and defines the -update flag that [Golden]
+// reads.
 func VerifyNoLeaks(m *testing.M) int {
 	startSignalLoop()
+	defineUpdateFlag()
 
 	if code := m.Run(); code != 0 {
 		return code

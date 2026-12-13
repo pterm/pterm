@@ -14,8 +14,8 @@
 //	␛[38;2;139;140;249m✔␛[0m Saved
 //
 // Run the tests with -update, or with PTERM_UPDATE_GOLDEN=1 when the run
-// covers packages that do not import vttest, to rewrite golden files after an
-// intended change, then review the diff:
+// covers packages whose TestMain does not call [VerifyNoLeaks], to rewrite
+// golden files after an intended change, then review the diff:
 //
 //	go test . -update
 //	PTERM_UPDATE_GOLDEN=1 go test ./...

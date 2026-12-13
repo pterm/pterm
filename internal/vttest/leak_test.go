@@ -3,6 +3,7 @@ package vttest
 import (
 	"bytes"
 	"errors"
+	"flag"
 	"os"
 	"os/exec"
 	"strings"
@@ -12,6 +13,16 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	if os.Getenv("VTTEST_FLAG_DEMO") == "1" {
+		// A test binary that imports ptermtest and defines -update itself
+		// reaches this point with its own flag only.
+		if flag.Lookup("update") != nil {
+			os.Exit(3)
+		}
+
+		os.Exit(0)
+	}
+
 	if os.Getenv("VTTEST_LEAK_DEMO") == "1" {
 		block := make(chan struct{})
 
@@ -99,5 +110,19 @@ func TestVerifyNoLeaksExits(t *testing.T) {
 		// The worker may not have run yet, so its stack is matched by the
 		// line that names where it was started.
 		t.Errorf("stderr of the test binary = %q; want a report naming TestMain as its creator", got)
+	}
+}
+
+func TestUpdateFlagDefinedByVerifyNoLeaks(t *testing.T) {
+	cmd := exec.Command(os.Args[0], "-test.run=^$") //nolint:gosec // re-runs this test binary
+
+	cmd.Env = append(os.Environ(), "VTTEST_FLAG_DEMO=1")
+
+	if err := cmd.Run(); err != nil {
+		t.Errorf("test binary that checks -update before VerifyNoLeaks exited with %v; want no -update defined at init", err)
+	}
+
+	if flag.Lookup("update") == nil {
+		t.Error("flag.Lookup(\"update\") after VerifyNoLeaks = nil; want the -update flag")
 	}
 }

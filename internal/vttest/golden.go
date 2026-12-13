@@ -16,9 +16,11 @@ import (
 // golden files.
 const GoldenDir = "testdata"
 
-func init() {
-	// A test binary that defines -update itself keeps its definition and
-	// Golden reads that one, instead of the program panicking at start.
+// defineUpdateFlag defines the -update flag unless the test binary already
+// has one, which Golden then reads. It runs from [VerifyNoLeaks] and not at
+// init: ptermtest imports this package, and a flag defined at init would
+// make a user's test package that defines -update itself panic at start.
+func defineUpdateFlag() {
 	if flag.Lookup("update") == nil {
 		flag.Bool("update", false, "rewrite golden files with the current output (ignored when CI is set)")
 	}
@@ -26,7 +28,8 @@ func init() {
 
 // UpdateEnv is the environment variable that, set to 1, rewrites golden
 // files like the -update flag. It reaches every package of a go test run,
-// including those that do not import vttest and so reject -update.
+// including those whose TestMain does not call [VerifyNoLeaks] and so
+// reject -update.
 const UpdateEnv = "PTERM_UPDATE_GOLDEN"
 
 // The two variables are read once, when the test binary starts. A package
