@@ -231,9 +231,12 @@ func TestBigTextFont(t *testing.T) {
 
 // A long text takes time in proportion to its length.
 func TestBigTextLongText(t *testing.T) {
-	text := strings.Repeat("PTerm ", 50000)
+	// Long enough to make quadratic work miss the deadline, short enough
+	// for the race detector on a slow machine, which runs it ten times
+	// slower.
+	text := strings.Repeat("PTerm ", 10000)
 
-	bounded(t, "a text of 300,000 characters", func() string {
+	bounded(t, "a text of 60,000 characters", func() string {
 		return NewBigText(text).View(Canvas{}.WithWidth(80))
 	})
 }
