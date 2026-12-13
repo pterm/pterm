@@ -23,6 +23,11 @@ type stage struct {
 
 	// chapter counts the chapter cards shown so far.
 	chapter int
+
+	// curtain is an empty area that stays open for the whole show. An
+	// open area keeps the cursor hidden, so no cursor blinks beside a
+	// card while nothing moves.
+	curtain *pterm.RunningArea
 }
 
 // The smallest terminal that the show centers on. Below it, the scenes
@@ -41,7 +46,17 @@ func newStage(p player) *stage {
 	out := pterm.Default()
 	big := out.Width() >= minCols && out.Height() >= minRows
 
-	return &stage{p: p, centered: out.Interactive() && big}
+	st := &stage{p: p, centered: out.Interactive() && big}
+	if st.centered {
+		st.curtain = pterm.NewArea().WithTransient(true).Start()
+	}
+
+	return st
+}
+
+// close ends the show and gives the cursor back.
+func (st *stage) close() {
+	st.curtain.Stop()
 }
 
 // cover shows the title card of the show: content alone in the middle of

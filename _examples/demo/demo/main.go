@@ -83,6 +83,7 @@ func main() {
 	defer p.close()
 
 	st := newStage(p)
+	defer st.close()
 	o := defaultOrder()
 
 	for _, c := range play {
