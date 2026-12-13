@@ -89,7 +89,7 @@ Every Go file in this repo follows these rules. They distill Effective Go, the G
 46. Tests sit beside the code: the same package for white-box tests, `pterm_test` for API tests and examples.
 47. Table-driven subtests with `t.Run`. No assertion libraries.
 48. Failure messages name the input and put got before want: `t.Errorf("Wrap(%q, %d) = %q; want %q", in, w, got, want)`.
-49. Golden files update with `go test ./... -update`, which is ignored when `CI` is set. Read the golden diff before committing it.
+49. Golden files update with `task update-snapshots` or, for one package, `go test ./some/pkg -update`. Both are ignored when `CI` is set. Read the golden diff before committing it.
 50. Tests never sleep and never read the wall clock. Use the fake clock of the test harness.
 
 ## PTerm deviations

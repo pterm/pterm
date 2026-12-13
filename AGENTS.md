@@ -67,7 +67,7 @@ Use the Taskfile:
 - `task lint`: `golangci-lint run` with the strict set in `.golangci.yml`.
 - `task fmt`: `golangci-lint run --fix`, which also applies `gofmt` and `goimports`.
 
-Golden files update with `go test ./... -update`; the flag is ignored when `CI` is set. Review the golden diff before committing it.
+Golden files update with `task update-snapshots` (it sets `PTERM_UPDATE_GOLDEN=1`), or with `go test ./some/pkg -update` for one package that uses the test harness. Both are ignored when `CI` is set. Review the golden diff before committing it.
 
 ## Commits
 
