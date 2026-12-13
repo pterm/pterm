@@ -8,7 +8,7 @@ import (
 )
 
 func TestVariants(t *testing.T) {
-	want := []string{"truecolor-dark", "truecolor-light", "16color", "nocolor", "ascii", "narrow"}
+	want := []string{"truecolor-dark", "truecolor-light", "256color", "16color", "nocolor", "ascii", "narrow"}
 
 	got := Variants()
 	if len(got) != len(want) {

@@ -42,6 +42,7 @@ func Variants() []Variant {
 	return []Variant{
 		{Name: "truecolor-dark", Colors: TrueColor, Width: 80},
 		{Name: "truecolor-light", Colors: TrueColor, Light: true, Width: 80},
+		{Name: "256color", Colors: Colors256, Width: 80},
 		{Name: "16color", Colors: Colors16, Width: 80},
 		{Name: "nocolor", Colors: NoColor, Width: 80},
 		{Name: "ascii", Colors: NoColor, ASCII: true, Width: 80},

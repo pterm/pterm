@@ -183,6 +183,7 @@ func ExampleVariants() {
 	// Output:
 	// truecolor-dark   colors=16777216 light=false ascii=false width=80
 	// truecolor-light  colors=16777216 light=true  ascii=false width=80
+	// 256color         colors=256      light=false ascii=false width=80
 	// 16color          colors=16       light=false ascii=false width=80
 	// nocolor          colors=0        light=false ascii=false width=80
 	// ascii            colors=0        light=false ascii=true  width=80
