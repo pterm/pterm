@@ -654,7 +654,8 @@ func (r Ruler) tokens(dst []token, line string) []token {
 
 // lineWriter writes lines that are self-contained: a line opens the styles
 // it inherits right before its first grapheme and closes what is still open
-// at its end.
+// at its end. A hyperlink opens right before the first grapheme inside it,
+// so no line holds a hyperlink without text.
 //
 // In this package an escape sequence separates the clusters on either side
 // of it. Where the writer leaves a sequence out, or where callers put other
@@ -668,6 +669,8 @@ type lineWriter struct {
 	st      style
 	started bool
 	styled  bool   // the line has written SGR parameters since its last full reset
+	linked  bool   // the line has an open hyperlink
+	pending bool   // st.link opened after the last grapheme and is not written yet
 	last    string // the cluster written last, "" after an escape sequence
 	gap     bool   // an escape sequence after last was left out
 }
@@ -688,6 +691,22 @@ func (w *lineWriter) escape(seq string) {
 		w.styled = true
 	case seqSGRReset:
 		w.styled = false
+	case seqLinkOpen:
+		w.pending = true
+		w.gap = true
+
+		return
+
+	case seqLinkClose:
+		w.pending = false
+
+		if !w.linked {
+			w.gap = true
+
+			return
+		}
+
+		w.linked = false
 	}
 
 	w.b.WriteString(seq)
@@ -705,6 +724,11 @@ func (w *lineWriter) text(s string) {
 		w.open()
 		w.started = true
 
+	case w.pending:
+		w.b.WriteString(w.st.link)
+		w.linked = true
+		w.pending = false
+
 	case w.gap && joins(w.last, s):
 		// The hyperlink stays open across a reset, so only the SGR state
 		// is written again.
@@ -721,6 +745,7 @@ func (w *lineWriter) text(s string) {
 func (w *lineWriter) open() {
 	w.b.WriteString(w.st.link)
 	w.st.writeSGR(w.b)
+	w.linked = w.st.link != ""
 	w.styled = w.st.n > 0
 }
 
@@ -738,16 +763,18 @@ func (w *lineWriter) endLine() {
 	switch {
 	case w.styled:
 		w.b.WriteString(sgrReset)
-	case w.st.link == "" && joinsNext(w.last):
+	case !w.linked && joinsNext(w.last):
 		w.b.WriteString(sgrReset)
 	}
 
-	if w.st.link != "" {
+	if w.linked {
 		w.b.WriteString(linkClose)
 	}
 
 	w.started = false
 	w.styled = false
+	w.linked = false
+	w.pending = false
 	w.last = ""
 	w.gap = false
 }

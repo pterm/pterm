@@ -97,3 +97,43 @@ func TestTruncateEastAsian(t *testing.T) {
 		t.Errorf("Truncate(%q, 7, %q, End) = %q; want %q", in, "…", got, want)
 	}
 }
+
+// TestNoEmptyHyperlink cuts text right where a hyperlink starts. A link
+// that got none of its text onto a line is not opened there.
+func TestNoEmptyHyperlink(t *testing.T) {
+	var r Ruler
+
+	const (
+		open = "\x1b]8;;https://pterm.sh\x1b\\"
+		uri  = "https://pterm.sh"
+	)
+
+	tests := []struct {
+		name string
+		got  string
+		want string
+	}{
+		{"truncate end", r.Truncate("ab"+link(uri, "cdef"), 3, "…", End), "ab…"},
+		{"truncate center", r.Truncate("ab"+link(uri, "cdefghij"), 4, "…", Center), "ab…" + open + "j" + linkClose},
+		{"truncate start", r.Truncate(link(uri, "abcd")+"ef", 3, "…", Start), "…ef"},
+		{"pad", r.Pad("ab"+link(uri, "cd"), 2, Start), "ab"},
+		{"slice", r.Slice("ab"+link(uri, "cd")+"ef", 0, 2), "ab"},
+		{"slice after", r.Slice("ab"+link(uri, "cd")+"ef", 4, 6), "ef"},
+		{"wrap", r.Wrap("ab"+link(uri, "cd"), 2, KeepSpaces), "ab\n" + open + "cd" + linkClose},
+		{"link without text", r.Pad("a"+link(uri, "")+"b", 2, Start), "ab"},
+		{"link replaced before text", r.Pad("a\x1b]8;;https://example.com\x1b\\"+link(uri, "b"), 2, Start), "a" + open + "b" + linkClose},
+		{"link replaced after text", r.Pad("\x1b]8;;https://example.com\x1b\\a"+link(uri, "b"), 2, Start), "\x1b]8;;https://example.com\x1b\\a" + open + "b" + linkClose},
+		{"link replaced at the cut", r.Pad("\x1b]8;;https://example.com\x1b\\a"+link(uri, "b"), 1, Start), "\x1b]8;;https://example.com\x1b\\a" + linkClose},
+		{"close without link", r.Pad("a"+linkClose+"b", 2, Start), "ab"},
+		{"link kept", r.Pad("a"+link(uri, "b")+"c", 3, Start), "a" + open + "b" + linkClose + "c"},
+		{"bel terminator kept", r.Pad("\x1b]8;;https://pterm.sh\ab\x1b]8;;\ac", 2, Start), "\x1b]8;;https://pterm.sh\ab\x1b]8;;\ac"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.got != tt.want {
+				t.Errorf("got %q; want %q", tt.got, tt.want)
+			}
+		})
+	}
+}
