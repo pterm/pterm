@@ -324,9 +324,8 @@ func (s Status) errorBlock(c Canvas, text string, a []any) string {
 	}
 
 	if hint != "" {
-		arrow := c.Glyph(GlyphArrow)
-		under := strings.Repeat(" ", c.Cells(arrow)+1)
-		out = append(out, wrap(lk.clean(hint), c.Sprint(ToneCode, arrow)+" ", under))
+		first, rest := hintLead(c)
+		out = append(out, wrap(lk.clean(hint), first, rest))
 	}
 
 	for _, cause := range causes {
@@ -335,6 +334,15 @@ func (s Status) errorBlock(c Canvas, text string, a []any) string {
 
 	// Spaces at the end of the caller's text do not end a line.
 	return layout.TrimRight(strings.Join(out, "\n"))
+}
+
+// hintLead returns what leads the hint of an error block and of a callout:
+// the arrow in the code tone for its first line, and the indent under the
+// arrow for the others.
+func hintLead(c Canvas) (first, rest string) {
+	arrow := c.Glyph(GlyphArrow)
+
+	return c.Sprint(ToneCode, arrow) + " ", strings.Repeat(" ", c.Cells(arrow)+1)
 }
 
 // A cause is one error that another error wraps.

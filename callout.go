@@ -150,10 +150,8 @@ func (co Callout) View(c Canvas) string {
 	}
 
 	if hint := strings.TrimRight(c.clean(co.hint), "\n"); hint != "" {
-		arrow := c.Glyph(GlyphArrow)
-		under := strings.Repeat(" ", c.Cells(arrow)+1)
-		hint = lk.laid(lk.ruler.WrapPrefix(hint, max(width-c.Cells(bar), 0), layout.KeepSpaces,
-			c.Sprint(ToneCode, arrow)+" ", under))
+		first, rest := hintLead(c)
+		hint = lk.laid(lk.ruler.WrapPrefix(hint, max(width-c.Cells(bar), 0), layout.KeepSpaces, first, rest))
 		out = append(out, prefix(hint))
 	}
 
