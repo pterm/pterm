@@ -626,3 +626,54 @@ func TestPopTwice(t *testing.T) {
 		}
 	})
 }
+
+// Push and pop leave the views to the next frame, so a caller may hold a
+// lock that a view takes.
+func TestPushRunsNoView(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		v := newVT(30, 8)
+		w := NewWriter(v, v.config())
+
+		var (
+			mu    sync.Mutex
+			inner bool
+			cols  []int
+		)
+
+		r := w.Open(Options{})
+		r.SetFunc(func(size Size) Content {
+			if !mu.TryLock() {
+				inner = true
+
+				return Text("blocked")
+			}
+			defer mu.Unlock()
+
+			cols = append(cols, size.Cols)
+
+			return Text("view")
+		})
+		synctest.Sleep(DefaultFrameInterval)
+
+		mu.Lock()
+		pop := w.Push(Decorator{Prefix: "| "})
+		mu.Unlock()
+
+		synctest.Sleep(DefaultFrameInterval)
+
+		mu.Lock()
+		pop()
+		mu.Unlock()
+
+		synctest.Sleep(DefaultFrameInterval)
+		r.Erase()
+
+		if inner {
+			t.Error("Push or pop ran a view on the goroutine of the caller")
+		}
+
+		if want := []int{30, 28, 30}; !slices.Equal(cols, want) {
+			t.Errorf("widths the view saw = %v; want %v", cols, want)
+		}
+	})
+}

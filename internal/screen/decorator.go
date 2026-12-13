@@ -46,6 +46,10 @@ type decoration struct {
 //
 // The returned pop removes d again. It must be called; calling it more than
 // once is fine. Decorators may be popped in any order.
+//
+// Neither Push nor pop runs a view: the views of open regions learn the
+// new width with the next frame, as after a resize. So a caller may hold a
+// lock of its own that views take.
 func (w *Writer) Push(d Decorator) (pop func()) {
 	s := w.enter()
 	defer s.unlock()
@@ -56,10 +60,7 @@ func (w *Writer) Push(d Decorator) (pop func()) {
 
 	s.decos = append(s.decos, dec)
 	s.decoGen++
-
-	if s.lw != nil {
-		s.request()
-	}
+	s.redecorate()
 
 	return sync.OnceFunc(func() { s.pop(w, dec) })
 }
@@ -93,9 +94,15 @@ func (s *screen) pop(w *Writer, dec *decoration) {
 
 	s.decos = slices.DeleteFunc(s.decos, func(d *decoration) bool { return d == dec })
 	s.decoGen++
+	s.redecorate()
+}
 
+// redecorate lets a frame draw the regions with the decorators as they
+// are now. The views run with that frame and not here.
+func (s *screen) redecorate() {
 	if s.lw != nil {
-		s.request()
+		s.dirty = true
+		s.pump(false)
 	}
 }
 
