@@ -4,6 +4,7 @@ go 1.27.0
 
 require (
 	atomicgo.dev/color v0.1.1-0.20261213022749-34c25ba2cca2
+	atomicgo.dev/keyboard v0.2.12-0.20261213021314-00e526f70047
 	charm.land/cvt v1.0.0
 	github.com/charmbracelet/ultraviolet v0.0.0-20261125122737-8ed499892fb4
 	github.com/charmbracelet/x/ansi v0.12.0

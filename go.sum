@@ -1,5 +1,7 @@
 atomicgo.dev/color v0.1.1-0.20261213022749-34c25ba2cca2 h1:ObuzRvvqU21l+JPP73LmzeVUw4wTCVJ2jh57QGvNfNA=
 atomicgo.dev/color v0.1.1-0.20261213022749-34c25ba2cca2/go.mod h1:l2wqCSXy4p2IS/Ugvrqyg9fKDqtBUUw8LRzQNuNJVlY=
+atomicgo.dev/keyboard v0.2.12-0.20261213021314-00e526f70047 h1:7ExspMaREed9eHNgDhAO1ADbFuQBCAFLt9814+njoYI=
+atomicgo.dev/keyboard v0.2.12-0.20261213021314-00e526f70047/go.mod h1:m/DHdCNLpbecVHTonFSjPUgfp+AW8wEhgKVQFtCtKAg=
 charm.land/cvt v1.0.0 h1:w+G3wT0fV/nty77xUGJdz8oe4poWadUVgodt5Dpw+ME=
 charm.land/cvt v1.0.0/go.mod h1:OLYWGXOZMWQ4//ZktSScq43CbXduTU/294zdknIrlRI=
 github.com/charmbracelet/colorprofile v0.4.3 h1:QPa1IWkYI+AOB+fE+mg/5/4HRMZcaXex9t5KX76i20Q=
