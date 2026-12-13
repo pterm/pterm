@@ -50,7 +50,8 @@ const (
 	ActionPageDown
 
 	// ActionToggle ticks or unticks the option under the cursor of a
-	// [MultiSelect]. Default: space.
+	// [MultiSelect]. Default: space, which keeps ticking while the list
+	// filters by typing, so the filter takes no space.
 	ActionToggle
 
 	// ActionSelectAll ticks every option of a [MultiSelect]. Default: a.
@@ -59,7 +60,9 @@ const (
 	ActionSelectAll
 
 	// ActionSelectNone unticks every option of a [MultiSelect]. Default:
-	// n, with the same limit as [ActionSelectAll].
+	// n, with the same limit as [ActionSelectAll]. Bound to the same key
+	// as ActionSelectAll, that key unticks every option when all are
+	// ticked and ticks all otherwise.
 	ActionSelectNone
 
 	// ActionNewline starts a new line in a multiline [Input]. There it wins
