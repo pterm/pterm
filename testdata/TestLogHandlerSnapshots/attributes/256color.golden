@@ -1,0 +1,5 @@
+␛[38;5;246m14:03:12␛[39m ␛[1;38;5;75mINFO ␛[22;39m Request served  ␛[38;5;246mrequest.method=␛[39m␛[38;5;249mGET␛[39m ␛[38;5;246mrequest.path=␛[39m␛[38;5;249m/api/orders␛[39m ␛[38;5;246mrequest.status=␛[39m␛[38;5;78m200␛[39m ␛[38;5;246mrequest.timing.total=␛[39m␛[38;5;249m42ms␛[39m
+␛[38;5;246m14:03:12␛[39m ␛[1;38;5;75mINFO ␛[22;39m Quoted values  ␛[38;5;246mempty=␛[39m␛[38;5;249m""␛[39m ␛[38;5;246mspaces=␛[39m␛[38;5;249m"two words"␛[39m ␛[38;5;246mlines=␛[39m␛[38;5;249m"one\ntwo"␛[39m
+␛[38;5;246m14:03:12␛[39m ␛[1;38;5;75mINFO ␛[22;39m ␛[38;5;246monly=␛[39m␛[38;5;249mattributes␛[39m
+␛[1;38;5;75mINFO ␛[22;39m Without the time
+

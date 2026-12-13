@@ -1,0 +1,5 @@
+14:03:12 INFO  Request served  request.method=GET request.path=/api/orders request.status=200 request.timing.total=42ms
+14:03:12 INFO  Quoted values  empty="" spaces="two words" lines="one\ntwo"
+14:03:12 INFO  only=attributes
+INFO  Without the time
+
