@@ -211,5 +211,5 @@ func clip(c Canvas, s string, width int) string {
 		return s
 	}
 
-	return c.lk().laid(c.lk().ruler.Slice(s, 0, width))
+	return c.lk().ruler.Slice(s, 0, width)
 }

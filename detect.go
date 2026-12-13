@@ -472,7 +472,7 @@ func (t *target) config(w io.Writer, in io.Reader, env term.Env) screen.Config {
 		Size:  func() (cols, rows int) { return physical(w) },
 		Rows:  ruler.Rows,
 		Width: ruler.Width,
-		Wrap:  func(line string, cols int) string { return lk.laid(ruler.Wrap(line, cols, layout.KeepSpaces)) },
+		Wrap:  func(line string, cols int) string { return ruler.Wrap(line, cols, layout.KeepSpaces) },
 		More: func(hidden int) string {
 			return lk.apply(Style{fg: ToneFaint}, lk.glyphs.form(GlyphEllipsis, lk.ascii)+" "+strconv.Itoa(hidden)+" more")
 		},

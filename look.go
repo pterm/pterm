@@ -159,14 +159,10 @@ func (l *look) clean(s string) string {
 	return reduce(l.ruler.Sanitize(s, 0), l.level)
 }
 
-// laid returns s, which a layout function made, as this look prints it. The
-// layout puts a reset where two clusters would join into one, at a line end
-// or between two cells, and a look without styles carries no sequence.
+// laid returns s, which a layout function made, as it is. The layout
+// writes no escape sequence into text that came without one, so its result
+// prints on every look unchanged.
 func (l *look) laid(s string) string {
-	if l.level == color.LevelNone {
-		return reduce(s, color.LevelNone)
-	}
-
 	return s
 }
 

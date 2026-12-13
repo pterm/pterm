@@ -200,7 +200,7 @@ func markLine(c Canvas, mark string, tone Tone, muted bool, text, hint string) s
 
 	// The hint wraps with its text and never moves to a line of its own.
 	if width := c.Width(); width > 0 {
-		text = c.lk().laid(c.lk().ruler.Wrap(text, max(width-c.Cells(mark), 1), layout.KeepSpaces))
+		text = c.lk().ruler.Wrap(text, max(width-c.Cells(mark), 1), layout.KeepSpaces)
 	}
 
 	return screen.Content{Mark: mark, Text: text}
@@ -246,8 +246,8 @@ func (s Status) callout(c Canvas, text string) string {
 		body = c.Sprint(ToneMuted, body)
 	}
 
-	return c.lk().laid(ruler.WrapPrefix(head, width, layout.KeepSpaces, bar, bar) + "\n" +
-		ruler.WrapPrefix(body, width, layout.KeepSpaces, bar, bar))
+	return ruler.WrapPrefix(head, width, layout.KeepSpaces, bar, bar) + "\n" +
+		ruler.WrapPrefix(body, width, layout.KeepSpaces, bar, bar)
 }
 
 // errorBlock lays out the block of [Error] and [Fatal]: title, message,
@@ -295,7 +295,7 @@ func (s Status) errorBlock(c Canvas, text string, a []any) string {
 	width := proseWidth(c)
 
 	wrap := func(body, first, rest string) string {
-		return lk.laid(lk.ruler.WrapPrefix(body, width, layout.KeepSpaces, bar+first, bar+rest))
+		return lk.ruler.WrapPrefix(body, width, layout.KeepSpaces, bar+first, bar+rest)
 	}
 
 	head := c.SprintStyle(Style{fg: tone, bold: true}, c.Glyph(GlyphError)+" "+lk.cleanLine(title))

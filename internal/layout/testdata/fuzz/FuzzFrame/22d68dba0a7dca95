@@ -1,0 +1,7 @@
+go test fuzz v1
+string("ះ")
+string("\x1b")
+byte('$')
+byte('\x01')
+byte('-')
+bool(true)

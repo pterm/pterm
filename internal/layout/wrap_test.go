@@ -189,8 +189,10 @@ func TestWrapPrefix(t *testing.T) {
 		{"text style across hard lines", red + "a\nb" + reset, 0, KeepSpaces, "> ", "> ", "> " + red + "a" + reset + "\n> " + red + "b" + reset},
 		{"link across lines", link("https://pterm.sh", "aa bb"), 4, KeepSpaces, "> ", "> ", "> " + href + "aa" + linkClose + "\n> " + href + "bb" + linkClose},
 		{"line break in a prefix", "a", 9, KeepSpaces, "x\ny ", "", "x y a"},
-		{"mark after the prefix", "\u0301a", 9, KeepSpaces, "> ", "", "> " + reset + "\u0301a"},
-		{"consonant after a prefix that ends in a virama", "क", 9, KeepSpaces, "क\u094d", "", "क\u094d" + reset + "क"},
+		{"mark after a plain prefix", "\u0301a", 9, KeepSpaces, "> ", "", "> \u0301a"},
+		{"mark after a styled prefix", "\u0301a", 9, KeepSpaces, rail, "", rail + reset + "\u0301a"},
+		{"consonant after a plain prefix that ends in a virama", "क", 9, KeepSpaces, "क\u094d", "", "क\u094dक"},
+		{"consonant after a styled prefix that ends in a virama", "क", 9, KeepSpaces, faint + ">" + reset + "क\u094d", "", faint + ">" + reset + "क\u094d" + reset + "क"},
 		{"other sequence after the prefix", "ab \x1b[2Kcd", 4, KeepSpaces, "> ", "| ", "> ab\n| \x1b[2Kcd"},
 		{"other sequence alone on a line", "\x1b[2K\na", 4, KeepSpaces, "> ", "| ", "> \x1b[2K\n| a"},
 	}

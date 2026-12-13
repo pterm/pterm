@@ -63,7 +63,8 @@ func (r Ruler) Frame(content string, f Frame) string {
 		bd.Bottom, bottomW = "", 1
 	}
 
-	title := r.normalize(strings.ReplaceAll(f.Title, "\n", " "))
+	guard := hasEscape(content, f.Title, f.BorderStyle)
+	title := r.normalize(strings.ReplaceAll(f.Title, "\n", " "), guard)
 	padX := max(f.PaddingX, 0)
 
 	var inner, contentW int
@@ -102,10 +103,10 @@ func (r Ruler) Frame(content string, f Frame) string {
 	}
 
 	pad := spaces(padX)
-	for line := range strings.SplitSeq(r.normalize(content), "\n") {
+	for line := range strings.SplitSeq(r.normalize(content, guard), "\n") {
 		cell := spaces(contentW)
 		if contentW > 0 {
-			cell = r.Pad(line, contentW, Start)
+			cell = r.pad(line, contentW, Start, guard)
 		}
 
 		fw.left(bd.Left)
@@ -174,7 +175,7 @@ func (fw *frameWriter) glyphs(s string) {
 	case strings.IndexByte(s, esc) >= 0:
 		// A glyph with escape sequences of its own ends in a reset, which
 		// would end the border style for the glyphs after it as well.
-		fw.text(fw.r.normalize(s))
+		fw.text(fw.r.normalize(s, true))
 
 		return
 

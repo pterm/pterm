@@ -193,6 +193,10 @@ func TestJoinGuard(t *testing.T) {
 		girl     = "👧"
 		halfKa   = "क\u094d"
 		ka       = "क"
+
+		// x makes the text styled. Plain text gets no guard, see
+		// TestPlainStaysPlain.
+		x = red + "x" + reset
 	)
 
 	tests := []struct {
@@ -206,18 +210,18 @@ func TestJoinGuard(t *testing.T) {
 		{"syllable across a dropped escape", r.Pad(lead+"\x1b"+vowel, 5, Start), 5},
 		{"emoji across a dropped escape", r.Pad(woman+"\x1b"+girl, 6, Center), 6},
 		{"conjunct across a dropped escape", r.Pad(halfKa+"\x1b"+ka, 4, Start), 4},
-		{"flag from two blocks", r.JoinHorizontal(Start, 0, ri1, ri2), 4},
-		{"flag from three blocks", r.JoinHorizontal(Start, 0, ri1, "", ri2), 4},
-		{"syllable from two blocks", r.JoinHorizontal(Start, 0, lead, vowel), 3},
-		{"syllable from a syllable and a jamo", r.JoinHorizontal(Start, 0, syllable, trail), 3},
-		{"emoji from two blocks", r.JoinHorizontal(Start, 0, woman, girl), 4},
-		{"conjunct from two blocks", r.JoinHorizontal(Start, 0, halfKa, ka), 2},
-		{"flag from two cells", r.Pad(ri1, 2, Start) + r.Pad(ri2, 2, Start), 4},
-		{"syllable from two cells", r.Pad(lead, 2, Start) + r.Pad(vowel, 1, Start), 3},
-		{"syllable from a syllable and a jamo cell", r.Pad(syllable, 2, Start) + r.Pad(trail, 1, Start), 3},
-		{"emoji from two cells", r.Pad(woman, 2, Start) + r.Pad(girl, 2, Start), 4},
-		{"flag from two lines", r.Wrap(ri1, 9, KeepSpaces) + r.Wrap(ri2, 9, KeepSpaces), 4},
-		{"flag from two slices", r.Slice(ri1+"x", 0, 2) + r.Slice("x"+ri2, 1, 3), 4},
+		{"flag from two blocks", r.JoinHorizontal(Start, 0, x+ri1, ri2), 5},
+		{"flag from three blocks", r.JoinHorizontal(Start, 0, x+ri1, "", ri2), 5},
+		{"syllable from two blocks", r.JoinHorizontal(Start, 0, x+lead, vowel), 4},
+		{"syllable from a syllable and a jamo", r.JoinHorizontal(Start, 0, x+syllable, trail), 4},
+		{"emoji from two blocks", r.JoinHorizontal(Start, 0, x+woman, girl), 5},
+		{"conjunct from two blocks", r.JoinHorizontal(Start, 0, x+halfKa, ka), 3},
+		{"flag from two cells", r.Pad(x+ri1, 3, Start) + r.Pad(ri2, 2, Start), 5},
+		{"syllable from two cells", r.Pad(x+lead, 3, Start) + r.Pad(vowel, 1, Start), 4},
+		{"syllable from a syllable and a jamo cell", r.Pad(syllable, 2, Start) + r.Pad(trail+x, 2, Start), 4},
+		{"emoji from two cells", r.Pad(x+woman, 3, Start) + r.Pad(girl, 2, Start), 5},
+		{"flag from two lines", r.Wrap(x+ri1, 9, KeepSpaces) + r.Wrap(ri2, 9, KeepSpaces), 5},
+		{"flag from two slices", r.Slice(x+ri1+"x", 0, 3) + r.Slice("x"+ri2, 1, 3), 5},
 	}
 
 	for _, tt := range tests {
@@ -255,6 +259,54 @@ func TestJoinGuardLeavesTextAlone(t *testing.T) {
 
 		if got := r.JoinHorizontal(Start, 1, in, in); got != in+" "+in {
 			t.Errorf("JoinHorizontal(Start, 1, %q, %q) = %q; want %q", in, in, got, in+" "+in)
+		}
+	}
+}
+
+// TestPlainStaysPlain checks that text without escape sequences comes back
+// without any, also where clusters meet that a guard would keep apart in
+// styled text.
+func TestPlainStaysPlain(t *testing.T) {
+	var r Ruler
+
+	inputs := []string{
+		"plain words that wrap",
+		"\u0301mark first",
+		"lone indicator 🇩",
+		"🇩🇪 flag",
+		"jamo \u1100",
+		"joiner 👩\u200d",
+		"virama क\u094d",
+		"\u0600prepended",
+		"日本語のテキスト",
+	}
+
+	for _, in := range inputs {
+		width := r.Width(in)
+
+		outputs := []struct {
+			call string
+			out  string
+		}{
+			{"Wrap", r.Wrap(in, 6, KeepSpaces)},
+			{"Wrap fits", r.Wrap(in, width, KeepSpaces)},
+			{"WrapPrefix", r.WrapPrefix(in, 8, KeepSpaces, "क\u094d", "\u1100 ")},
+			{"Truncate", r.Truncate(in, 5, "…", End)},
+			{"Truncate start", r.Truncate(in, 5, "🇩", Start)},
+			{"Truncate center", r.Truncate(in, 5, "\u0600", Center)},
+			{"Truncate fits", r.Truncate(in, width, "…", End)},
+			{"Pad", r.Pad(in, width+3, Center)},
+			{"Pad fits", r.Pad(in, width, Start)},
+			{"Pad cuts", r.Pad(in, 4, End)},
+			{"Slice", r.Slice(in, 1, 5)},
+			{"JoinHorizontal", r.JoinHorizontal(Start, 0, in, in)},
+			{"Frame", r.Frame(in, Frame{Border: rounded, PaddingX: 1, Width: width + 4})},
+		}
+
+		for _, o := range outputs {
+			if hasEscape(o.out) {
+				t.Errorf("%s(%q) = %q; want no escape sequence", o.call, in, o.out)
+			}
 		}
 	}
 }

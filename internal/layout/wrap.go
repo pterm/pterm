@@ -70,12 +70,14 @@ type margin struct {
 	tail   string // the last cluster of prefix, "" if an escape sequence follows it
 	blank  string // written on a line without text: prefix without its trailing spaces
 	width  int    // the columns left for the text
+	styled bool   // the prefix came with escape sequences
 }
 
 // margin returns the margin that prefix makes on a line of width columns.
 func (r Ruler) margin(prefix string, width int) margin {
-	prefix = r.normalize(strings.ReplaceAll(prefix, "\n", " "))
-	m := margin{prefix: prefix, blank: TrimRight(prefix), width: math.MaxInt}
+	styled := hasEscape(prefix)
+	prefix = r.normalize(strings.ReplaceAll(prefix, "\n", " "), styled)
+	m := margin{prefix: prefix, blank: TrimRight(prefix), width: math.MaxInt, styled: styled}
 
 	if width > 0 {
 		m.width = max(width-r.lineWidth(prefix), 1)
@@ -92,6 +94,7 @@ func (r Ruler) margin(prefix string, width int) margin {
 func (r Ruler) wrap(s string, sp Spaces, first, rest margin) string {
 	w := wrapper{margin: first, rest: rest, collapse: sp == CollapseSpaces}
 	w.lw.b = &w.b
+	w.lw.guard = hasEscape(s) || first.styled || rest.styled
 	w.lw.prefix, w.lw.tail = first.prefix, first.tail
 	w.b.Grow(len(s) + len(s)/min(first.width, rest.width))
 

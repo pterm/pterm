@@ -394,7 +394,7 @@ func (t Table) View(c Canvas) string {
 		widths: widths, shown: shown, aligns: aligns, opts: opts,
 	}
 
-	return clip(c, c.lk().laid(draw.lines(cells)), ownWidth(c, t.width))
+	return clip(c, draw.lines(cells), ownWidth(c, t.width))
 }
 
 // WriteTo writes the table to w. See "Printing" in the package doc.

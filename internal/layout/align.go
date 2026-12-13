@@ -9,6 +9,12 @@ import "strings"
 // replaced by padding. The padding is never styled. A width below 1 returns
 // s unchanged.
 func (r Ruler) Pad(s string, width int, a Align) string {
+	return r.pad(s, width, a, hasEscape(s))
+}
+
+// pad is [Ruler.Pad] with the guard of the calling function, see
+// [Ruler.normalize].
+func (r Ruler) pad(s string, width int, a Align, guard bool) string {
 	if width < 1 {
 		return s
 	}
@@ -32,7 +38,7 @@ func (r Ruler) Pad(s string, width int, a Align) string {
 		var n int
 
 		cut.Reset()
-		st, n = r.slice(&cut, line, 0, width, st)
+		st, n = r.slice(&cut, line, 0, width, st, guard)
 
 		left, right := 0, width-n
 
@@ -152,12 +158,13 @@ func trimRightLine(b *strings.Builder, line string, st *style) {
 // with content on that row, so the result has no trailing padding.
 func (r Ruler) JoinHorizontal(v Align, gap int, blocks ...string) string {
 	gap = max(gap, 0)
+	guard := hasEscape(blocks...)
 	lines := make([][]string, len(blocks))
 	widths := make([]int, len(blocks))
 	height := 0
 
 	for i, block := range blocks {
-		lines[i] = strings.Split(r.normalize(block), "\n")
+		lines[i] = strings.Split(r.normalize(block, guard), "\n")
 		widths[i] = r.Width(block)
 		height = max(height, len(lines[i]))
 	}
@@ -197,8 +204,11 @@ func (r Ruler) JoinHorizontal(v Align, gap int, blocks ...string) string {
 
 		for i := 0; i <= last; i++ {
 			line := at(i, row)
-			if line != "" {
+			if line != "" && guard {
 				b.WriteString(r.seam(prev, line))
+			}
+
+			if line != "" {
 				b.WriteString(line)
 
 				prev = line
@@ -218,7 +228,8 @@ func (r Ruler) JoinHorizontal(v Align, gap int, blocks ...string) string {
 // seam returns what has to stand between the lines left and right when right
 // is written right after left: a reset where the last grapheme cluster of
 // left and the first of right would join into one, and nothing otherwise.
-// Both lines are self-contained, so the reset changes no style.
+// Both lines are self-contained, so the reset changes no style. Blocks that
+// are all plain get no seam, see [lineWriter].
 func (r Ruler) seam(left, right string) string {
 	if left == "" || right == "" || (left[len(left)-1] < 0x80 && right[0] < 0x80) {
 		return ""
@@ -250,6 +261,8 @@ func (r Ruler) lastToken(line string) token {
 // widest block, as h says (Start, Center or End). Lines are indented, never
 // padded on the right.
 func (r Ruler) JoinVertical(h Align, blocks ...string) string {
+	guard := hasEscape(blocks...)
+
 	widest := 0
 	for _, block := range blocks {
 		widest = max(widest, r.Width(block))
@@ -257,7 +270,7 @@ func (r Ruler) JoinVertical(h Align, blocks ...string) string {
 
 	parts := make([]string, len(blocks))
 	for i, block := range blocks {
-		parts[i] = Indent(r.normalize(block), offset(widest-r.Width(block), h))
+		parts[i] = Indent(r.normalize(block, guard), offset(widest-r.Width(block), h))
 	}
 
 	return strings.Join(parts, "\n")

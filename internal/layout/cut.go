@@ -30,6 +30,7 @@ func (r Ruler) Slice(s string, start, end int) string {
 		b     strings.Builder
 		st    style
 		first = true
+		guard = hasEscape(s)
 	)
 
 	for line := range strings.SplitSeq(s, "\n") {
@@ -38,7 +39,7 @@ func (r Ruler) Slice(s string, start, end int) string {
 		}
 
 		first = false
-		st, _ = r.slice(&b, line, start, end, st)
+		st, _ = r.slice(&b, line, start, end, st, guard)
 	}
 
 	return b.String()
@@ -46,9 +47,10 @@ func (r Ruler) Slice(s string, start, end int) string {
 
 // slice writes the columns [start, end) of line to b. st is the state before
 // line. It returns the state after the whole line and the number of columns
-// written.
-func (r Ruler) slice(b *strings.Builder, line string, start, end int, st style) (style, int) {
-	w := lineWriter{b: b, st: st}
+// written. guard says whether the line may get join guards, see
+// [lineWriter].
+func (r Ruler) slice(b *strings.Builder, line string, start, end int, st style, guard bool) (style, int) {
+	w := lineWriter{b: b, st: st, guard: guard}
 	col, written, done := 0, 0, false
 	sc := r.scan(line)
 
@@ -80,7 +82,10 @@ func (r Ruler) slice(b *strings.Builder, line string, start, end int, st style) 
 
 // normalize makes every line of s self-contained: each line opens the
 // styles it inherits from the lines before and closes what it leaves open.
-func (r Ruler) normalize(s string) string {
+// guard says whether the lines may get join guards, see [lineWriter]: a
+// function that writes s among other text passes whether any of that text
+// came with escape sequences.
+func (r Ruler) normalize(s string, guard bool) string {
 	if isASCII(s) {
 		return s
 	}
@@ -99,7 +104,7 @@ func (r Ruler) normalize(s string) string {
 		}
 
 		first = false
-		st, _ = r.slice(&b, line, 0, r.lineWidth(line), st)
+		st, _ = r.slice(&b, line, 0, r.lineWidth(line), st, guard)
 	}
 
 	return b.String()
@@ -118,8 +123,10 @@ func (r Ruler) Truncate(s string, width int, tail string, at Align) string {
 		return s
 	}
 
+	guard := hasEscape(s, tail)
+
 	var tb strings.Builder
-	r.slice(&tb, strings.ReplaceAll(tail, "\n", ""), 0, width, style{})
+	r.slice(&tb, strings.ReplaceAll(tail, "\n", ""), 0, width, style{}, guard)
 	tail = tb.String()
 	budget := width - r.lineWidth(tail)
 
@@ -143,18 +150,18 @@ func (r Ruler) Truncate(s string, width int, tail string, at Align) string {
 		case lw <= width && st.plain() && strings.IndexByte(line, esc) < 0:
 			b.WriteString(line)
 		case lw <= width:
-			st, _ = r.slice(&b, line, 0, lw, st)
+			st, _ = r.slice(&b, line, 0, lw, st, guard)
 		case at == Start:
 			b.WriteString(tail)
-			st, _ = r.slice(&b, line, lw-budget, lw, st)
+			st, _ = r.slice(&b, line, lw-budget, lw, st, guard)
 		case at == Center:
 			head := (budget + 1) / 2
-			r.slice(&b, line, 0, head, st)
+			r.slice(&b, line, 0, head, st, guard)
 			b.WriteString(tail)
-			st, _ = r.slice(&b, line, lw-(budget-head), lw, st)
+			st, _ = r.slice(&b, line, lw-(budget-head), lw, st, guard)
 
 		default:
-			st, _ = r.slice(&b, line, 0, budget, st)
+			st, _ = r.slice(&b, line, 0, budget, st, guard)
 			b.WriteString(tail)
 		}
 	}

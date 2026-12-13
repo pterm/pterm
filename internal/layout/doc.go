@@ -54,6 +54,12 @@
 // A color that a later one replaced and an attribute that was turned off
 // again are not written, so long styled texts do not grow.
 //
+// Text without escape sequences comes back without any. Where a function
+// puts two clusters next to each other that would join into one, such as two
+// lone regional indicators, it writes a reset between them, but only into
+// text that came with escape sequences. Plain text keeps its clusters as they
+// are, at the price of such a join at a seam.
+//
 // # Width limits
 //
 // A width below 1 means the width is unknown. [Ruler.Wrap], [Ruler.Truncate]

@@ -193,7 +193,7 @@ func (c Canvas) Truncate(s string, columns int) string {
 		return s
 	}
 
-	return c.lk().laid(c.lk().ruler.Truncate(s, columns, c.Glyph(GlyphEllipsis), layout.End))
+	return c.lk().ruler.Truncate(s, columns, c.Glyph(GlyphEllipsis), layout.End)
 }
 
 // An Output is where PTerm prints: a writer for normal output, a writer for

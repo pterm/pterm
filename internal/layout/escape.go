@@ -9,6 +9,19 @@ import (
 
 const esc = '\x1b'
 
+// hasEscape reports whether any of parts contains an escape sequence. Text
+// without one is plain, and the functions of this package keep it plain:
+// they write no join guard into it.
+func hasEscape(parts ...string) bool {
+	for _, p := range parts {
+		if strings.IndexByte(p, esc) >= 0 {
+			return true
+		}
+	}
+
+	return false
+}
+
 // The sequences that close an open style and an open hyperlink.
 const (
 	sgrReset  = "\x1b[0m"
@@ -665,9 +678,12 @@ func runLen(s string) int {
 // join into one of a different width: a lone variation selector makes the
 // character before it wide, and two regional indicators make one flag. The
 // writer then puts a reset between them, which changes no style but keeps
-// them apart.
+// them apart. It does so only with guard set: text that came in plain goes
+// out plain, and a caller that puts two plain lines side by side gets the
+// clusters joined as they would be in the input.
 type lineWriter struct {
 	b       *strings.Builder
+	guard   bool // write a reset between clusters that would join
 	st      style
 	prefix  string // text that starts every line, before anything else
 	tail    string // the last cluster of prefix, "" if an escape sequence follows it
@@ -733,7 +749,7 @@ func (w *lineWriter) text(s string) {
 	case !w.started:
 		w.begin()
 
-		if w.st.plain() && (joinsPrevious(s) || joins(w.tail, s)) {
+		if w.guard && w.st.plain() && (joinsPrevious(s) || joins(w.tail, s)) {
 			w.b.WriteString(sgrReset)
 		}
 
@@ -788,7 +804,7 @@ func (w *lineWriter) endLine() {
 	switch {
 	case w.styled:
 		w.b.WriteString(sgrReset)
-	case !w.linked && joinsNext(w.last):
+	case w.guard && !w.linked && joinsNext(w.last):
 		w.b.WriteString(sgrReset)
 	}
 

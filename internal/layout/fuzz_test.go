@@ -80,6 +80,62 @@ func endsInLinker(r Ruler, line string) bool {
 	return utf8.ValidString(last) && last != "" && merges(last, "क")
 }
 
+// joinsAcross reports whether parts hold text without escape sequences
+// that joins a cluster beside it at a seam: the first or last cluster of a
+// line, or one beside a space, where a function puts its padding, its
+// gap or another block. The clusters that join are a lone mark or joiner,
+// an unfinished cluster and a consonant with a virama; bytes that are not
+// UTF-8 count anywhere. Plain text gets no guard, so such a cluster at a
+// seam can join what the function puts there and change the width. The
+// same cluster inside a word joins nothing new, so ordinary Devanagari
+// keeps every invariant.
+func joinsAcross(r Ruler, parts ...string) bool {
+	return joinsAt(r, false, parts...)
+}
+
+// joinsAnywhere is [joinsAcross] for a function that may cut a line
+// between any two clusters, as Truncate and the wrapping of a long word
+// do: every cluster can end up at a seam.
+func joinsAnywhere(r Ruler, parts ...string) bool {
+	return joinsAt(r, true, parts...)
+}
+
+// joinsAt is [joinsAcross], and [joinsAnywhere] when anywhere is set.
+func joinsAt(r Ruler, anywhere bool, parts ...string) bool {
+	if hasEscape(parts...) {
+		return false
+	}
+
+	joining := func(c string) bool {
+		return joinsPrevious(c) || joinsNext(c) || merges(c, "क")
+	}
+
+	for _, p := range parts {
+		if !utf8.ValidString(p) {
+			return true
+		}
+
+		for line := range strings.SplitSeq(p, "\n") {
+			var clusters []string
+
+			sc := r.scan(line)
+			for t, ok := sc.next(); ok; t, ok = sc.next() {
+				clusters = append(clusters, t.s)
+			}
+
+			for i, c := range clusters {
+				seam := anywhere || i == 0 || i == len(clusters)-1 ||
+					clusters[i-1] == " " || clusters[i+1] == " "
+				if seam && joining(c) {
+					return true
+				}
+			}
+		}
+	}
+
+	return false
+}
+
 func FuzzWrap(f *testing.F) {
 	addSeeds(f, func(s string) []any { return []any{s, uint8(10), false, false} })
 	f.Add("abc def", uint8(1), true, true)
@@ -95,6 +151,10 @@ func FuzzWrap(f *testing.F) {
 		}
 
 		out := r.Wrap(s, w, sp)
+		if !hasEscape(s) && hasEscape(out) {
+			t.Fatalf("Wrap(%q, %d, %d) = %q; plain input got an escape sequence", s, w, sp, out)
+		}
+
 		if w == 0 {
 			if out != s {
 				t.Fatalf("Wrap(%q, 0, %d) = %q; want input unchanged", s, sp, out)
@@ -138,13 +198,18 @@ func FuzzWrapPrefix(f *testing.F) {
 		out := r.WrapPrefix(s, w, sp, first, rest)
 		lines := strings.Split(out, "\n")
 
+		plain := !hasEscape(s, first, rest)
+		if plain && hasEscape(out) {
+			t.Fatalf("WrapPrefix(%q, %d, %d, %q, %q) = %q; plain input got an escape sequence", s, w, sp, first, rest, out)
+		}
+
 		if w == 0 && len(lines) != strings.Count(s, "\n")+1 {
 			t.Fatalf("WrapPrefix(%q, 0, %d, %q, %q) = %q; %d lines, want those of the input", s, sp, first, rest, out, len(lines))
 		}
 
 		var text strings.Builder
 
-		prefix := r.normalize(strings.ReplaceAll(first, "\n", " "))
+		prefix := r.normalize(strings.ReplaceAll(first, "\n", " "), hasEscape(first))
 
 		for _, line := range lines {
 			// A line starts with its prefix, or is the prefix without
@@ -163,17 +228,17 @@ func FuzzWrapPrefix(f *testing.F) {
 			}
 
 			room := max(w-r.Width(prefix), 1)
-			if cw := r.Width(content); w > 0 && cw > room && !overflowsAlone(r, content, room) {
+			if cw := r.Width(content); w > 0 && cw > room && !overflowsAlone(r, content, room) && !joinsAnywhere(r, s, first, rest) {
 				t.Fatalf("WrapPrefix(%q, %d, %d, %q, %q) has line %q with %d columns of text; want at most %d", s, w, sp, first, rest, line, cw, room)
 			}
 
-			if lw := r.Width(line); lw != r.Width(prefix)+r.Width(content) && ok {
+			if lw := r.Width(line); lw != r.Width(prefix)+r.Width(content) && ok && !joinsAnywhere(r, s, first, rest) {
 				t.Fatalf("WrapPrefix(%q, %d, %d, %q, %q) has line %q of width %d; prefix and text are %d and %d wide", s, w, sp, first, rest, line, lw, r.Width(prefix), r.Width(content))
 			}
 
 			text.WriteString(content)
 
-			prefix = r.normalize(strings.ReplaceAll(rest, "\n", " "))
+			prefix = r.normalize(strings.ReplaceAll(rest, "\n", " "), hasEscape(rest))
 		}
 
 		if got, want := nonSpace(text.String()), nonSpace(s); got != want {
@@ -193,6 +258,10 @@ func FuzzTruncate(f *testing.F) {
 		a := Align(at % 3)
 
 		out := r.Truncate(s, w, tail, a)
+		if !hasEscape(s, tail) && hasEscape(out) {
+			t.Fatalf("Truncate(%q, %d, %q, %d) = %q; plain input got an escape sequence", s, w, tail, a, out)
+		}
+
 		if w == 0 {
 			if out != s {
 				t.Fatalf("Truncate(%q, 0, %q, %d) = %q; want input unchanged", s, tail, a, out)
@@ -209,7 +278,7 @@ func FuzzTruncate(f *testing.F) {
 		}
 
 		for i, line := range lines {
-			if lw := r.Width(line); lw > w {
+			if lw := r.Width(line); lw > w && !joinsAnywhere(r, s, tail) {
 				t.Fatalf("Truncate(%q, %d, %q, %d) has line %q of width %d", s, w, tail, a, line, lw)
 			}
 
@@ -233,6 +302,10 @@ func FuzzPad(f *testing.F) {
 		a := Align(at % 3)
 
 		out := r.Pad(s, w, a)
+		if !hasEscape(s) && hasEscape(out) {
+			t.Fatalf("Pad(%q, %d, %d) = %q; plain input got an escape sequence", s, w, a, out)
+		}
+
 		if w == 0 {
 			if out != s {
 				t.Fatalf("Pad(%q, 0, %d) = %q; want input unchanged", s, a, out)
@@ -246,8 +319,12 @@ func FuzzPad(f *testing.F) {
 			t.Fatalf("Pad(%q, %d, %d) = %q; %d lines, want %d", s, w, a, out, len(lines), want)
 		}
 
+		// A line that is too wide is cut, which may happen between any two
+		// clusters.
+		joined := joinsAcross(r, s) || (r.Width(s) > w && joinsAnywhere(r, s))
+
 		for _, line := range lines {
-			if lw := r.Width(line); lw != w {
+			if lw := r.Width(line); lw != w && !joined {
 				t.Fatalf("Pad(%q, %d, %d) has line %q of width %d", s, w, a, line, lw)
 			}
 
@@ -256,7 +333,7 @@ func FuzzPad(f *testing.F) {
 			}
 
 			// Cells side by side keep their widths.
-			if lw := r.Width(line + line); lw != 2*w && !endsInLinker(r, line) {
+			if lw := r.Width(line + line); lw != 2*w && !endsInLinker(r, line) && !joined {
 				t.Fatalf("Pad(%q, %d, %d) has line %q, which is %d wide twice in a row; want %d", s, w, a, line, lw, 2*w)
 			}
 		}
@@ -270,6 +347,10 @@ func FuzzSlice(f *testing.F) {
 		var r Ruler
 
 		out := r.Slice(s, int(start), int(end))
+		if !hasEscape(s) && hasEscape(out) {
+			t.Fatalf("Slice(%q, %d, %d) = %q; plain input got an escape sequence", s, start, end, out)
+		}
+
 		for line := range strings.SplitSeq(out, "\n") {
 			if lw := r.Width(line); lw > max(int(end)-int(start), 0) {
 				t.Fatalf("Slice(%q, %d, %d) has line %q of width %d", s, start, end, line, lw)
@@ -502,7 +583,7 @@ func FuzzFrame(f *testing.F) {
 		}
 
 		for _, line := range lines {
-			if lw := r.Width(line); lw != want {
+			if lw := r.Width(line); lw != want && !joinsAnywhere(r, content, title) {
 				t.Fatalf("Frame(%q, %+v) has line %q of width %d; want %d", content, fr, line, lw, want)
 			}
 
@@ -525,6 +606,11 @@ func FuzzJoin(f *testing.F) {
 		out := r.JoinHorizontal(al, g, a, b)
 		lines := strings.Split(out, "\n")
 
+		plain := !hasEscape(a, b)
+		if plain && hasEscape(out) {
+			t.Fatalf("JoinHorizontal(%d, %d, %q, %q) = %q; plain input got an escape sequence", al, g, a, b, out)
+		}
+
 		if want := max(strings.Count(a, "\n"), strings.Count(b, "\n")) + 1; len(lines) != want {
 			t.Fatalf("JoinHorizontal(%d, %d, %q, %q) = %q; %d lines, want %d", al, g, a, b, out, len(lines), want)
 		}
@@ -532,9 +618,9 @@ func FuzzJoin(f *testing.F) {
 		// Blocks of one line each keep their widths side by side. The
 		// padding after the first block is left out when nothing is left
 		// of the second.
-		if len(lines) == 1 {
+		if len(lines) == 1 && !joinsAcross(r, a, b) {
 			want := r.Width(a)
-			if r.normalize(b) != "" {
+			if r.normalize(b, !plain) != "" {
 				want += g + r.Width(b)
 			}
 
@@ -556,7 +642,7 @@ func FuzzJoin(f *testing.F) {
 
 		out = r.JoinVertical(al, a, b)
 		for line := range strings.SplitSeq(out, "\n") {
-			if lw := r.Width(line); lw > max(r.Width(a), r.Width(b)) {
+			if lw := r.Width(line); lw > max(r.Width(a), r.Width(b)) && !joinsAcross(r, a, b) {
 				t.Fatalf("JoinVertical(%d, %q, %q) has line %q of width %d", al, a, b, line, lw)
 			}
 
@@ -565,4 +651,32 @@ func FuzzJoin(f *testing.F) {
 			}
 		}
 	})
+}
+
+// Only a joining cluster at a seam exempts text from the width checks of
+// the fuzz targets: a virama inside a word does not.
+func TestJoinsAcross(t *testing.T) {
+	var r Ruler
+
+	tests := []struct {
+		s            string
+		at, anywhere bool
+	}{
+		{"नमस्ते दुनिया", false, false},
+		{"नमस्abc", false, true},
+		{"नमस्", true, true},
+		{"́abc", true, true},
+		{"abc", false, false},
+		{"\xff", true, true},
+	}
+
+	for _, tt := range tests {
+		if got := joinsAcross(r, tt.s); got != tt.at {
+			t.Errorf("joinsAcross(%q) = %t; want %t", tt.s, got, tt.at)
+		}
+
+		if got := joinsAnywhere(r, tt.s); got != tt.anywhere {
+			t.Errorf("joinsAnywhere(%q) = %t; want %t", tt.s, got, tt.anywhere)
+		}
+	}
 }
