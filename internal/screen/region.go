@@ -276,7 +276,8 @@ var closedRegion = func() chan struct{} {
 }()
 
 // Finish closes the region and prints c in its place as normal output, where
-// it scrolls away with the rest. Finish does not wait for the frame
+// it scrolls away with the rest. With the zero Content there is nothing to
+// print, and Finish is [Region.Erase]. Finish does not wait for the frame
 // interval.
 func (r *Region) Finish(c Content) {
 	r.end(c, true)

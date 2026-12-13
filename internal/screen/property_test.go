@@ -360,7 +360,12 @@ func (m *model) open(tail bool) {
 
 func (m *model) finish(i int, mark, text string) {
 	m.regions = slices.Delete(m.regions, i, i+1)
-	m.entry(mark, text)
+
+	// Final content without a mark and without text is none.
+	if mark != "" || text != "" {
+		m.entry(mark, text)
+	}
+
 	m.release()
 }
 

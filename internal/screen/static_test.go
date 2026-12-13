@@ -3,6 +3,7 @@ package screen
 import (
 	"bytes"
 	"fmt"
+	"os"
 	"testing"
 	"testing/synctest"
 )
@@ -93,7 +94,7 @@ func TestStaticMode(t *testing.T) {
 				b.Finish(Text("b done\nwith two lines"))
 				a.Finish(Text(""))
 			},
-			want: "b starts\na starts\nlog\nb done\nwith two lines\n\n",
+			want: "b starts\na starts\nlog\nb done\nwith two lines\n",
 		},
 	}
 
@@ -152,6 +153,40 @@ func TestStaticRegionOnLiveScreen(t *testing.T) {
 
 		if got, want := string(v.writes[before]), "plain\n"; got != want {
 			t.Errorf("bytes of a static region on an idle terminal = %q; want %q", got, want)
+		}
+	})
+}
+
+// Final content without a mark and without text is no content: the region
+// leaves nothing behind, as if it had been erased.
+func TestFinishWithoutContent(t *testing.T) {
+	recordRaise(t)
+
+	synctest.Test(t, func(t *testing.T) {
+		v := newVT(30, 6)
+		w := NewWriter(v, v.config())
+
+		fmt.Fprintln(w, "a")
+
+		r := w.Open(Options{})
+		r.Set(Text("x"))
+		r.Finish(Content{})
+
+		// A region that shows nothing when a signal closes it leaves
+		// nothing either.
+		w.Open(Options{})
+		Interrupt(os.Interrupt)
+
+		fmt.Fprintln(w, "b")
+
+		// An empty line is content.
+		r = w.Open(Options{})
+		r.Finish(Text("\n"))
+
+		fmt.Fprintln(w, "c")
+
+		if got, want := v.text(), "a\nb\n\nc"; got != want {
+			t.Errorf("text around regions that finished without content = %q; want %q", got, want)
 		}
 	})
 }
