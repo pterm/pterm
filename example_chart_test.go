@@ -48,6 +48,22 @@ func ExampleMeter() {
 		WithDangerAt(0.9).
 		WithHint("2.1 of 6.2 GB").
 		Render()
+
+	// Output:
+	// Disk   ▄▄▄▄▄▄▄▄▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁   34%  2.1 of 6.2 GB
+}
+
+func ExampleMeter_WithBarWidth() {
+	// Where the line does not fit, the bar shrinks down to 8 cells, then
+	// the hint goes.
+	meter := pterm.NewMeter(13, 16).WithLabel("Memory").WithHint("13 of 16 GB").WithBarWidth(10)
+
+	meter.Render()
+	pterm.Default().WithWidth(26).Println(meter)
+
+	// Output:
+	// Memory   ▄▄▄▄▄▄▄▄▁▁   81%  13 of 16 GB
+	// Memory   ▄▄▄▄▄▄▄▄▁▁   81%
 }
 
 func ExampleMeter_aligned() {
