@@ -26,6 +26,21 @@
 // take the text written after them. Each byte that is not valid UTF-8 counts
 // as a cluster one column wide.
 //
+// # Indic scripts
+//
+// A conjunct such as क्षि is one grapheme cluster and counts as one column,
+// the width of its first character. Terminals that place text cluster by
+// cluster agree. Most others give each consonant of the conjunct a cell of
+// its own, so the text is wider there than this package says, and no terminal
+// reports which kind it is. Expect layouts with Indic text to be off by a few
+// columns on those terminals.
+//
+// The same rule joins text across a seam: a line that ends in a virama takes
+// a consonant that a caller writes right after it into its last cluster.
+// [Ruler.JoinHorizontal] keeps the two apart. The lines themselves carry no
+// guard for it, unlike for other unfinished clusters, because words end in a
+// virama in ordinary Malayalam and Telugu text.
+//
 // # Styles
 //
 // The package has no notion of colors. It reads SGR sequences (CSI ... m) and
