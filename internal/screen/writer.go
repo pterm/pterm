@@ -93,9 +93,9 @@ type Config struct {
 	//
 	// The handler of this package belongs to the process and not to one
 	// writer. A signal is therefore not sent again if any writer that has a
-	// live region open when the signal arrives sets NoReraise: one writer
-	// that knows of a handler in the program is enough. Writers without an
-	// open live region have no say.
+	// live region open or a decorator with OnInterrupt pushed when the
+	// signal arrives sets NoReraise: one writer that knows of a handler in
+	// the program is enough. Other writers have no say.
 	//
 	// Windows has no way to send an interrupt to one process. There the
 	// package ends the process itself, with the exit status that Windows

@@ -26,12 +26,25 @@ type Decorator struct {
 	// of a [Config]. It must not call into the package, [Writer.Width]
 	// included, or it waits for that lock forever.
 	Mark func(mark string) string
+
+	// OnInterrupt is called when the process receives a signal that ends
+	// programs while the decorator is pushed, or when [Interrupt] is
+	// called: after the OnInterrupt callbacks of the regions on its screen,
+	// the decorator pushed last first, and before the signal is passed on.
+	// A flow closes its rail there. While a decorator with OnInterrupt is
+	// pushed, the screen handles these signals as it does for a live
+	// region, also when no region is open, and the [Config.NoReraise] of
+	// the writer that pushed it counts. The callback runs like that of a
+	// region, see [Options.OnInterrupt]; it may print and pop decorators.
+	OnInterrupt func()
 }
 
-// decoration is a pushed Decorator and the display width of its prefix.
+// decoration is a pushed Decorator, the writer that pushed it and the
+// display width of its prefix.
 type decoration struct {
 	Decorator
 
+	w     *Writer
 	width int
 }
 
@@ -56,7 +69,11 @@ func (w *Writer) Push(d Decorator) (pop func()) {
 
 	s.hold()
 
-	dec := &decoration{Decorator: d, width: w.width(d.Prefix)}
+	if d.OnInterrupt != nil {
+		watchRegion(w.cfg.NoReraise)
+	}
+
+	dec := &decoration{Decorator: d, w: w, width: w.width(d.Prefix)}
 
 	s.decos = append(s.decos, dec)
 	s.decoGen++
@@ -71,6 +88,10 @@ func (s *screen) pop(dec *decoration) {
 
 	s.lock()
 	defer s.unlock()
+
+	if quiet := dec.w.cfg.NoReraise; dec.OnInterrupt != nil {
+		s.after = append(s.after, func() { unwatchRegion(quiet) })
+	}
 
 	s.decos = slices.DeleteFunc(s.decos, func(d *decoration) bool { return d == dec })
 	s.decoGen++
@@ -87,6 +108,36 @@ func (s *screen) redecorate() {
 	if s.lw != nil {
 		s.dirty = true
 		s.pump(false)
+	}
+}
+
+// interruptDecorators runs the OnInterrupt callbacks of the decorators,
+// the one pushed last first.
+func (s *screen) interruptDecorators() {
+	s.lock()
+
+	var calls []func()
+
+	for _, d := range slices.Backward(s.decos) {
+		if d.OnInterrupt != nil {
+			calls = append(calls, d.OnInterrupt)
+		}
+	}
+
+	if len(calls) > 0 && s.lw == nil && !s.mid {
+		// Outside of a live phase the terminal echoes Ctrl+C as ^C where
+		// the next line would start. The callbacks print their lines over
+		// it.
+		if d := s.decos[len(s.decos)-1]; d.w.cfg.Live {
+			_, err := s.direct(d.w.dest(), []byte(s.style.close()+seqReturn+seqEraseLine+s.style.open()))
+			s.report(err)
+		}
+	}
+
+	s.unlock()
+
+	for _, call := range calls {
+		call()
 	}
 }
 

@@ -11,13 +11,14 @@ import (
 
 // watch is the signal handling of the package. A handler for the signals
 // that end programs, see endSignals, is installed exactly while live
-// regions are open, on any screen: a program that draws nothing keeps the
-// signal behavior it chose itself.
+// regions are open or decorators with an OnInterrupt callback are pushed,
+// on any screen: a program that draws nothing keeps the signal behavior it
+// chose itself.
 // A signal that the program ignores gets no handler.
 var watch struct {
 	sync.Mutex
 
-	live  int // open live regions of all screens
+	live  int // open live regions and decorators with OnInterrupt
 	quiet int // those of them whose writer sets Config.NoReraise
 	w     *watcher
 
@@ -447,8 +448,9 @@ func onScreens(clean func(*screen)) {
 	}
 }
 
-// interrupt runs the interrupt callbacks of the live regions and closes
-// the regions that the callbacks left open with their last content.
+// interrupt runs the interrupt callbacks of the live regions, then those
+// of the decorators, and closes the regions that the callbacks left open
+// with their last content.
 func (s *screen) interrupt() {
 	for _, r := range s.openRegions() {
 		// The callback runs without the lock: it closes its own region.
@@ -457,6 +459,7 @@ func (s *screen) interrupt() {
 		}
 	}
 
+	s.interruptDecorators()
 	s.restore()
 }
 

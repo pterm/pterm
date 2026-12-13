@@ -3,6 +3,7 @@ package screen
 import (
 	"bytes"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -623,6 +624,115 @@ func TestPopTwice(t *testing.T) {
 
 		if !isDone(r) || v.cursorHidden() {
 			t.Errorf("after Restore: region closed = %v, cursor hidden = %v; want true, false", isDone(r), v.cursorHidden())
+		}
+	})
+}
+
+// A signal reaches the decorators after the regions, the decorator pushed
+// last first, also when no region is open; a terminal that echoed ^C gets
+// it cleared first.
+func TestDecoratorInterrupt(t *testing.T) {
+	raised := recordRaise(t)
+
+	synctest.Test(t, func(t *testing.T) {
+		v := newVT(30, 8)
+		w := NewWriter(v, v.config())
+
+		var calls []string
+
+		var popOuter, popInner func()
+
+		popOuter = w.Push(Decorator{Prefix: "| ", OnInterrupt: func() {
+			calls = append(calls, "outer")
+
+			popOuter()
+			fmt.Fprintln(w, "outer closed")
+		}})
+
+		if !watching() {
+			t.Error("no signal handler is installed while a decorator with OnInterrupt is pushed")
+		}
+
+		popInner = w.Push(Decorator{Prefix: "> ", OnInterrupt: func() {
+			calls = append(calls, "inner")
+
+			popInner()
+			fmt.Fprintln(w, "inner closed")
+		}})
+
+		fmt.Fprintln(w, "line")
+
+		// What the terminal echoes for Ctrl+C, unknown to the screen.
+		if _, err := v.Write([]byte("^C")); err != nil {
+			t.Fatal(err)
+		}
+
+		Interrupt(os.Interrupt)
+
+		if want := []string{"inner", "outer"}; !slices.Equal(calls, want) {
+			t.Errorf("OnInterrupt calls = %v; want %v", calls, want)
+		}
+
+		if got, want := raised(), []os.Signal{os.Interrupt}; !slices.Equal(got, want) {
+			t.Errorf("signals passed on = %v; want %v", got, want)
+		}
+
+		if got, want := v.text(), "| > line\n| inner closed\nouter closed"; got != want {
+			t.Errorf("text after the signal = %q; want %q", got, want)
+		}
+
+		if watching() || openScreens() != 0 {
+			t.Errorf("after the signal: handler installed %t, screens held %d; want false, 0", watching(), openScreens())
+		}
+
+		// A decorator without OnInterrupt installs no handler.
+		pop := w.Push(Decorator{Prefix: "| "})
+		defer pop()
+
+		if watching() {
+			t.Error("a decorator without OnInterrupt installed a signal handler")
+		}
+	})
+}
+
+// The region callbacks run before those of the decorators, so a live line
+// ends inside the rail that the decorator then closes.
+func TestDecoratorInterruptAfterRegions(t *testing.T) {
+	recordRaise(t)
+
+	synctest.Test(t, func(t *testing.T) {
+		v := newVT(30, 8)
+		w := NewWriter(v, v.config())
+
+		var calls []string
+
+		var pop func()
+
+		pop = w.Push(Decorator{Prefix: "| ", OnInterrupt: func() {
+			calls = append(calls, "decorator")
+
+			pop()
+			fmt.Fprintln(w, "closed")
+		}})
+
+		var r *Region
+
+		r = w.Open(Options{OnInterrupt: func() {
+			calls = append(calls, "region")
+
+			r.Finish(Text("interrupted"))
+		}})
+		r.Set(Text("working"))
+		synctest.Sleep(DefaultFrameInterval)
+
+		Interrupt(os.Interrupt)
+
+		if want := []string{"region", "decorator"}; !slices.Equal(calls, want) {
+			t.Errorf("OnInterrupt calls = %v; want %v", calls, want)
+		}
+
+		if got, want := v.text(), "| interrupted\nclosed"; got != want {
+			t.Errorf("text after the signal = %q; want %q", got, want)
 		}
 	})
 }

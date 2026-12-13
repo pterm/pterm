@@ -87,14 +87,15 @@
 //
 // # Signals
 //
-// While a live region is open, the package handles the signals that end a
-// program and that a handler can catch: SIGINT and SIGTERM, and on Unix
-// also SIGHUP and SIGQUIT. It runs the [Options.OnInterrupt] callbacks,
-// closes every live region with its last content, shows the cursor,
-// removes its handler and sends the same signal to the process again, so
-// the default action ends the program as if the package had not been
-// there. No handler is installed while no live region is open, and none
-// for a signal that the program ignores.
+// While a live region is open or a decorator with an OnInterrupt callback
+// is pushed, the package handles the signals that end a program and that
+// a handler can catch: SIGINT and SIGTERM, and on Unix also SIGHUP and
+// SIGQUIT. It runs the [Options.OnInterrupt] callbacks of the regions,
+// then the [Decorator.OnInterrupt] callbacks, closes every live region
+// with its last content, shows the cursor, removes its handler and sends
+// the same signal to the process again, so the default action ends the
+// program as if the package had not been there. No handler is installed
+// while neither is open, and none for a signal that the program ignores.
 //
 // Windows cannot signal a single process, so the package ends the process
 // there instead, with the exit status of a program that Ctrl+C ended.

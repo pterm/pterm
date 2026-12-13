@@ -22,6 +22,9 @@ const (
 	// seqEraseDown clears from the cursor to the end of the screen.
 	seqEraseDown = "\x1b[J"
 
+	// seqEraseLine clears from the cursor to the end of its row.
+	seqEraseLine = "\x1b[K"
+
 	// seqResetStyle ends every text attribute.
 	seqResetStyle = "\x1b[0m"
 
