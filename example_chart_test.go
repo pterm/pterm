@@ -199,7 +199,33 @@ func ExampleHeatmap_WithValues() {
 }
 
 func ExampleBigText() {
+	// Each big letter takes the color of the character it stands for.
 	pterm.NewBigText(pterm.Accent("P") + pterm.Primary("Term")).Render()
+
+	// Output:
+	// ████████    ██████████  ██████████  ████████    ██      ██
+	// ██      ██      ██      ██          ██      ██  ████  ████
+	// ████████        ██      ████████    ████████    ██  ██  ██
+	// ██              ██      ██          ██    ██    ██      ██
+	// ██              ██      ██████████  ██      ██  ██      ██
+}
+
+func ExampleBigText_wrapped() {
+	// Where the letters do not fit, the text breaks between words.
+	pterm.NewBigText("Deploy done").Render()
+
+	// Output:
+	// ████████    ██████████  ████████    ██            ██████    ██      ██
+	// ██      ██  ██          ██      ██  ██          ██      ██    ██  ██
+	// ██      ██  ████████    ████████    ██          ██      ██      ██
+	// ██      ██  ██          ██          ██          ██      ██      ██
+	// ████████    ██████████  ██          ██████████    ██████        ██
+	//
+	// ████████      ██████    ██      ██  ██████████
+	// ██      ██  ██      ██  ████    ██  ██
+	// ██      ██  ██      ██  ██  ██  ██  ████████
+	// ██      ██  ██      ██  ██    ████  ██
+	// ████████      ██████    ██      ██  ██████████
 }
 
 func ExampleHeatmap_WithGradient() {
@@ -218,5 +244,14 @@ func ExampleHeatmap_WithGradient() {
 }
 
 func ExampleBigText_gradient() {
+	// The gradient runs from the left edge to the right. Without colors,
+	// as here, the letters print plain.
 	pterm.NewBigText("Deploy").WithGradient(pterm.TonePrimary, pterm.ToneAccent).Render()
+
+	// Output:
+	// ████████    ██████████  ████████    ██            ██████    ██      ██
+	// ██      ██  ██          ██      ██  ██          ██      ██    ██  ██
+	// ██      ██  ████████    ████████    ██          ██      ██      ██
+	// ██      ██  ██          ██          ██          ██      ██      ██
+	// ████████    ██████████  ██          ██████████    ██████        ██
 }

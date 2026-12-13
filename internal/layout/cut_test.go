@@ -137,3 +137,52 @@ func TestNoEmptyHyperlink(t *testing.T) {
 		})
 	}
 }
+
+func TestClusters(t *testing.T) {
+	type cluster struct {
+		text, open, close string
+		paints            bool
+	}
+
+	tests := []struct {
+		in   string
+		want []cluster
+	}{
+		{"", nil},
+		{"ab", []cluster{{"a", "", "", false}, {"b", "", "", false}}},
+		{red + "1" + reset + "2", []cluster{{"1", red, reset, false}, {"2", "", "", false}}},
+		{"\x1b[1mm", []cluster{{"m", "\x1b[1m", reset, false}}},
+		{"\x1b[38;2;35;206;197m7", []cluster{{"7", "\x1b[38;2;35;206;197m", reset, false}}},
+		{"\x1b[41m \x1b[49m", []cluster{{" ", "\x1b[41m", reset, true}}},
+		{"é" + bold + "日", []cluster{{"é", "", "", false}, {"日", bold, reset, false}}},
+		{
+			link("http://example.com", "lm"),
+			[]cluster{
+				{"l", "\x1b]8;;http://example.com\x1b\\", linkClose, false},
+				{"m", "\x1b]8;;http://example.com\x1b\\", linkClose, false},
+			},
+		},
+		{red + "\x1b]8;;u\x1b\\x", []cluster{{"x", "\x1b]8;;u\x1b\\" + red, reset + linkClose, false}}},
+		{"a\x1b[2Kb", []cluster{{"a", "", "", false}, {"b", "", "", false}}},
+	}
+
+	for _, tt := range tests {
+		var got []cluster
+
+		for cl := range (Ruler{}).Clusters(tt.in) {
+			got = append(got, cluster{cl.Text, cl.Open, cl.Close, cl.Paints})
+		}
+
+		if fmt.Sprint(got) != fmt.Sprint(tt.want) {
+			t.Errorf("Clusters(%q) = %v; want %v", tt.in, got, tt.want)
+		}
+	}
+
+	for cl := range (Ruler{}).Clusters("abc") {
+		if cl.Text != "a" {
+			t.Errorf("Clusters went on after yield returned false, at %q", cl.Text)
+		}
+
+		break
+	}
+}

@@ -1,6 +1,9 @@
 package layout
 
-import "strings"
+import (
+	"iter"
+	"strings"
+)
 
 // Align positions text inside a wider space: horizontally for [Ruler.Pad]
 // and [Ruler.JoinVertical], vertically for [Ruler.JoinHorizontal], and the
@@ -169,4 +172,62 @@ func isASCII(s string) bool {
 	}
 
 	return true
+}
+
+// A Cluster is one grapheme cluster of a line in the style it has there.
+type Cluster struct {
+	// Text is the grapheme cluster and Width the columns it takes.
+	Text  string
+	Width int
+
+	// Open holds the escape sequences that restore the styles and the
+	// hyperlink active at the cluster, and Close those that end them
+	// again. Both are empty where the cluster is plain.
+	Open, Close string
+
+	// Paints says whether a space in this style shows on the screen, as a
+	// colored or a lined cell.
+	Paints bool
+}
+
+// Clusters calls yield for each grapheme cluster of line, in order, with
+// the style that the escape sequences before it leave active. Escape
+// sequences other than SGR and OSC 8 change no style.
+func (r Ruler) Clusters(line string) iter.Seq[Cluster] {
+	return func(yield func(Cluster) bool) {
+		var st style
+
+		sc := r.scan(line)
+
+		for t, ok := sc.next(); ok; t, ok = sc.next() {
+			if t.esc {
+				st.apply(t.s)
+
+				continue
+			}
+
+			cl := Cluster{Text: t.s, Width: t.width, Paints: st.paintsSpaces()}
+
+			if !st.plain() {
+				var open, end strings.Builder
+
+				open.WriteString(st.link)
+				st.writeSGR(&open)
+
+				if st.n > 0 {
+					end.WriteString(sgrReset)
+				}
+
+				if st.link != "" {
+					end.WriteString(linkClose)
+				}
+
+				cl.Open, cl.Close = open.String(), end.String()
+			}
+
+			if !yield(cl) {
+				return
+			}
+		}
+	}
 }
