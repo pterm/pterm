@@ -41,6 +41,8 @@ func TestPrint(t *testing.T) {
 		{"a record prints like fmt", func(o *Output) { o.Println(Pair{Key: "k"}) }, fmt.Sprintln(Pair{Key: "k"})},
 		{"an error prints its text", func(o *Output) { o.Println(errors.New("boom")) }, "boom\n"},
 		{"nil prints like fmt", func(o *Output) { o.Println(nil) }, "<nil>\n"},
+		{"a nil pointer prints like fmt", func(o *Output) { o.Println((*Table)(nil), (*Spinner)(nil)) }, "<nil> <nil>\n"},
+		{"a status prints a nil pointer like fmt", func(o *Output) { Info.WithOutput(o).Println((*Box)(nil)) }, "● <nil>\n"},
 		{"Write passes bytes on", func(o *Output) { fmt.Fprint(o, "raw\ttext\n") }, "raw\ttext\n"},
 		{"styles go where the output has none", func(o *Output) { o.Println("\x1b[1mbold\x1b[0m") }, "bold\n"},
 		{"quiet prints nothing", func(o *Output) {

@@ -101,9 +101,10 @@ func operands(c Canvas, a []any) []any {
 
 // operand returns v as the fmt functions should see it: a [Viewer] as its
 // rendering for c, and a value of this package that cannot be content, such
-// as a spinner, as a text that says so.
+// as a spinner, as a text that says so. A nil pointer stays as it is, so
+// fmt prints it as <nil>.
 func operand(c Canvas, v any) any {
-	if viewer, ok := v.(Viewer); ok {
+	if viewer, ok := viewerOf(v); ok {
 		return viewer.View(c)
 	}
 
@@ -116,9 +117,10 @@ func operand(c Canvas, v any) any {
 
 // notContent reports whether v is a value of this package that acts on an
 // output over time, such as a live printer or a prompt, and returns the
-// name of its type. Formatting one with fmt would print its fields.
+// name of its type. Formatting one with fmt would print its fields; fmt
+// prints a nil pointer as <nil>, which is no such value.
 func notContent(v any) (name string, ok bool) {
-	if v == nil {
+	if v == nil || isNilPointer(v) {
 		return "", false
 	}
 

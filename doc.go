@@ -183,7 +183,8 @@
 // The containers [Section], [Stack], [Box], [Columns] and [Callout] take
 // content operands. A content operand is a string, a Viewer, or any other
 // value, which is formatted like [fmt.Sprint] does; an error shows its
-// text. A PTerm value that is not a Viewer, such as a [Spinner], shows as
+// text, and a nil pointer, also one to a Viewer, shows as <nil>. A PTerm
+// value that is not a Viewer, such as a [Spinner], shows as
 // %!v(pterm.Spinner is not a Viewer). A status becomes content through its
 // Sprint method:
 //
