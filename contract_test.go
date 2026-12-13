@@ -292,6 +292,15 @@ func TestZeroValues(t *testing.T) {
 		t.Errorf("zero NumberInput.Show() error = %v; want ErrNotInteractive", err)
 	}
 
+	// A zero select has no options, so it has nothing to ask anywhere.
+	if _, err := (Select[string]{}).WithOutput(nil).WithOutput(out).Show(); !errors.Is(err, ErrNoOptions) {
+		t.Errorf("zero Select.Show() error = %v; want %v", err, ErrNoOptions)
+	}
+
+	if _, err := (MultiSelect[int]{}).WithOutput(out).Show(); !errors.Is(err, ErrNoOptions) {
+		t.Errorf("zero MultiSelect.Show() error = %v; want %v", err, ErrNoOptions)
+	}
+
 	if (KeyMap{}).check() != nil || NewKeyMap().keys(ActionSubmit)[0] != "enter" {
 		t.Errorf("zero KeyMap is not the default bindings")
 	}
