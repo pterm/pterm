@@ -1,6 +1,7 @@
 package pterm_test
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 
@@ -25,6 +26,21 @@ func ExampleStack_WriteTo() {
 	if _, err := pterm.NewStack(report).WithWidth(80).WriteTo(f); err != nil {
 		pterm.Error.Println(err)
 	}
+}
+
+func ExampleOutput_WithQuiet() {
+	old := pterm.Default()
+	defer pterm.SetDefault(old)
+
+	// Wire the output to the flags --quiet and --verbose.
+	quiet, verbose := true, false
+	pterm.SetDefault(pterm.Default().WithQuiet(quiet).WithDebug(verbose))
+
+	pterm.Info.Println("Reading input") // not printed
+	pterm.Warning.Println("Disk is almost full")
+
+	// Output:
+	// ▲ Disk is almost full
 }
 
 func ExampleSetDefault() {
@@ -158,6 +174,42 @@ func ExampleOutput_Canvas() {
 	text := quota{team: "build", used: 412, limit: 500}.View(c)
 
 	pterm.Println(text)
+}
+
+func ExampleGlyphs() {
+	old := pterm.Default()
+	defer pterm.SetDefault(old)
+
+	// Replace one symbol and keep the rest of the table. The ASCII form is
+	// used where the terminal cannot show Unicode.
+	glyphs := pterm.GlyphsAuto().WithGlyph(pterm.GlyphSuccess, "√", "ok")
+	pterm.SetDefault(pterm.Default().WithGlyphs(glyphs))
+
+	pterm.Success.Println("Saved")
+
+	// Output:
+	// √ Saved
+}
+
+func ExampleOutput_testing() {
+	// A hermetic output for a test: nothing is detected, nothing is read
+	// from the environment.
+	var buf bytes.Buffer
+
+	out := pterm.New(&buf).
+		WithColorLevel(color.LevelNone).
+		WithTheme(pterm.ThemeDark()).
+		WithGlyphs(pterm.GlyphsASCII()).
+		WithEnvLook(false).
+		WithWidth(80).
+		WithHeight(24).
+		WithMode(pterm.ModeStatic)
+
+	pterm.Success.WithOutput(out).Println("Saved")
+	fmt.Printf("%q\n", buf.String())
+
+	// Output:
+	// "+ Saved\n"
 }
 
 // uptime is a component of the program's own. View makes it a Viewer.

@@ -1,7 +1,10 @@
 //nolint:revive // stub bodies leave their parameters unused; remove with the implementation
 package pterm
 
-import "io"
+import (
+	"fmt"
+	"io"
+)
 
 // A Status prints status lines in the style of the fmt package: a mark in
 // the status color, the text, and an optional faint hint behind it.
@@ -39,7 +42,18 @@ import "io"
 // The zero Status prints plain lines without a mark.
 type Status struct {
 	out  *Output
-	kind int
+	kind statusKind
+
+	// glyph is the mark of a status made with NewStatus, and mark the forms
+	// that WithMark put in its place.
+	glyph   Glyph
+	mark    glyphForms
+	hasMark bool
+
+	tone    Tone
+	hasTone bool
+
+	hint, title string
 }
 
 // The ready-made statuses. Treat them as constants: assigning to one changes
@@ -53,22 +67,22 @@ type Status struct {
 // [Fatal] write to stderr.
 var (
 	// Info prints a neutral note in one line, with the mark ●.
-	Info = Status{kind: 1}
+	Info = Status{kind: statusInfo}
 
 	// Success reports in one line that something worked, with the mark ✓.
-	Success = Status{kind: 2}
+	Success = Status{kind: statusSuccess}
 
 	// Warning reports in one line something that needs attention, with
 	// the mark ▲. The program goes on.
-	Warning = Status{kind: 3}
+	Warning = Status{kind: statusWarning}
 
 	// Error reports a failure as an error block: a bar, the title
 	// "Error", the message under it, then a hint and the causes. It is a
 	// block of several lines even for one short text.
 	//
-	//	▌ ✗ Error
-	//	▌ open acme.toml: no such file or directory
-	//	▌ → Run acme doctor to see where acme looks for it
+	//	┃ ✗ Error
+	//	┃ open acme.toml: no such file or directory
+	//	┃ → Run acme doctor to see where acme looks for it
 	//
 	// Pass the error itself as an operand: the block then lists the errors
 	// it wraps, one "caused by" line each, and shows the hint the error
@@ -79,7 +93,7 @@ var (
 	//
 	// For a failure in one line, such as one failed item among many, use
 	// a status of your own: pterm.NewStatus(pterm.GlyphError).
-	Error = Status{kind: 4}
+	Error = Status{kind: statusError}
 
 	// Fatal prints like [Error], with the title "Fatal", and then ends the
 	// program with exit code 1 through the exit function of the output,
@@ -88,13 +102,13 @@ var (
 	//
 	// To end with another exit code, or under the title "Error", print
 	// with [Error] and call [os.Exit] yourself.
-	Fatal = Status{kind: 5}
+	Fatal = Status{kind: statusFatal}
 
 	// Debug prints a diagnostic line in quieter colors, with the mark ○,
 	// but only on an output with debug switched on, see
 	// [Output.WithDebug]. By default it prints nothing. Put key=value
 	// details into the hint.
-	Debug = Status{kind: 6}
+	Debug = Status{kind: statusDebug}
 )
 
 // NewStatus returns a status that leads with the given mark and prints one
@@ -111,7 +125,7 @@ var (
 //
 // For a mark that is not in the glyph table, see [Status.WithMark].
 func NewStatus(mark Glyph) Status {
-	return Status{}
+	return Status{kind: statusCustom, glyph: mark}
 }
 
 // WithHint returns a copy of the status that prints hint in the faint tone,
@@ -119,6 +133,8 @@ func NewStatus(mark Glyph) Status {
 // tells the reader what to do, led by an arrow; there it wins over a hint
 // the error carries.
 func (s Status) WithHint(hint string) Status {
+	s.hint = hint
+
 	return s
 }
 
@@ -128,11 +144,15 @@ func (s Status) WithHint(hint string) Status {
 // for the others when the text has more than one line, where the default
 // is the first line.
 func (s Status) WithTitle(title string) Status {
+	s.title = title
+
 	return s
 }
 
 // WithTone returns a copy of the status whose mark uses tone.
 func (s Status) WithTone(tone Tone) Status {
+	s.tone, s.hasTone = tone, true
+
 	return s
 }
 
@@ -145,6 +165,8 @@ func (s Status) WithTone(tone Tone) Status {
 //
 //	starred := pterm.NewStatus(pterm.GlyphInfo).WithMark("★", "*")
 func (s Status) WithMark(unicode, ascii string) Status {
+	s.mark, s.hasMark = glyphForms{unicode: unicode, ascii: ascii}, true
+
 	return s
 }
 
@@ -158,15 +180,21 @@ func (s Status) WithOutput(o *Output) Status {
 // Print formats its operands like [fmt.Print] and prints them as one
 // status. It adds the newline when the text does not end in one. An
 // operand that is a [Viewer], such as a chip, is rendered.
-func (s Status) Print(a ...any) {}
+func (s Status) Print(a ...any) {
+	s.print(func(operands []any) string { return fmt.Sprint(operands...) }, a)
+}
 
 // Println formats its operands like [fmt.Println] and prints them as one
 // status. An operand that is a [Viewer], such as a chip, is rendered.
-func (s Status) Println(a ...any) {}
+func (s Status) Println(a ...any) {
+	s.print(func(operands []any) string { return fmt.Sprintln(operands...) }, a)
+}
 
 // Printf formats like [fmt.Printf] and prints the result as one status. It
 // adds the newline when the text does not end in one.
-func (s Status) Printf(format string, a ...any) {}
+func (s Status) Printf(format string, a ...any) {
+	s.print(func(operands []any) string { return fmt.Sprintf(format, operands...) }, a)
+}
 
 // Sprint formats its operands like [fmt.Sprint] and returns them as a
 // status, without a trailing newline. Its use is to put a status into a
@@ -180,13 +208,13 @@ func (s Status) Printf(format string, a ...any) {}
 // The string is laid out for the output of the status, by default the
 // default output.
 func (s Status) Sprint(a ...any) string {
-	return ""
+	return s.sprint(func(operands []any) string { return fmt.Sprint(operands...) }, a)
 }
 
 // Sprintf formats like [fmt.Sprintf] and returns the result as a status,
 // without a trailing newline. See [Status.Sprint].
 func (s Status) Sprintf(format string, a ...any) string {
-	return ""
+	return s.sprint(func(operands []any) string { return fmt.Sprintf(format, operands...) }, a)
 }
 
 // A Paragraph is running text that wraps at word boundaries to fit the

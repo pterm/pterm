@@ -1,6 +1,7 @@
 package pterm
 
 import (
+	"bytes"
 	"io"
 	"os"
 	"testing"
@@ -60,6 +61,22 @@ func variantOutput(w io.Writer, v vttest.Variant) *Output {
 		WithMode(ModeStatic).
 		WithDebug(true).
 		WithWidth(v.Width)
+}
+
+// snapshot runs show on an output of every variant of the standard matrix
+// and compares what arrived with the golden files of the case name. It is
+// the snapshot test of a printer: show calls the printer the way a program
+// does.
+func snapshot(t *testing.T, name string, show func(out *Output)) {
+	t.Helper()
+
+	vttest.Matrix(t, name, func(_ *testing.T, v vttest.Variant) string {
+		var buf bytes.Buffer
+
+		show(variantOutput(&buf, v))
+
+		return buf.String()
+	})
 }
 
 // pinned returns a static output on w without colors, 80 columns wide.

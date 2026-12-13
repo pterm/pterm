@@ -541,6 +541,11 @@ func (t *target) write(text string) {
 	t.shared.fail(err)
 }
 
+// entry prints c on lines of its own and keeps the first error.
+func (t *target) entry(c screen.Content) {
+	t.shared.fail(t.sw.WriteEntry(c))
+}
+
 // fail keeps err if it is the first error of the output.
 func (sh *shared) fail(err error) {
 	if err == nil {
@@ -553,4 +558,15 @@ func (sh *shared) fail(err error) {
 	if sh.err == nil {
 		sh.err = err
 	}
+}
+
+// exit ends the program for [Fatal].
+func (t *target) exit(code int) {
+	if t.set.exit != nil {
+		t.set.exit(code)
+
+		return
+	}
+
+	screen.Exit(code)
 }

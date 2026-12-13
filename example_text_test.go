@@ -1,9 +1,10 @@
 package pterm_test
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
-	"os"
+	"io/fs"
 
 	"github.com/pterm/pterm"
 )
@@ -12,29 +13,53 @@ func ExampleStatus() {
 	pterm.Info.WithHint("pid 4821").Println("Listening on :8080")
 	pterm.Success.WithHint("1m 12s").Println("Deployed api to production")
 	pterm.Warning.Printf("Certificate expires in %d days", 6)
-	pterm.Debug.WithHint("key=build/3f9a2c1 age=41s").Println("Cache hit")
+	pterm.Debug.WithHint("key=build/3f9a2c1 age=41s").Println("Cache hit") // not printed without WithDebug
+
+	// Output:
+	// ● Listening on :8080  pid 4821
+	// ✓ Deployed api to production  1m 12s
+	// ▲ Certificate expires in 6 days
+}
+
+// openConfig fails like os.Open does for a file that is missing, with a
+// message that is the same on every system.
+func openConfig() error {
+	return &fs.PathError{Op: "open", Path: "config.yaml", Err: fs.ErrNotExist}
 }
 
 func ExampleStatus_error() {
-	_, err := os.Open("config.yaml")
-	if err != nil {
+	if err := openConfig(); err != nil {
 		// Error prints a block with the message, the hint and the chain of
 		// wrapped errors.
 		err = fmt.Errorf("could not read config.yaml: %w", err)
 		pterm.Error.WithHint("Run acme doctor to see where acme looks for it").Println(err)
 	}
+
+	// Output:
+	// ┃ ✗ Error
+	// ┃ could not read config.yaml
+	// ┃ → Run acme doctor to see where acme looks for it
+	// ┃ caused by: open config.yaml
+	// ┃ caused by: file does not exist
 }
 
 func ExampleStatus_fatal() {
+	// A program ends here. The example swaps the exit function to go on.
+	out := pterm.Default().WithExit(func(code int) { fmt.Println("exit code", code) })
+
 	if err := errors.New("no database configured"); err != nil {
-		pterm.Fatal.Println(err) // prints the error block and exits with code 1
+		pterm.Fatal.WithOutput(out).Println(err) // prints the error block and exits with code 1
 	}
+
+	// Output:
+	// ┃ ✗ Fatal
+	// ┃ no database configured
+	// exit code 1
 }
 
 func ExampleErrorWithHint() {
 	load := func() error {
-		_, err := os.Open("config.yaml")
-		if err != nil {
+		if err := openConfig(); err != nil {
 			// The hint travels with the error to wherever it is printed.
 			return pterm.ErrorWithHint(err, "Run acme init to create one")
 		}
@@ -45,6 +70,12 @@ func ExampleErrorWithHint() {
 	if err := load(); err != nil {
 		pterm.Error.Println(err)
 	}
+
+	// Output:
+	// ┃ ✗ Error
+	// ┃ open config.yaml
+	// ┃ → Run acme init to create one
+	// ┃ caused by: file does not exist
 }
 
 func ExampleNewStatus() {
@@ -57,11 +88,19 @@ func ExampleNewStatus() {
 	// A failure in one line. pterm.Error prints a block.
 	failed := pterm.NewStatus(pterm.GlyphError).WithHint("2 of 86 failed")
 	failed.Println("Integration tests")
+
+	// Output:
+	// – Smoke tests  skipped
+	// ○ Deploy
+	// ✗ Integration tests  2 of 86 failed
 }
 
 func ExampleStatus_WithMark() {
 	starred := pterm.NewStatus(pterm.GlyphInfo).WithMark("★", "*").WithTone(pterm.ToneAccent)
 	starred.Println("Pinned to the dashboard")
+
+	// Output:
+	// ★ Pinned to the dashboard
 }
 
 func ExampleStatus_Sprint() {
@@ -102,4 +141,31 @@ func ExampleSummary() {
 		{Value: 1, Key: "skipped"},
 		{Value: "12.4 MB", Key: "freed"},
 	}).Render()
+}
+
+func ExampleStatus_WithTitle() {
+	// Text of several lines prints as a block. Its first line is the title,
+	// unless the status has one.
+	pterm.Warning.Println("Disk almost full\n/var is at 96%.")
+	pterm.Info.WithTitle("Note").Println("Migrations run before the new version\nreceives traffic.")
+
+	// Output:
+	// ┃ ▲ Disk almost full
+	// ┃ /var is at 96%.
+	// ┃ ● Note
+	// ┃ Migrations run before the new version
+	// ┃ receives traffic.
+}
+
+func ExampleStatus_WithOutput() {
+	var buf bytes.Buffer
+
+	// A status for another output, kept as a value.
+	saved := pterm.Success.WithOutput(pterm.New(&buf)).WithHint("cached")
+	saved.Println("Saved")
+
+	fmt.Print(buf.String())
+
+	// Output:
+	// ✓ Saved  cached
 }

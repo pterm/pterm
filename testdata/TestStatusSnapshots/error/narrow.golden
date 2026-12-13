@@ -1,0 +1,15 @@
+␛[38;2;255;98;118m┃␛[39m ␛[0m␛[1m␛[38;2;255;98;118m✗ Error␛[22;39m␛[0m
+␛[38;2;255;98;118m┃␛[39m ␛[0mcould not read config.yaml
+␛[38;2;255;98;118m┃␛[39m ␛[38;2;230;154;216m→␛[39m ␛[0mRun acme doctor to see where acme
+␛[38;2;255;98;118m┃␛[39m   ␛[0mlooks for it
+␛[38;2;255;98;118m┃␛[39m ␛[0m␛[38;2;147;149;154mcaused by: open /etc/acme/config.yaml␛[39m␛[0m
+␛[38;2;255;98;118m┃␛[39m ␛[0m␛[38;2;147;149;154mcaused by: permission denied␛[39m␛[0m
+␛[38;2;255;98;118m┃␛[39m ␛[0m␛[1m␛[38;2;255;98;118m✗ Fatal␛[22;39m␛[0m
+␛[38;2;255;98;118m┃␛[39m ␛[0mPort 8080 is already in use
+␛[38;2;255;98;118m┃␛[39m ␛[38;2;230;154;216m→␛[39m ␛[0mStop the other process or pass
+␛[38;2;255;98;118m┃␛[39m   ␛[0m--port
+␛[38;2;255;98;118m┃␛[39m ␛[0m␛[1m␛[38;2;255;98;118m✗ Deploy failed␛[22;39m␛[0m
+␛[38;2;255;98;118m┃␛[39m ␛[0mThe rollout stopped after 2 of 5
+␛[38;2;255;98;118m┃␛[39m ␛[0mreplicas because the health check of
+␛[38;2;255;98;118m┃␛[39m ␛[0mthe new version did not pass in time.
+

@@ -1,0 +1,12 @@
+␛[1;96m●␛[22;39m Listening on :8080  ␛[2mpid 4821␛[22m␛[0m
+␛[1;32m✓␛[22;39m Deployed api to production  ␛[2m1m 12s␛[22m␛[0m
+␛[1;33m▲␛[22;39m Certificate expires in 6 days  ␛[2mapi.acme.dev␛[22m␛[0m
+␛[1;2m○␛[22m Cache hit  ␛[2mkey=build/3f9a2c1 age=41s␛[22m␛[0m
+␛[1;2m○␛[22m Deploy
+␛[1;2m–␛[22m Smoke tests  ␛[2mskipped␛[22m␛[0m
+␛[1;91m✗␛[22;39m Integration tests  ␛[2m2 of 86 failed␛[22m␛[0m
+␛[1;36m★␛[22;39m Pinned to the dashboard
+A status without a mark
+␛[1;32m✓␛[22;39m Copied the build output of every package to the release directory on the
+  server  ␛[2m12 files␛[22m␛[0m
+

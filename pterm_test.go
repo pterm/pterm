@@ -12,6 +12,69 @@ import (
 	"github.com/pterm/pterm/internal/vttest"
 )
 
+// fixedViewer renders as its text, whatever the canvas.
+type fixedViewer string
+
+func (f fixedViewer) View(Canvas) string { return string(f) }
+
+func TestStreams(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+
+	out := pinned(io.Discard).WithStdout(&stdout).WithStderr(&stderr)
+
+	out.Println("normal")
+	Info.WithOutput(out).Println("info")
+	Success.WithOutput(out).Println("success")
+	Debug.WithOutput(out).Println("debug")
+	Warning.WithOutput(out).Println("warning")
+	Error.WithOutput(out).Println("error")
+
+	if got, want := stdout.String(), "normal\n● info\n✓ success\n○ debug\n"; got != want {
+		t.Errorf("stdout got %q; want %q", got, want)
+	}
+
+	if got, want := stderr.String(), "▲ warning\n┃ ✗ Error\n┃ error\n"; got != want {
+		t.Errorf("stderr got %q; want %q", got, want)
+	}
+
+	// New sends both streams to its writer, and a nil writer drops them.
+	var both bytes.Buffer
+
+	Warning.WithOutput(pinned(&both)).Println("w")
+
+	if got, want := both.String(), "▲ w\n"; got != want {
+		t.Errorf("New(w): a warning arrived as %q; want %q", got, want)
+	}
+
+	silent := New(nil).WithStderr(nil)
+	silent.Println("dropped")
+	Warning.WithOutput(silent).Println("dropped")
+
+	if err := silent.Err(); err != nil {
+		t.Errorf("Err() of an output without writers = %v; want nil", err)
+	}
+}
+
+// Options return a new output and leave the receiver alone.
+func TestOptionsDoNotModify(t *testing.T) {
+	var buf bytes.Buffer
+
+	base := pinned(&buf)
+	_ = base.WithWidth(10).WithQuiet(true).WithDebug(false).WithGlyphs(GlyphsASCII()).
+		WithColorLevel(color.LevelTrueColor).WithEastAsianWidth(true).WithKeyMap(KeyMap{}).
+		WithStdin(strings.NewReader("")).WithHeight(5).WithExit(func(int) {}).WithSignalReraise(false)
+
+	if base.Width() != 80 || base.ColorLevel() != color.LevelNone || base.Canvas().Glyph(GlyphSuccess) != "✓" {
+		t.Errorf("deriving an output changed the output it came from")
+	}
+
+	Debug.WithOutput(base).Println("still on")
+
+	if got, want := buf.String(), "○ still on\n"; got != want {
+		t.Errorf("the base output printed %q; want %q", got, want)
+	}
+}
+
 func TestEastAsianWidth(t *testing.T) {
 	out := pinned(io.Discard)
 
@@ -21,6 +84,34 @@ func TestEastAsianWidth(t *testing.T) {
 
 	if got := out.WithEastAsianWidth(true).Canvas().Cells("─"); got != 2 {
 		t.Errorf("Cells(%q) with East Asian width = %d; want 2", "─", got)
+	}
+}
+
+func TestFatalExits(t *testing.T) {
+	var (
+		buf   bytes.Buffer
+		codes []int
+	)
+
+	out := pinned(&buf).WithExit(func(code int) { codes = append(codes, code) })
+
+	Fatal.WithOutput(out).Println("no database configured")
+
+	if got, want := buf.String(), "┃ ✗ Fatal\n┃ no database configured\n"; got != want {
+		t.Errorf("Fatal printed %q; want %q", got, want)
+	}
+
+	if len(codes) != 1 || codes[0] != 1 {
+		t.Errorf("Fatal called exit with %v; want one call with 1", codes)
+	}
+
+	// Formatting does not exit, and a quiet output still does.
+	_ = Fatal.WithOutput(out).Sprint("x")
+	_ = Fatal.WithOutput(out).Sprintf("%d", 1)
+	Fatal.WithOutput(out.WithQuiet(true)).Print("again")
+
+	if len(codes) != 2 {
+		t.Errorf("exit calls after Sprint, Sprintf and a quiet Print = %d; want 2", len(codes))
 	}
 }
 
