@@ -23,11 +23,11 @@ func TestDecoratedOutput(t *testing.T) {
 
 		// Without a decorator a mark is the start of the first line and the
 		// indent of the others.
-		if err := w.WriteEntry("✔ ", "plain status\nits detail"); err != nil {
+		if err := w.WriteEntry(Content{Mark: "✔ ", Text: "plain status\nits detail"}); err != nil {
 			t.Fatal(err)
 		}
 
-		if err := w.WriteEntry("", "┌  capture"); err != nil {
+		if err := w.WriteEntry(Text("┌  capture")); err != nil {
 			t.Fatal(err)
 		}
 
@@ -41,7 +41,7 @@ func TestDecoratedOutput(t *testing.T) {
 		fmt.Fprintln(w)
 		fmt.Fprint(w, "two lines\nin one write\n")
 
-		if err := w.WriteEntry("✔ ", "3 packets captured\nsecond line"); err != nil {
+		if err := w.WriteEntry(Content{Mark: "✔ ", Text: "3 packets captured\nsecond line"}); err != nil {
 			t.Fatal(err)
 		}
 
@@ -57,7 +57,7 @@ func TestDecoratedOutput(t *testing.T) {
 			t.Errorf("Width after pop = %d; want %d", got, want)
 		}
 
-		if err := w.WriteEntry("", "└  Capture finished"); err != nil {
+		if err := w.WriteEntry(Text("└  Capture finished")); err != nil {
 			t.Fatal(err)
 		}
 
@@ -125,7 +125,7 @@ func TestDecoratedRegion(t *testing.T) {
 				text := "Downloading the packages takes a while\n\nplease wait"
 
 				for n := len(text); n > 0; n -= 5 {
-					r.Set("⠋ ", text[:n])
+					r.Set(Content{Mark: "⠋ ", Text: text[:n]})
 					synctest.Sleep(DefaultFrameInterval)
 
 					want := strings.Join(append(append([]string{}, scrollback...), decorated("⠋ ", text[:n])...), "\n")
@@ -136,7 +136,7 @@ func TestDecoratedRegion(t *testing.T) {
 					}
 				}
 
-				r.Set("⠙ ", text)
+				r.Set(Content{Mark: "⠙ ", Text: text})
 				synctest.Sleep(DefaultFrameInterval)
 
 				fmt.Fprintln(w, "a log line that does not fit into one row of the terminal")
@@ -148,7 +148,7 @@ func TestDecoratedRegion(t *testing.T) {
 					t.Errorf("text after a write above the region = %q; want %q", got, want)
 				}
 
-				r.Finish("✔ ", "Downloaded the packages\nin no time")
+				r.Finish(Content{Mark: "✔ ", Text: "Downloaded the packages\nin no time"})
 
 				scrollback = append(scrollback, decorated("✔ ", "Downloaded the packages\nin no time")...)
 				if got, want := v.text(), strings.Join(scrollback, "\n"); got != want {
@@ -170,16 +170,16 @@ func TestPushAndPopWithOpenRegion(t *testing.T) {
 		)
 
 		fixed := w.Open(Options{})
-		fixed.Set("⠋ ", "spinner\nsecond line")
+		fixed.Set(Content{Mark: "⠋ ", Text: "spinner\nsecond line"})
 
 		view := w.Open(Options{})
-		view.SetFunc(func(cols int) (mark, text string) {
+		view.SetFunc(func(cols int) Content {
 			mu.Lock()
 			defer mu.Unlock()
 
 			widths = append(widths, cols)
 
-			return "", strings.Repeat("=", cols)
+			return Text(strings.Repeat("=", cols))
 		})
 		synctest.Sleep(DefaultFrameInterval)
 
@@ -252,7 +252,7 @@ func TestDecoratedTallContent(t *testing.T) {
 		defer pop()
 
 		r := w.Open(Options{})
-		r.Set("⠋ ", "one\ntwo\nthree\nfour\nfive\nsix")
+		r.Set(Content{Mark: "⠋ ", Text: "one\ntwo\nthree\nfour\nfive\nsix"})
 
 		// Four rows are free. The marker wraps behind the rail and takes
 		// two of them.
@@ -260,7 +260,7 @@ func TestDecoratedTallContent(t *testing.T) {
 			t.Errorf("text of a tall region under a decorator = %q; want %q", got, want)
 		}
 
-		r.Finish("✔ ", "done")
+		r.Finish(Content{Mark: "✔ ", Text: "done"})
 
 		if got, want := v.text(), "✔  done"; got != want {
 			t.Errorf("text after Finish = %q; want %q", got, want)
@@ -326,8 +326,8 @@ func TestDecoratedStaticMode(t *testing.T) {
 			run: func(w *Writer) {
 				fmt.Fprintln(w, "Packets")
 				fmt.Fprint(w, "\n")
-				_ = w.WriteEntry("✔ ", "3 packets captured\ndetails")
-				_ = w.WriteEntry("", "")
+				_ = w.WriteEntry(Content{Mark: "✔ ", Text: "3 packets captured\ndetails"})
+				_ = w.WriteEntry(Text(""))
 			},
 			want: "│  Packets\n│\n✔  3 packets captured\n│  details\n│\n",
 		},
@@ -345,7 +345,7 @@ func TestDecoratedStaticMode(t *testing.T) {
 			deco: rail,
 			run: func(w *Writer) {
 				fmt.Fprintln(w, "0123456789abcdef")
-				_ = w.WriteEntry("✔ ", "0123456789")
+				_ = w.WriteEntry(Content{Mark: "✔ ", Text: "0123456789"})
 			},
 			want: "│  0123456\n│  789abcd\n│  ef\n✔  0123456\n│  789\n",
 		},
@@ -354,13 +354,13 @@ func TestDecoratedStaticMode(t *testing.T) {
 			deco: rail,
 			run: func(w *Writer) {
 				r := w.Open(Options{Announce: true})
-				r.Set("⠋ ", "Capturing\nframe detail")
-				r.Set("⠙ ", "Capturing more")
+				r.Set(Content{Mark: "⠋ ", Text: "Capturing\nframe detail"})
+				r.Set(Content{Mark: "⠙ ", Text: "Capturing more"})
 				fmt.Fprintln(w, "log")
-				r.Finish("✔ ", "Captured")
+				r.Finish(Content{Mark: "✔ ", Text: "Captured"})
 
 				silent := w.Open(Options{Announce: true})
-				silent.SetFunc(func(cols int) (mark, text string) { return "", fmt.Sprintf("width %d", cols) })
+				silent.SetFunc(func(cols int) Content { return Text(fmt.Sprintf("width %d", cols)) })
 				silent.Erase()
 			},
 			want: "⠋  Capturing\n│  log\n✔  Captured\n│  width 0\n",
@@ -371,7 +371,7 @@ func TestDecoratedStaticMode(t *testing.T) {
 			run: func(w *Writer) {
 				fmt.Fprint(w, "one ")
 				fmt.Fprint(w, "line\nnext ")
-				_ = w.WriteEntry("", "entry")
+				_ = w.WriteEntry(Text("entry"))
 				fmt.Fprint(w, "tail")
 			},
 			// The decorator is popped after run: the tail leaves with the
@@ -384,7 +384,7 @@ func TestDecoratedStaticMode(t *testing.T) {
 			deco: styled,
 			run: func(w *Writer) {
 				fmt.Fprintln(w, "0123456789ab")
-				_ = w.WriteEntry("v ", "done")
+				_ = w.WriteEntry(Content{Mark: "v ", Text: "done"})
 			},
 			want: "\x1b[90m|\x1b[0m 0123456789\n\x1b[90m|\x1b[0m ab\n\x1b[32mv\x1b[0m done\n",
 		},
@@ -447,7 +447,7 @@ func TestConcurrentOperations(t *testing.T) {
 					case 1:
 						fmt.Fprintf(w, "half %d ", i)
 					case 2:
-						if err := w.WriteEntry("* ", "entry\nwith two lines"); err != nil {
+						if err := w.WriteEntry(Content{Mark: "* ", Text: "entry\nwith two lines"}); err != nil {
 							t.Errorf("WriteEntry: error = %v; want <nil>", err)
 						}
 
@@ -459,12 +459,12 @@ func TestConcurrentOperations(t *testing.T) {
 
 					case 4:
 						r := w.Open(Options{OnInterrupt: func() {}})
-						r.Set("⠋ ", "working")
-						r.SetFunc(func(cols int) (mark, text string) { return "", strings.Repeat("=", cols) })
+						r.Set(Content{Mark: "⠋ ", Text: "working"})
+						r.SetFunc(func(cols int) Content { return Text(strings.Repeat("=", cols)) })
 						r.Refresh()
 
 						if i%2 == 0 {
-							r.Finish("✔ ", "done")
+							r.Finish(Content{Mark: "✔ ", Text: "done"})
 						} else {
 							r.Erase()
 						}

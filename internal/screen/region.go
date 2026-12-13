@@ -18,6 +18,29 @@ type Options struct {
 	OnInterrupt func()
 }
 
+// Content is what a region shows and what an entry prints: text on lines of
+// its own, with an optional mark in front of the first line.
+type Content struct {
+	// Mark goes in front of the first line of Text. A status line passes
+	// its glyph here: the glyph then moves into the rail of a [Decorator]
+	// with a Mark function, while without decorators it simply precedes the
+	// text and the lines after the first are indented by its width.
+	Mark string
+
+	// Text may hold any number of lines. One newline at its end is ignored.
+	Text string
+}
+
+// Text returns the Content that shows s and has no mark.
+func Text(s string) Content {
+	return Content{Text: s}
+}
+
+// empty reports whether c takes no line.
+func (c Content) empty() bool {
+	return c.Mark == "" && c.Text == ""
+}
+
 // Region is a block of lines pinned below the scrolling output of a screen.
 // Open one with [Writer.Open].
 //
@@ -45,11 +68,10 @@ type Region struct {
 	closed    bool
 	announced bool
 
-	// mark and text are the current content. lines is its laid out form
-	// for laidCols columns and the decorators of generation laidGen, valid
-	// if laid is set.
-	mark     string
-	text     string
+	// content is the current content. lines is its laid out form for
+	// laidCols columns and the decorators of generation laidGen, valid if
+	// laid is set.
+	content  Content
 	lines    []string
 	laid     bool
 	laidCols int
@@ -58,18 +80,16 @@ type Region struct {
 	// view produces the content when it is set. viewGen changes with every
 	// Set and SetFunc, version also with every Refresh. seen and seenCols
 	// say for which version and width the view ran last.
-	view     func(cols int) (mark, text string)
+	view     func(cols int) Content
 	viewGen  uint64
 	version  uint64
 	seen     uint64
 	seenCols int
 }
 
-// Set replaces the content of the region with text, which may hold any
-// number of lines, and puts mark in front of its first line. See
-// [Writer.WriteEntry] for what a mark is; most content has none. A trailing
-// newline of text is ignored. With both empty the region takes no rows.
-func (r *Region) Set(mark, text string) {
+// Set replaces the content of the region with c. With the zero Content the
+// region takes no rows.
+func (r *Region) Set(c Content) {
 	s := r.s
 	if s == nil {
 		return
@@ -85,7 +105,7 @@ func (r *Region) Set(mark, text string) {
 	r.view = nil
 	r.viewGen++
 	r.version++
-	r.setContent(mark, text)
+	r.setContent(c)
 
 	if r.live {
 		s.request()
@@ -102,17 +122,16 @@ func (r *Region) Set(mark, text string) {
 //
 // view gets the width in cells that a line of the region may take, which is
 // the width of the terminal less the prefixes of the decorators, or zero if
-// the width is unknown. It returns the mark and the text as [Region.Set]
-// takes them.
+// the width is unknown. It returns the content to show.
 //
 // view runs on the goroutine that draws the frame, which may be another one
 // than the caller's, and never concurrently with itself. It may print
 // through the screen. If view panics, the screen first closes every live
 // region with its last content and shows the cursor, and then lets the
 // panic go on.
-func (r *Region) SetFunc(view func(cols int) (mark, text string)) {
+func (r *Region) SetFunc(view func(cols int) Content) {
 	if view == nil {
-		r.Set("", "")
+		r.Set(Content{})
 
 		return
 	}
@@ -147,13 +166,13 @@ func (r *Region) SetFunc(view func(cols int) (mark, text string)) {
 	r.announced = true
 	cols := s.usable(r.w.cols())
 
-	var mark, text string
+	var c Content
 
-	s.unlocked(func() { mark, text = view(cols) })
+	s.unlocked(func() { c = view(cols) })
 
 	if !r.closed {
 		r.announced = false
-		r.setContent(mark, text)
+		r.setContent(c)
 		s.announce(r)
 	}
 }
@@ -178,20 +197,19 @@ func (r *Region) Refresh() {
 	s.request()
 }
 
-// Finish closes the region and prints text in its place as normal output,
-// where it scrolls away with the rest, with mark in front of its first
-// line. A missing newline at the end of text is added. Finish does not wait
-// for the frame interval.
-func (r *Region) Finish(mark, text string) {
-	r.end(mark, text, true)
+// Finish closes the region and prints c in its place as normal output, where
+// it scrolls away with the rest. Finish does not wait for the frame
+// interval.
+func (r *Region) Finish(c Content) {
+	r.end(c, true)
 }
 
 // Erase closes the region and leaves nothing of it behind.
 func (r *Region) Erase() {
-	r.end("", "", false)
+	r.end(Content{}, false)
 }
 
-func (r *Region) end(mark, text string, keep bool) {
+func (r *Region) end(c Content, keep bool) {
 	s := r.s
 	if s == nil {
 		return
@@ -204,12 +222,12 @@ func (r *Region) end(mark, text string, keep bool) {
 		return
 	}
 
-	s.close(r, mark, text, keep)
+	s.close(r, c, keep)
 }
 
-// setContent stores mark and text as the content of the region.
-func (r *Region) setContent(mark, text string) {
-	r.mark, r.text = mark, text
+// setContent stores c as the content of the region.
+func (r *Region) setContent(c Content) {
+	r.content = c
 	r.laid = false
 }
 
@@ -221,15 +239,15 @@ func (r *Region) stale(cols int) bool {
 
 // announce prints the first line of a static region once.
 func (s *screen) announce(r *Region) {
-	if !r.announce || r.announced || (r.mark == "" && r.text == "") {
+	if !r.announce || r.announced || r.content.empty() {
 		return
 	}
 
 	r.announced = true
 
-	first, _, _ := strings.Cut(r.text, "\n")
+	first, _, _ := strings.Cut(r.content.Text, "\n")
 
 	// Announcing has no error path; a broken destination fails the next
 	// Write through the writer.
-	_ = s.entry(r.w, r.mark, first)
+	_ = s.entry(r.w, Content{Mark: r.content.Mark, Text: first})
 }

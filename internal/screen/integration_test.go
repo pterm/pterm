@@ -82,9 +82,9 @@ func TestTermAndLayoutSeams(t *testing.T) {
 
 	pop := w.Push(Decorator{Prefix: "│  "})
 	r := w.Open(Options{Announce: true})
-	r.Set("", "Capturing")
+	r.Set(Text("Capturing"))
 	fmt.Fprintln(w, "漢字 and text")
-	r.Finish("", "Captured")
+	r.Finish(Text("Captured"))
 	pop()
 
 	if got, want := buf.String(), "│  Capturing\n│  漢字 and text\n│  Captured\n"; got != want {
@@ -97,8 +97,8 @@ func TestTermAndLayoutSeams(t *testing.T) {
 	cfg.Live = true
 	w = NewWriter(&buf, cfg)
 	r = w.Open(Options{})
-	r.Set("", "frame")
-	r.Finish("", "done")
+	r.Set(Text("frame"))
+	r.Finish(Text("done"))
 
 	if !strings.Contains(buf.String(), "done") {
 		t.Errorf("live output with the real seams = %q; want it to contain the final content", buf.String())
@@ -134,9 +134,9 @@ func TestWideCharacters(t *testing.T) {
 				defer r.Erase()
 
 				for _, content := range contents {
-					r.Set("", content)
+					r.Set(Text(content))
 					synctest.Sleep(DefaultFrameInterval)
-					r.Set("", "x")
+					r.Set(Text("x"))
 					synctest.Sleep(DefaultFrameInterval)
 
 					if got, want := v.text(), "head\nx"; got != want {
@@ -151,9 +151,9 @@ func TestWideCharacters(t *testing.T) {
 				defer pop()
 
 				for _, content := range contents {
-					r.Set("", content)
+					r.Set(Text(content))
 					synctest.Sleep(DefaultFrameInterval)
-					r.Set("", "x")
+					r.Set(Text("x"))
 					synctest.Sleep(DefaultFrameInterval)
 
 					if got, want := v.text(), "head\n│ x"; got != want {
@@ -165,9 +165,9 @@ func TestWideCharacters(t *testing.T) {
 
 				// Final content with wide characters lands below the head
 				// and nothing of the region stays behind it.
-				r.Set("", contents[0])
+				r.Set(Text(contents[0]))
 				synctest.Sleep(DefaultFrameInterval)
-				r.Finish("", "終")
+				r.Finish(Text("終"))
 
 				if got, want := v.text(), "head\n│ 終"; got != want {
 					t.Errorf("text after Finish = %q; want %q", got, want)

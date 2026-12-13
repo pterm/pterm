@@ -105,7 +105,7 @@ func runRandomOperations(t *testing.T, seed uint64) {
 			mk, s := mark(), text(2)
 			op = fmt.Sprintf("WriteEntry(%q, %q)", mk, s)
 
-			if err := w.WriteEntry(mk, s); err != nil {
+			if err := w.WriteEntry(Content{Mark: mk, Text: s}); err != nil {
 				t.Fatal(err)
 			}
 
@@ -128,14 +128,14 @@ func runRandomOperations(t *testing.T, seed uint64) {
 
 			op = fmt.Sprintf("region %d Set(%q, %q)", i, mk, s)
 
-			regions[i].Set(mk, s)
+			regions[i].Set(Content{Mark: mk, Text: s})
 			m.regions[i] = content{mark: mk, text: s}
 
 		case k < 15 && len(regions) > 0:
 			i := rng.IntN(len(regions))
 			op = fmt.Sprintf("region %d SetFunc(bar)", i)
 
-			regions[i].SetFunc(func(cols int) (string, string) { return "", strings.Repeat("=", cols) })
+			regions[i].SetFunc(func(cols int) Content { return Text(strings.Repeat("=", cols)) })
 			m.regions[i] = content{bar: true}
 
 		case k < 16 && len(regions) > 0:
@@ -143,7 +143,7 @@ func runRandomOperations(t *testing.T, seed uint64) {
 			mk, s := mark(), text(3)
 			op = fmt.Sprintf("region %d Finish(%q, %q)", i, mk, s)
 
-			regions[i].Finish(mk, s)
+			regions[i].Finish(Content{Mark: mk, Text: s})
 			regions = slices.Delete(regions, i, i+1)
 			m.finish(i, mk, s)
 

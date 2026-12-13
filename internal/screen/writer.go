@@ -149,17 +149,13 @@ func (w *Writer) Write(p []byte) (int, error) {
 	return s.write(w, p)
 }
 
-// WriteEntry prints text as normal output on lines of its own, with mark in
-// front of the first line. A status line passes its glyph as the mark: the
-// glyph then moves into the rail of a [Decorator] with a Mark function,
-// while without decorators it simply precedes the text and the lines after
-// the first are indented by its width. A missing newline at the end of text
-// is added.
-func (w *Writer) WriteEntry(mark, text string) error {
+// WriteEntry prints c as normal output on lines of its own. A status line
+// is an entry whose mark is its glyph.
+func (w *Writer) WriteEntry(c Content) error {
 	s := w.enter()
 	defer s.unlock()
 
-	return s.entry(w, mark, text)
+	return s.entry(w, c)
 }
 
 // Open opens a region below the regions that are already open on the screen

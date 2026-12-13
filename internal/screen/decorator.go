@@ -70,7 +70,7 @@ func (s *screen) pop(w *Writer, dec *decoration) {
 	if len(s.decos) == 1 && s.lw == nil && len(s.pending) > 0 {
 		// Nothing holds the unfinished line back any longer. It was
 		// written under the decorator, so it leaves with the prefix.
-		out := strings.Join(s.layout(w, "", string(s.pending), w.cols()), "\n")
+		out := strings.Join(s.layout(w, Text(string(s.pending)), w.cols()), "\n")
 		s.pending = nil
 
 		if s.mid {
@@ -132,14 +132,14 @@ func (s *screen) gutter(w *Writer, mark string) (first, rest string) {
 	return first, rest
 }
 
-// layout returns the lines to print for an entry at cols columns: text with
+// layout returns the lines to print for c at cols columns: its text with
 // the gutter in front. Under decorators it wraps the text so that no line
 // is longer than the terminal is wide, because a row that the terminal
 // wraps by itself would start without the prefixes.
-func (s *screen) layout(w *Writer, mark, text string, cols int) []string {
-	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+func (s *screen) layout(w *Writer, c Content, cols int) []string {
+	lines := strings.Split(strings.TrimSuffix(c.Text, "\n"), "\n")
 
-	first, rest := s.gutter(w, mark)
+	first, rest := s.gutter(w, c.Mark)
 	if first == "" && rest == "" {
 		return lines
 	}
@@ -187,7 +187,7 @@ func (s *screen) decorate(w *Writer, block []byte) []byte {
 	var out []byte
 
 	for line := range bytes.Lines(block) {
-		for _, row := range s.layout(w, "", string(bytes.TrimSuffix(line, []byte("\n"))), cols) {
+		for _, row := range s.layout(w, Text(string(bytes.TrimSuffix(line, []byte("\n")))), cols) {
 			out = append(out, row...)
 			out = append(out, '\n')
 		}
