@@ -291,3 +291,55 @@ func TestStopSignal(t *testing.T) {
 		t.Error("cursor of the child's terminal is hidden; want visible")
 	}
 }
+
+// A signal may arrive while the handler is on its way out, because the last
+// region just closed. If that region belonged to a writer with NoReraise,
+// the signal is not sent again, whether the handler notices the signal
+// first or its own end.
+func TestNoReraiseDuringHandlerRemoval(t *testing.T) {
+	raised := recordRaise(t)
+
+	for range 50 {
+		synctest.Test(t, func(t *testing.T) {
+			v := newVT(40, 10)
+			cfg := v.config()
+			cfg.NoReraise = true
+			w := NewWriter(v, cfg)
+
+			r := w.Open(Options{})
+			r.Set(Text("spin"))
+
+			// The handler is busy with a stop while the signal arrives and
+			// the region closes.
+			stopped, proceed := make(chan struct{}), make(chan struct{})
+
+			atStop(t, func() {
+				close(stopped)
+				<-proceed
+			})
+
+			handler := suspend(t)
+
+			<-stopped
+
+			handler.ch <- os.Interrupt
+
+			closed := make(chan struct{})
+
+			go func() {
+				defer close(closed)
+
+				r.Erase()
+			}()
+
+			synctest.Wait()
+			close(proceed)
+
+			<-closed
+		})
+	}
+
+	if got := raised(); len(got) != 0 {
+		t.Errorf("signals sent again for a writer with NoReraise = %v; want none", got)
+	}
+}
