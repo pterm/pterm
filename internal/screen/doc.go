@@ -33,6 +33,10 @@
 // leaves the cursor in that cell and shows it, which is how a prompt marks
 // the place where the user types.
 //
+// The terminal does not echo typed characters while live regions are open,
+// if [Config.DisableEcho] is set: an echoed Enter would move the cursor
+// away from where the next frame expects it.
+//
 // Updates of region content are limited to one frame per
 // [Config.FrameInterval]. The first update after a pause is drawn at once,
 // later ones wait for the next slot, and closing a region never waits.

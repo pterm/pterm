@@ -60,6 +60,16 @@ type Config struct {
 	// with it. Without it they count as zero cells wide.
 	Width func(s string) int
 
+	// DisableEcho stops the terminal from echoing what the user types, and
+	// returns the function that lets it echo again, or nil if it changed
+	// nothing. The screen calls it when the first live region opens and
+	// restores the echo when the last one has closed, also on the way out
+	// for a signal: an echoed Enter moves the cursor down a row, and the
+	// next frame would erase the wrong rows. The restore function may run
+	// on any goroutine, and without a lock of this package if a signal
+	// cannot wait for one.
+	DisableEcho func() (restore func())
+
 	// Sanitize returns text without anything that moves the cursor in a way
 	// the screen cannot count: tabs become spaces, and control characters
 	// and escape sequences other than newlines, SGR and OSC 8 hyperlinks are
