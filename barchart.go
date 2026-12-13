@@ -213,7 +213,7 @@ type barDrawing struct {
 // drawing returns the chart with its text cleaned, for c.
 func (bc BarChart) drawing(c Canvas) barDrawing {
 	lk := c.lk()
-	b := blocksOf(c)
+	b := c.blocks()
 	d := barDrawing{c: c, values: !bc.hideValue, grouped: bc.grouped}
 
 	newBar := func(v float64, present bool) bar {
@@ -563,7 +563,7 @@ func (d barDrawing) columns(width int) columnLayout {
 // the bars and the labels below, fitted into width cells.
 func (d barDrawing) upright(rows, width int) string {
 	c := d.c
-	b := blocksOf(c)
+	b := c.blocks()
 
 	if rows <= 0 {
 		rows = defaultChartHeight

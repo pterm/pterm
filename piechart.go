@@ -133,7 +133,7 @@ func (pc PieChart) view(c Canvas) string {
 		rows = min(rows, width/2)
 	}
 
-	if !blocksOf(c).parts || !c.lk().distinct(tones) || rows < 2 {
+	if !c.blocks().parts || !c.lk().distinct(tones) || rows < 2 {
 		return clip(c, pieBars(c, slices, values), width)
 	}
 
@@ -192,7 +192,7 @@ func (s pieSlice) shareText() string {
 // shows them with half blocks: the upper one in the foreground and the
 // lower one in the background where the two belong to different slices.
 func pieDisc(c Canvas, slices []pieSlice, values []float64, rows int) string {
-	b := blocksOf(c)
+	b := c.blocks()
 	columns := 2 * rows
 
 	// ends holds where each slice ends, as a fraction of the full turn.
@@ -343,7 +343,7 @@ func pieBars(c Canvas, slices []pieSlice, values []float64) string {
 		total += v
 	}
 
-	d := barDrawing{c: c, values: true, fills: []string{blocksOf(c).fill}, hi: total}
+	d := barDrawing{c: c, values: true, fills: []string{c.blocks().fill}, hi: total}
 
 	for i, s := range slices {
 		d.groups = append(d.groups, barGroup{label: s.label, bars: []bar{{value: values[i], ok: true, text: s.shareText()}}})

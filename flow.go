@@ -399,32 +399,6 @@ func flowEndOf(ctx context.Context) flowEnd {
 	return flowCanceled
 }
 
-// railGlyphs are the start, the rail and the end of a flow in their
-// Unicode and ASCII forms. The ASCII ends are a dot and an apostrophe, so
-// that they cannot be taken for the success mark.
-var railGlyphs = [3]glyphForms{
-	{"┌", "."},
-	{"│", "|"},
-	{"└", "'"},
-}
-
-// The parts of a rail, indexes into railGlyphs.
-const (
-	railTop = iota
-	railMid
-	railBottom
-)
-
-// railGlyph returns the part i of a rail as c draws it, in the border tone.
-func railGlyph(c Canvas, i int) string {
-	forms := railGlyphs[i]
-	if c.lk().ascii {
-		return c.Sprint(ToneBorder, forms.ascii)
-	}
-
-	return c.Sprint(ToneBorder, forms.unicode)
-}
-
 // A liveFlow is an open flow: its rail on the output and what its end line
 // needs. The print lock of the rails guards it, see [rails].
 type liveFlow struct {
@@ -480,7 +454,7 @@ func (f Flow) open() *liveFlow {
 	}
 
 	ruler := c.lk().ruler
-	prefix := railGlyph(c, railMid) + " "
+	prefix := c.Sprint(ToneBorder, c.line(lineRailMid)) + " "
 
 	head := c.SprintStyle(Style{bold: true}, c.lk().cleanLine(f.title))
 	if f.hint != "" {
@@ -488,7 +462,7 @@ func (f Flow) open() *liveFlow {
 	}
 
 	// A start line that wraps goes on beside the rail it starts.
-	startLine := ruler.WrapPrefix(head, c.Width(), layout.KeepSpaces, railGlyph(c, railTop)+" ", prefix)
+	startLine := ruler.WrapPrefix(head, c.Width(), layout.KeepSpaces, c.Sprint(ToneBorder, c.line(lineRailTop))+" ", prefix)
 
 	deco := screen.Decorator{
 		Prefix: prefix,
@@ -693,7 +667,7 @@ func (lf *liveFlow) inner() *rail {
 // holds the print lock of the rails.
 func (lf *liveFlow) endLine(how flowEnd, msg string, hasMsg bool) string {
 	c := lf.c
-	end := railGlyph(c, railBottom)
+	end := c.Sprint(ToneBorder, c.line(lineRailBottom))
 
 	if how == flowStopped {
 		return end

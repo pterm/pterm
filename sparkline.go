@@ -184,7 +184,7 @@ func (s Sparkline) scale() (low, high float64) {
 // styled together.
 func (s Sparkline) columns(c Canvas, values []float64) string {
 	low, high := s.scale()
-	ramp := blocksOf(c).ramp
+	ramp := c.blocks().ramp
 
 	var (
 		b    strings.Builder

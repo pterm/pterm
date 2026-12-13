@@ -23,33 +23,6 @@ type Tree struct {
 	roots []Node
 }
 
-// A treeLine is a part of the branch lines in front of a tree entry. Each
-// is three cells wide.
-type treeLine int
-
-const (
-	// treeBranch leads an entry that has siblings below it.
-	treeBranch treeLine = iota
-
-	// treeLast leads the last entry of its parent.
-	treeLast
-
-	// treeStem passes an entry whose parent has siblings below it.
-	treeStem
-
-	// treeGap passes an entry whose parent was the last one.
-	treeGap
-)
-
-// treeLines are the Unicode and the ASCII forms of the branch lines. Like
-// the other lines, they are not in the glyph table and turn ASCII with it.
-var treeLines = [...]glyphForms{
-	treeBranch: {"├─ ", "|- "},
-	treeLast:   {"└─ ", "`- "},
-	treeStem:   {"│  ", "|  "},
-	treeGap:    {"   ", "   "},
-}
-
 // NewTree returns a tree for each of roots, one below the other. Most trees
 // have one root.
 //
@@ -115,21 +88,13 @@ type treeDraw struct {
 }
 
 // line returns the branch line l as the canvas draws it.
-func (d *treeDraw) line(l treeLine) string {
-	if d.c.lk().ascii {
-		return treeLines[l].ascii
-	}
-
-	return treeLines[l].unicode
-}
-
 // children lays out the entries below an entry, whose branch lines are
 // prefix.
 func (d *treeDraw) children(nodes []Node, prefix string) {
 	for i, node := range nodes {
-		branch, stem := d.line(treeBranch), d.line(treeStem)
+		branch, stem := d.c.line(lineTreeBranch), d.c.line(lineTreeStem)
 		if i == len(nodes)-1 {
-			branch, stem = d.line(treeLast), d.line(treeGap)
+			branch, stem = d.c.line(lineTreeLast), d.c.line(lineTreeGap)
 		}
 
 		d.entry(node, false, prefix+branch, prefix+stem)

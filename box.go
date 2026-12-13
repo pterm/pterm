@@ -315,7 +315,7 @@ func (b Box) frameTone() Tone {
 // frameOf returns the glyphs of the border style border as c draws them.
 // [BorderNone] has none.
 func frameOf(c Canvas, border Border) layout.Border {
-	g := gridOf(c, border)
+	g := c.grid(border)
 
 	return layout.Border{
 		TopLeft: g.topLeft, Top: g.h, TopRight: g.topRight,

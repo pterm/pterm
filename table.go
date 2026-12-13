@@ -373,7 +373,7 @@ func (t Table) View(c Canvas) string {
 		}
 	}
 
-	frame := gridOf(c, t.border)
+	frame := c.grid(t.border)
 	gap, edges := c.Space(SpaceColumnGap), 0
 
 	if frame.v != "" {
@@ -632,37 +632,6 @@ func atLeast(widths, least []int) bool {
 	}
 
 	return true
-}
-
-// A grid is the set of glyphs that frames and rules a table.
-type grid struct {
-	h, v                      string
-	topLeft, top, topRight    string
-	left, cross, right        string
-	botLeft, bottom, botRight string
-}
-
-// gridOf returns the glyphs of the border style b as c draws them. The zero
-// grid draws no frame.
-func gridOf(c Canvas, b Border) grid {
-	if b == BorderNone {
-		return grid{}
-	}
-
-	if c.lk().ascii {
-		return grid{"-", "|", "+", "+", "+", "+", "+", "+", "+", "+", "+"}
-	}
-
-	switch b {
-	case BorderSquare:
-		return grid{"─", "│", "┌", "┬", "┐", "├", "┼", "┤", "└", "┴", "┘"}
-	case BorderHeavy:
-		return grid{"━", "┃", "┏", "┳", "┓", "┣", "╋", "┫", "┗", "┻", "┛"}
-	case BorderDouble:
-		return grid{"═", "║", "╔", "╦", "╗", "╠", "╬", "╣", "╚", "╩", "╝"}
-	}
-
-	return grid{"─", "│", "╭", "┬", "╮", "├", "┼", "┤", "╰", "┴", "╯"}
 }
 
 // tableDraw is a table that has its widths: what is left is drawing lines.

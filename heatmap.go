@@ -225,7 +225,7 @@ func (m heatDrawing) tile(v float64, width int) string {
 // the output shows the ramp, with the height of the step where it does
 // not.
 func (m heatDrawing) step(step, width int) string {
-	b := blocksOf(m.c)
+	b := m.c.blocks()
 
 	glyph := b.fill
 	if !m.c.lk().blends() {

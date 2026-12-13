@@ -241,7 +241,7 @@ func wrapLetters(row []bigLetter, width int) [][]bigLetter {
 // one run, so a background fills the gap between them too, and spaces
 // that show nothing are written without a style.
 func (b BigText) draw(c Canvas, letters []bigLetter) string {
-	pixel := strings.Repeat(blocksOf(c).full, 2)
+	pixel := strings.Repeat(c.blocks().full, 2)
 	gap := strings.Repeat(" ", bigGap)
 	rows := make([]string, bigHeight)
 

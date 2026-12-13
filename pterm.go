@@ -114,6 +114,34 @@ func (c Canvas) line(l line) string {
 	return lines[l].unicode
 }
 
+// blocks returns the block glyphs that draw data as this canvas draws them.
+func (c Canvas) blocks() blockSet {
+	if c.lk().ascii {
+		return blockSets[1]
+	}
+
+	return blockSets[0]
+}
+
+// grid returns the glyphs of the border style b as this canvas draws them:
+// the zero grid, which draws no frame, for [BorderNone], and the rounded
+// one for a value that is no border style.
+func (c Canvas) grid(b Border) grid {
+	if b == BorderNone {
+		return grid{}
+	}
+
+	if c.lk().ascii {
+		return asciiGrid
+	}
+
+	if b < 0 || int(b) >= len(grids) {
+		b = BorderRounded
+	}
+
+	return grids[b]
+}
+
 // clean returns caller text safe to lay out on this canvas, see
 // [look.clean]. A printer calls it once for each text it is given.
 func (c Canvas) clean(s string) string {
