@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	"atomicgo.dev/color"
 	"github.com/pterm/pterm/internal/layout"
@@ -292,6 +294,12 @@ func TestZeroValues(t *testing.T) {
 
 	if (KeyMap{}).check() != nil || NewKeyMap().keys(ActionSubmit)[0] != "enter" {
 		t.Errorf("zero KeyMap is not the default bindings")
+	}
+
+	var logger LogHandler
+
+	if err := logger.WithOutput(out).Handle(context.Background(), slog.NewRecord(time.Time{}, slog.LevelInfo, "x", 0)); err != nil {
+		t.Errorf("zero LogHandler.Handle = %v; want nil", err)
 	}
 
 	var c Canvas
