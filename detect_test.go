@@ -2,6 +2,7 @@ package pterm
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -285,5 +286,24 @@ func TestOverSSH(t *testing.T) {
 		if got := overSSH(env); got != want {
 			t.Errorf("overSSH with %s set = %t; want %t", key, got, want)
 		}
+	}
+}
+
+func TestSourceIsKeptPerInput(t *testing.T) {
+	in, other := strings.NewReader("a"), strings.NewReader("b")
+	out := New(io.Discard)
+	sh := out.target(streamOut).shared
+
+	// Keys that one prompt read ahead stay in the source for the next.
+	if a, b := sh.source(in), sh.source(in); a != b {
+		t.Errorf("two prompts on one input got two sources; want one")
+	}
+
+	if derived := out.WithWidth(20).target(streamOut).shared; derived.source(in) != sh.source(in) {
+		t.Errorf("a derived output got its own source for the input; want the one of its parent")
+	}
+
+	if sh.source(other) == sh.source(in) {
+		t.Errorf("two inputs share a source; want one each")
 	}
 }

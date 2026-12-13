@@ -304,7 +304,7 @@ func (s session) run(ctx context.Context, m prompt.Model, final func(c Canvas, e
 	cfg := prompt.Config{
 		Writer:   t.sw,
 		Terminal: t.set.writer(s.stream),
-		Input:    input.NewSource(t.set.reader()),
+		Input:    t.shared.source(t.set.reader()),
 		Reraise:  !t.set.noReraise,
 		Final: func(e prompt.Ending) screen.Content {
 			if t.set.quiet {

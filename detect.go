@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"atomicgo.dev/color"
+	"github.com/pterm/pterm/internal/input"
 	"github.com/pterm/pterm/internal/layout"
 	"github.com/pterm/pterm/internal/screen"
 	"github.com/pterm/pterm/internal/term"
@@ -66,6 +67,10 @@ type shared struct {
 	// live counts the live printers that run on this output. The terminal
 	// is not asked for anything while one of them owns the cursor.
 	live atomic.Int32
+
+	// sources keep the key presses of each input that prompts read, so
+	// that keys read ahead reach the next prompt.
+	sources map[io.Reader]*input.Source
 }
 
 // anchor is the screen writer that was last made for a destination.
@@ -493,6 +498,30 @@ func (t *target) config(w io.Writer, in io.Reader, env term.Env) screen.Config {
 	}
 
 	return cfg
+}
+
+// source returns the source of key presses for the input in. An input
+// that cannot be compared gets a source of its own on every call.
+func (sh *shared) source(in io.Reader) *input.Source {
+	if !reflect.ValueOf(in).Comparable() {
+		return input.NewSource(in)
+	}
+
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+
+	if s, ok := sh.sources[in]; ok {
+		return s
+	}
+
+	if sh.sources == nil {
+		sh.sources = map[io.Reader]*input.Source{}
+	}
+
+	s := input.NewSource(in)
+	sh.sources[in] = s
+
+	return s
 }
 
 // screenWriter returns a writer for dest on the screen of its terminal.
