@@ -37,12 +37,26 @@
 // what a user would see, and [Terminal.Frame] records the screen at marked
 // points of an animation.
 //
-// # Input
+// # Time and input
+//
+// Live and interactive tests run inside [testing/synctest.Test]. Time is fake
+// there, and [testing/synctest.Sleep] moves it forward and waits until every
+// goroutine of the test is idle again. Tests never call time.Sleep:
+//
+//	synctest.Test(t, func(t *testing.T) {
+//		term := vttest.NewTerminal(t, 40, 5)
+//		spinner := startSpinner(term)
+//		synctest.Wait()
+//		term.Frame("start")
+//		synctest.Sleep(300 * time.Millisecond)
+//		term.Frame("300ms")
+//		spinner.Stop()
+//		vttest.Golden(t, "frames", term.Frames())
+//	})
 //
 // [Terminal.Send] feeds [Keys] to the program reading from the terminal, one
-// key press per read. It runs inside a [testing/synctest] bubble and returns
-// once the program has handled the keys, so the test can check the screen
-// between them:
+// key press per read, and returns once the program has handled them, so the
+// test can check the screen between keys:
 //
 //	term.Send(vttest.Type("Ada"), vttest.Enter)
 //
@@ -56,4 +70,8 @@
 //	func TestMain(m *testing.M) {
 //		os.Exit(vttest.VerifyNoLeaks(m))
 //	}
+//
+// The tests in example_test.go show a static snapshot test, a live test with
+// fake time and a prompt test with scripted keys as they read in a printer's
+// test file.
 package vttest
