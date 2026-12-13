@@ -3,6 +3,7 @@ package pterm
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -26,6 +27,7 @@ type stringViewer interface {
 // new printer joins the contract by adding its values here.
 func contractViewers() map[string]stringViewer {
 	styled := "\x1b[38;2;110;223;135mrunning\x1b[0m"
+	long := "The file moved to the shared config in the last release, so run the migration once."
 	rows := [][]string{
 		{"Name", "Status", "Region", "Replicas", "Note"},
 		{"api", styled, "eu-central-1", "5", "The file moved to the shared config in the last release."},
@@ -81,6 +83,22 @@ func contractViewers() map[string]stringViewer {
 			{Text: "The file moved to the shared config in the last release.", State: CheckRunning},
 			{Text: styled, State: CheckSkipped},
 		}),
+
+		"paragraph":       NewParagraph(long + "\n\n" + styled + " 日本語のテキスト"),
+		"paragraph/width": NewParagraph(long).WithWidth(30),
+		"badge":           NewBadge("日本語 " + styled).WithTone(ToneWarning),
+		"chip":            NewChip("日本語 " + styled).WithTone(ToneSuccess),
+		"keyhints":        NewKeyHints([]Pair{{Key: "up down", Value: "move"}, {Key: "enter", Value: styled}, {Value: long}}),
+		"summary":         NewSummary([]Pair{{Value: 3, Key: "removed"}, {Value: styled, Key: "日本語"}, {Key: long}}),
+		"rule":            NewRule().WithTitle("Results " + styled),
+		"rule/width":      NewRule().WithTitle(long).WithWidth(30),
+		"header":          NewHeader("deploy").WithBadge("acme").WithDescription(long),
+		"section": NewSection("Runtime "+styled, long, NewTable(rows).WithHeader(true),
+			NewSection("日本語", Info.Sprint(long))).WithHint("where this run happens"),
+		"emptystate": NewEmptyState("No deployments yet " + styled).WithHint(long),
+		"callout": NewCallout(long, NewTable(rows).WithHeader(true)).
+			WithTitle("Heads up").WithTone(ToneWarning).WithHint(long),
+		"callout/error": NewCalloutFromError(fmt.Errorf("deploy: %w", ErrorWithHint(errors.New(long), "Run it again"))),
 	}
 }
 
@@ -95,6 +113,12 @@ func zeroViewers() map[string]stringViewer {
 		"List":        List{},
 		"Tree":        Tree{},
 		"Checklist":   Checklist{},
+		"Paragraph":   Paragraph{},
+		"Badge":       Badge{},
+		"Chip":        Chip{},
+		"KeyHints":    KeyHints{},
+		"Summary":     Summary{},
+		"Section":     Section{},
 	}
 }
 
