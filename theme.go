@@ -1,7 +1,11 @@
-//nolint:revive // stub bodies leave their parameters unused; remove with the implementation
 package pterm
 
-import "atomicgo.dev/color"
+import (
+	"fmt"
+	"maps"
+
+	"atomicgo.dev/color"
+)
 
 // A Theme maps every role tone, [TonePrimary] to [ToneBadgeText], to a
 // color. Printers never hold colors, they hold tones, so one theme
@@ -26,8 +30,28 @@ import "atomicgo.dev/color"
 //
 // The zero Theme is [ThemeAuto].
 type Theme struct {
-	name string
+	base themeBase
+
+	// colors holds the colors that replace those of the base palette, by
+	// role, and custom has a bit for each role that has one.
+	colors [roleCount]color.Adaptive
+	custom uint16
+
+	// spaces holds the distances that replace the defaults, by token, and
+	// spaced has a bit for each token that has one.
+	spaces [spaceCount]int
+	spaced uint8
 }
+
+// A themeBase names the palette a theme starts from.
+type themeBase uint8
+
+const (
+	themeAuto themeBase = iota
+	themeDark
+	themeLight
+	themeANSI
+)
 
 // ThemeAuto returns the default theme. It is [ThemeDark] on a dark terminal
 // background and [ThemeLight] on a light one.
@@ -39,24 +63,24 @@ type Theme struct {
 // Without an answer it reads COLORFGBG, and failing that ThemeAuto is dark.
 // Set PTERM_THEME to skip the question.
 func ThemeAuto() Theme {
-	return Theme{name: "auto"}
+	return Theme{}
 }
 
 // ThemeDark returns PTerm's palette for dark backgrounds.
 func ThemeDark() Theme {
-	return Theme{name: "dark"}
+	return Theme{base: themeDark}
 }
 
 // ThemeLight returns PTerm's palette for light backgrounds.
 func ThemeLight() Theme {
-	return Theme{name: "light"}
+	return Theme{base: themeLight}
 }
 
 // ThemeANSI returns a theme that uses only the 16 colors of the terminal's
 // own palette, so output follows the color scheme the user configured in
 // their terminal.
 func ThemeANSI() Theme {
-	return Theme{name: "ansi"}
+	return Theme{base: themeANSI}
 }
 
 // WithColor returns a copy of the theme in which tone has the color c, on
@@ -69,7 +93,7 @@ func ThemeANSI() Theme {
 // Terminals with fewer colors get the nearest color they support, or the
 // fallbacks c carries, see [color.Color.With256] and [color.Color.With16].
 func (t Theme) WithColor(tone Tone, c color.Color) Theme {
-	return t
+	return t.WithAdaptive(tone, color.Adaptive{Light: c, Dark: c})
 }
 
 // WithAdaptive returns a copy of the theme in which tone has one color on
@@ -80,6 +104,13 @@ func (t Theme) WithColor(tone Tone, c color.Color) Theme {
 //	brand := color.Adaptive{Light: color.Hex(0x5B4FE0), Dark: color.Hex(0x8B8CF9)}
 //	theme := pterm.ThemeAuto().WithAdaptive(pterm.TonePrimary, brand)
 func (t Theme) WithAdaptive(tone Tone, pair color.Adaptive) Theme {
+	if tone.role == roleNone || tone.role >= roleCount {
+		return t
+	}
+
+	t.colors[tone.role] = pair
+	t.custom |= 1 << tone.role
+
 	return t
 }
 
@@ -108,12 +139,25 @@ const (
 	// SpacePadding is the blank space between a frame and its content on
 	// the left and the right, as in a [Box]. The default is 1.
 	SpacePadding
+
+	spaceCount
+)
+
+// spaceNames are the names of the tokens as [Space.String] returns them,
+// and spaceDefaults the distances of a theme that sets none.
+var (
+	spaceNames    = [spaceCount]string{SpaceIndent: "indent", SpaceColumnGap: "column_gap", SpaceBlockGap: "block_gap", SpacePadding: "padding"}
+	spaceDefaults = [spaceCount]int{SpaceIndent: 2, SpaceColumnGap: 3, SpaceBlockGap: 4, SpacePadding: 1}
 )
 
 // String returns the name of the constant in lower case, such as "indent",
 // and a text like Space(42) for a value that is none of them.
 func (s Space) String() string {
-	return ""
+	if s > 0 && s < spaceCount {
+		return spaceNames[s]
+	}
+
+	return fmt.Sprintf("Space(%d)", int(s))
 }
 
 // WithSpace returns a copy of the theme in which the spacing token s is
@@ -124,6 +168,13 @@ func (s Space) String() string {
 //
 //	tight := pterm.ThemeAuto().WithSpace(pterm.SpaceColumnGap, 2)
 func (t Theme) WithSpace(s Space, columns int) Theme {
+	if s <= 0 || s >= spaceCount {
+		return t
+	}
+
+	t.spaces[s] = max(columns, 0)
+	t.spaced |= 1 << s
+
 	return t
 }
 
@@ -140,7 +191,25 @@ func (t Theme) WithSpace(s Space, columns int) Theme {
 //
 // The zero Glyphs is [GlyphsAuto].
 type Glyphs struct {
-	set int
+	set glyphSet
+
+	// custom holds the marks that replace those of the built-in table. A
+	// Glyphs value never writes into the map it shares with its copies.
+	custom map[Glyph]glyphForms
+}
+
+// A glyphSet says which form of each mark a table draws.
+type glyphSet uint8
+
+const (
+	glyphsAuto glyphSet = iota
+	glyphsUnicode
+	glyphsASCII
+)
+
+// glyphForms are the two forms of one mark.
+type glyphForms struct {
+	unicode, ascii string
 }
 
 // GlyphsAuto returns the default table. It draws the Unicode form of each
@@ -154,13 +223,13 @@ func GlyphsAuto() Glyphs {
 
 // GlyphsUnicode returns the table that always draws the Unicode forms.
 func GlyphsUnicode() Glyphs {
-	return Glyphs{set: 1}
+	return Glyphs{set: glyphsUnicode}
 }
 
 // GlyphsASCII returns the table that always draws the ASCII forms, and
 // lines and blocks in ASCII as well.
 func GlyphsASCII() Glyphs {
-	return Glyphs{set: 2}
+	return Glyphs{set: glyphsASCII}
 }
 
 // WithGlyph returns a copy of the table in which the mark name is drawn as
@@ -171,6 +240,15 @@ func GlyphsASCII() Glyphs {
 //
 //	marks := pterm.GlyphsAuto().WithGlyph(pterm.GlyphError, "×", "x")
 func (g Glyphs) WithGlyph(name Glyph, unicode, ascii string) Glyphs {
+	if name <= 0 || name >= glyphCount {
+		return g
+	}
+
+	custom := make(map[Glyph]glyphForms, len(g.custom)+1)
+	maps.Copy(custom, g.custom)
+	custom[name] = glyphForms{unicode: unicode, ascii: ascii}
+	g.custom = custom
+
 	return g
 }
 
@@ -261,10 +339,179 @@ const (
 	// GlyphSwatch is the color sample in the legend of a chart. Default:
 	// ■ and #.
 	GlyphSwatch
+
+	glyphCount
 )
 
 // String returns the name of the constant in lower case, such as "success",
 // and a text like Glyph(42) for a value that is none of them.
 func (g Glyph) String() string {
-	return ""
+	if g > 0 && g < glyphCount {
+		return glyphNames[g]
+	}
+
+	return fmt.Sprintf("Glyph(%d)", int(g))
+}
+
+// glyphNames are the names of the marks as [Glyph.String] returns them.
+var glyphNames = [glyphCount]string{
+	GlyphSuccess:      "success",
+	GlyphError:        "error",
+	GlyphWarning:      "warning",
+	GlyphInfo:         "info",
+	GlyphDebug:        "debug",
+	GlyphPending:      "pending",
+	GlyphSkipped:      "skipped",
+	GlyphQuestion:     "question",
+	GlyphPointer:      "pointer",
+	GlyphBullet:       "bullet",
+	GlyphBulletSecond: "bullet_second",
+	GlyphBulletThird:  "bullet_third",
+	GlyphSeparator:    "separator",
+	GlyphEllipsis:     "ellipsis",
+	GlyphArrow:        "arrow",
+	GlyphArrowUp:      "arrow_up",
+	GlyphArrowDown:    "arrow_down",
+	GlyphCheckboxOn:   "checkbox_on",
+	GlyphCheckboxOff:  "checkbox_off",
+	GlyphMask:         "mask",
+	GlyphSwatch:       "swatch",
+}
+
+// builtinGlyphs are the default forms of the marks. Every Unicode form is
+// one code point outside the Emoji property, so no terminal swaps in a
+// color emoji, and none is East Asian Wide.
+var builtinGlyphs = [glyphCount]glyphForms{
+	GlyphSuccess:      {"✓", "+"},
+	GlyphError:        {"✗", "x"},
+	GlyphWarning:      {"▲", "!"},
+	GlyphInfo:         {"●", "*"},
+	GlyphDebug:        {"○", "~"},
+	GlyphPending:      {"○", "o"},
+	GlyphSkipped:      {"–", "-"},
+	GlyphQuestion:     {"?", "?"},
+	GlyphPointer:      {"❯", ">"},
+	GlyphBullet:       {"•", "-"},
+	GlyphBulletSecond: {"–", "-"},
+	GlyphBulletThird:  {"·", "-"},
+	GlyphSeparator:    {"·", ","},
+	GlyphEllipsis:     {"…", "..."},
+	GlyphArrow:        {"→", "->"},
+	GlyphArrowUp:      {"↑", "up"},
+	GlyphArrowDown:    {"↓", "down"},
+	GlyphCheckboxOn:   {"◉", "[x]"},
+	GlyphCheckboxOff:  {"○", "[ ]"},
+	GlyphMask:         {"•", "*"},
+	GlyphSwatch:       {"■", "#"},
+}
+
+// form returns the mark name in its ASCII or its Unicode form.
+func (g Glyphs) form(name Glyph, ascii bool) string {
+	if name <= 0 || name >= glyphCount {
+		return ""
+	}
+
+	forms, ok := g.custom[name]
+	if !ok {
+		forms = builtinGlyphs[name]
+	}
+
+	if ascii {
+		return forms.ascii
+	}
+
+	return forms.unicode
+}
+
+// A line names one of the glyphs that draw structure: rules, bars and the
+// parts of a frame. They are not in the [Glyphs] table, because the shape of
+// a frame is not a mark a program replaces; they turn ASCII together with
+// it.
+type line int
+
+const (
+	// lineRule is the hairline of a rule and of the rule under a table
+	// header.
+	lineRule line = iota
+
+	// lineBar is the heavy bar in front of a callout and of an error block.
+	lineBar
+
+	lineCount
+)
+
+// lines are the Unicode and ASCII forms of the structure glyphs.
+var lines = [lineCount]glyphForms{
+	lineRule: {"─", "-"},
+	lineBar:  {"┃", "|"},
+}
+
+// A swatch is one role of a palette: its color on a dark and on a light
+// background. Each color carries the 256-color and the 16-color value that
+// was chosen for it by eye, because the automatic conversion misses the
+// contrast a text color needs on some of them.
+type swatch struct {
+	dark, light color.Color
+}
+
+// ink returns the 24-bit color rgb with the palette entry for 256 colors and
+// the basic color for 16.
+func ink(rgb uint32, index uint8, basic color.Color) color.Color {
+	return color.Hex(rgb).With256(color.Index(index)).With16(basic)
+}
+
+// palette is the built-in palette of [ThemeDark] and [ThemeLight].
+//
+// The grays and the badge text have no basic color: any gray of the 16 is
+// either the body color or unreadable on some terminal theme. Faint and
+// border are drawn dim there and a badge in reverse video, see [look.ink]
+// and [look.apply].
+var palette = [roleCount]swatch{
+	rolePrimary:   {ink(0x9891F8, 105, color.BrightBlue), ink(0x5A4BEB, 62, color.Blue)},
+	roleAccent:    {ink(0x23CEC5, 44, color.Cyan), ink(0x00707A, 23, color.Cyan)},
+	roleSuccess:   {ink(0x6EDF87, 78, color.Green), ink(0x057918, 22, color.Green)},
+	roleWarning:   {ink(0xF4B63D, 214, color.Yellow), ink(0x92600B, 94, color.Yellow)},
+	roleDanger:    {ink(0xFF6276, 204, color.BrightRed), ink(0xD10056, 161, color.Red)},
+	roleInfo:      {ink(0x58B1FF, 75, color.BrightCyan), ink(0x0D6ABB, 25, color.Cyan)},
+	roleCode:      {ink(0xE69AD8, 176, color.BrightMagenta), ink(0xA62BBF, 127, color.Magenta)},
+	roleMuted:     {ink(0xB5B5BB, 249, color.None), ink(0x505357, 239, color.None)},
+	roleFaint:     {ink(0x93959A, 246, color.None), ink(0x63666B, 241, color.None)},
+	roleBorder:    {ink(0x5B5E62, 241, color.None), ink(0xB7B9BB, 250, color.None)},
+	roleBadgeText: {ink(0x080E2C, 16, color.None), ink(0xFFFFFF, 231, color.None)},
+}
+
+// color returns the color of role r on a dark or a light background. With
+// ansi it is the basic color of the role, at every color level.
+func (t Theme) color(r role, dark, ansi bool) color.Color {
+	if r == roleNone || r >= roleCount {
+		return color.None
+	}
+
+	c := palette[r].light
+	if dark {
+		c = palette[r].dark
+	}
+
+	if t.custom&(1<<r) != 0 {
+		c = t.colors[r].Pick(dark)
+	}
+
+	if ansi {
+		return c.Convert(color.Level16)
+	}
+
+	return c
+}
+
+// space returns the distance s of the theme.
+func (t Theme) space(s Space) int {
+	if s <= 0 || s >= spaceCount {
+		return 0
+	}
+
+	if t.spaced&(1<<s) != 0 {
+		return t.spaces[s]
+	}
+
+	return spaceDefaults[s]
 }

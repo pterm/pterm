@@ -1,11 +1,12 @@
-//nolint:revive // stub bodies leave their parameters unused; remove with the implementation
 package pterm
 
 import (
+	"fmt"
 	"io"
 	"sync/atomic"
 
 	"atomicgo.dev/color"
+	"github.com/pterm/pterm/internal/layout"
 )
 
 // A Viewer renders itself for a [Canvas]. Every printer is a Viewer, and
@@ -75,6 +76,31 @@ type Viewer interface {
 type Canvas struct {
 	width int
 	level int
+
+	// look is the look of the output, or nil for the plain one.
+	look *look
+}
+
+// lk returns the look of the canvas.
+func (c Canvas) lk() *look {
+	if c.look == nil {
+		return &plainLook
+	}
+
+	return c.look
+}
+
+// line returns the structure glyph l as the output of this canvas draws it.
+func (c Canvas) line(l line) string {
+	if l < 0 || l >= lineCount {
+		return ""
+	}
+
+	if c.lk().ascii {
+		return lines[l].ascii
+	}
+
+	return lines[l].unicode
 }
 
 // Width returns the number of terminal cells a line may take, or 0 when
@@ -115,27 +141,27 @@ func (c Canvas) WithLevel(level int) Canvas {
 // Unicode or the ASCII form, with the replacements of its [Glyphs] table.
 // A name that is not one of the constants gives "".
 func (c Canvas) Glyph(name Glyph) string {
-	return ""
+	return c.lk().glyphs.form(name, c.lk().ascii)
 }
 
 // Space returns the distance s in terminal cells as the theme of this
 // canvas defines it. On the rail of a [Flow], [SpaceIndent] is 0.
 func (c Canvas) Space(s Space) int {
-	return 0
+	return c.lk().theme.space(s)
 }
 
 // Sprint formats its operands like [fmt.Sprint] and returns them in the
 // color that the theme of this canvas gives tone, reduced to the colors
 // its output shows. It is [Tone.Sprint] for the output you render for.
 func (c Canvas) Sprint(tone Tone, a ...any) string {
-	return ""
+	return c.lk().apply(Style{fg: tone}, fmt.Sprint(a...))
 }
 
 // SprintStyle formats its operands like [fmt.Sprint] and returns them in
 // style, resolved for the output of this canvas. It is [Style.Sprint] for
 // the output you render for.
 func (c Canvas) SprintStyle(style Style, a ...any) string {
-	return ""
+	return c.lk().apply(style, fmt.Sprint(a...))
 }
 
 // Cells returns the number of terminal cells s takes on the output of this
@@ -143,7 +169,7 @@ func (c Canvas) SprintStyle(style Style, a ...any) string {
 // Use it instead of len to measure and pad text; to cut text, use
 // [Canvas.Truncate].
 func (c Canvas) Cells(s string) int {
-	return 0
+	return c.lk().ruler.Width(s)
 }
 
 // Truncate cuts s so that it fits into columns terminal cells and ends
@@ -157,7 +183,11 @@ func (c Canvas) Cells(s string) int {
 // so the line above is right on every canvas. Truncate shortens; it does
 // not wrap and does not pad.
 func (c Canvas) Truncate(s string, columns int) string {
-	return s
+	if columns <= 0 || c.Cells(s) <= columns {
+		return s
+	}
+
+	return c.lk().laid(c.lk().ruler.Truncate(s, columns, c.Glyph(GlyphEllipsis), layout.End))
 }
 
 // An Output is where PTerm prints: a writer for normal output, a writer for
@@ -222,7 +252,11 @@ func (c Canvas) Truncate(s string, columns int) string {
 // write to [os.Stdout] and [os.Stderr], read from [os.Stdin] and detect
 // everything.
 type Output struct {
-	stdout io.Writer
+	set settings
+
+	// shared is the state this output has in common with the outputs
+	// derived from it, or nil for the built-in default output.
+	shared *shared
 }
 
 var defaultOutput atomic.Pointer[Output]
@@ -238,7 +272,10 @@ var defaultOutput atomic.Pointer[Output]
 // documentation, or pin the output as "Testing" at [Output] shows. A nil w
 // discards what is printed.
 func New(w io.Writer) *Output {
-	return &Output{stdout: w}
+	return &Output{
+		set:    settings{stdout: w, hasStdout: true, stderr: w, hasStderr: true},
+		shared: &shared{},
+	}
 }
 
 // Default returns the output used by the package-level functions, by
@@ -272,7 +309,7 @@ func SetDefault(o *Output) {
 // keeps every setting, such as the theme. What depends on the writer is
 // detected again for w. A nil w discards what is written there.
 func (o *Output) WithStdout(w io.Writer) *Output {
-	return o
+	return o.derive(func(set *settings) { set.stdout, set.hasStdout = w, true })
 }
 
 // WithStderr returns an Output that writes [Warning], [Error], [Fatal] and
@@ -281,7 +318,7 @@ func (o *Output) WithStdout(w io.Writer) *Output {
 // either never tears a live printer, and both join the rail of an open
 // [Flow]. A nil w discards what is written there.
 func (o *Output) WithStderr(w io.Writer) *Output {
-	return o
+	return o.derive(func(set *settings) { set.stderr, set.hasStderr = w, true })
 }
 
 // WithStdin returns an Output whose prompts read keys from r. Prompts are
@@ -291,7 +328,7 @@ func (o *Output) WithStderr(w io.Writer) *Output {
 // it one after the other. With a nil r an interactive prompt returns
 // [ErrInputClosed].
 func (o *Output) WithStdin(r io.Reader) *Output {
-	return o
+	return o.derive(func(set *settings) { set.stdin, set.hasStdin = r, true })
 }
 
 // WithLiveOnStderr returns an Output that draws live printers and prompts
@@ -299,7 +336,7 @@ func (o *Output) WithStdin(r io.Reader) *Output {
 // program whose stdout carries data for a pipe: the spinner stays visible
 // and stdout stays clean. The default is false.
 func (o *Output) WithLiveOnStderr(on bool) *Output {
-	return o
+	return o.derive(func(set *settings) { set.liveOnStderr = on })
 }
 
 // WithTheme returns an Output that colors with t. The variables
@@ -307,7 +344,7 @@ func (o *Output) WithLiveOnStderr(on bool) *Output {
 // [Output.WithEnvLook] is false. WithTheme(ThemeAuto()) restores the
 // default.
 func (o *Output) WithTheme(t Theme) *Output {
-	return o
+	return o.derive(func(set *settings) { set.theme = t })
 }
 
 // WithGlyphs returns an Output that draws its marks from the table g. The
@@ -317,7 +354,7 @@ func (o *Output) WithTheme(t Theme) *Output {
 //
 //	ascii := pterm.Default().WithGlyphs(pterm.GlyphsASCII())
 func (o *Output) WithGlyphs(g Glyphs) *Output {
-	return o
+	return o.derive(func(set *settings) { set.glyphs = g })
 }
 
 // WithEnvLook returns an Output that, with on set to false, ignores the
@@ -326,7 +363,7 @@ func (o *Output) WithGlyphs(g Glyphs) *Output {
 // last word on theme and glyphs. Set it to false for brand output that
 // must not change, and in tests.
 func (o *Output) WithEnvLook(on bool) *Output {
-	return o
+	return o.derive(func(set *settings) { set.noEnvLook = !on })
 }
 
 // WithColorLevel returns an Output that uses the color level level instead
@@ -344,19 +381,23 @@ func (o *Output) WithEnvLook(on bool) *Output {
 // that names the level, color.ParseLevel reads "none", "mono", "16", "256"
 // and "truecolor". [Output.WithColorLevelAuto] goes back to detection.
 func (o *Output) WithColorLevel(level color.Level) *Output {
-	return o
+	return o.derive(func(set *settings) { set.level, set.hasLevel = min(level, color.LevelTrueColor), true })
 }
 
 // WithColorLevelAuto returns an Output that detects its color level again,
 // from the writer and the environment. It undoes [Output.WithColorLevel].
 func (o *Output) WithColorLevelAuto() *Output {
-	return o
+	return o.derive(func(set *settings) { set.level, set.hasLevel = color.LevelNone, false })
 }
 
 // WithMode returns an Output that is interactive or static as m says,
 // instead of detecting it. [ModeAuto] restores detection.
 func (o *Output) WithMode(m Mode) *Output {
-	return o
+	if m < ModeAuto || m > ModeStatic {
+		return o.derive(func(*settings) {})
+	}
+
+	return o.derive(func(set *settings) { set.mode = m })
 }
 
 // WithWidth returns an Output whose printers lay out for columns terminal
@@ -365,27 +406,27 @@ func (o *Output) WithMode(m Mode) *Output {
 // or PTERM_WIDTH. The width is for layout only: redrawing live printers
 // always goes by the real size of the terminal.
 func (o *Output) WithWidth(columns int) *Output {
-	return o
+	return o.derive(func(set *settings) { set.width = max(columns, 0) })
 }
 
 // WithHeight returns an Output that assumes a terminal of rows rows, for
 // what depends on the height: the rows a prompt may take and a fullscreen
 // [Area]. 0 is the default: the height of the terminal.
 func (o *Output) WithHeight(rows int) *Output {
-	return o
+	return o.derive(func(set *settings) { set.height = max(rows, 0) })
 }
 
 // WithEastAsianWidth returns an Output that counts characters of ambiguous
 // width as two columns wide when on is true, as East Asian terminals draw
 // them. The default is false.
 func (o *Output) WithEastAsianWidth(on bool) *Output {
-	return o
+	return o.derive(func(set *settings) { set.eastAsian = on })
 }
 
 // WithDebug returns an Output on which [Debug] prints when on is true. The
 // default is false. Wire it to a flag like --verbose.
 func (o *Output) WithDebug(on bool) *Output {
-	return o
+	return o.derive(func(set *settings) { set.debug = on })
 }
 
 // WithQuiet returns an Output that, with on set to true, prints only what
@@ -407,14 +448,14 @@ func (o *Output) WithDebug(on bool) *Output {
 // prints: without animation and without asking. Quiet decides what it
 // prints. A quiet output on a terminal is still interactive.
 func (o *Output) WithQuiet(on bool) *Output {
-	return o
+	return o.derive(func(set *settings) { set.quiet = on })
 }
 
 // WithKeyMap returns an Output whose prompts use the key bindings k unless
 // a prompt sets its own with WithKeyMap. The zero [KeyMap] restores the
 // default bindings.
 func (o *Output) WithKeyMap(k KeyMap) *Output {
-	return o
+	return o.derive(func(set *settings) { set.keys = k })
 }
 
 // WithSignalReraise returns an Output that, with on set to false, leaves
@@ -438,14 +479,14 @@ func (o *Output) WithKeyMap(k KeyMap) *Output {
 // inside Show. Ending the program is then up to its own code. See
 // "Signals, cancel, timeout and interrupt" in the package documentation.
 func (o *Output) WithSignalReraise(on bool) *Output {
-	return o
+	return o.derive(func(set *settings) { set.noReraise = !on })
 }
 
 // WithExit returns an Output on which [Fatal] ends the program by calling
 // exit instead of [os.Exit]. Fatal passes the exit code 1. Tests use it to
 // keep the process alive. A nil exit restores os.Exit.
 func (o *Output) WithExit(exit func(code int)) *Output {
-	return o
+	return o.derive(func(set *settings) { set.exit = exit })
 }
 
 // Width returns the width a printer has on this output right now, in
@@ -455,24 +496,31 @@ func (o *Output) WithExit(exit func(code int)) *Output {
 // cut. The value is a snapshot: a resize or a flow of another goroutine
 // changes it.
 func (o *Output) Width() int {
-	return 0
+	t := o.target(streamOut)
+
+	return t.canvas().width
 }
 
 // Height returns the height of the terminal in rows, or 0 when it is
 // unknown.
 func (o *Output) Height() int {
-	return 0
+	t := o.target(streamOut)
+	if t.set.height > 0 {
+		return t.set.height
+	}
+
+	return t.rows
 }
 
 // Interactive reports whether live printers animate and prompts ask on
 // this output. See [Mode].
 func (o *Output) Interactive() bool {
-	return false
+	return o.target(o.liveStream()).live
 }
 
 // ColorLevel returns the color level this output prints with.
 func (o *Output) ColorLevel() color.Level {
-	return color.LevelNone
+	return o.target(streamOut).look.level
 }
 
 // Canvas returns the canvas of this output as it is right now: its width,
@@ -481,7 +529,9 @@ func (o *Output) ColorLevel() color.Level {
 //
 //	got := quota.View(out.Canvas().WithWidth(40))
 func (o *Output) Canvas() Canvas {
-	return Canvas{}
+	t := o.target(streamOut)
+
+	return t.canvas()
 }
 
 // Err returns the first error that a write to the writers of this output
@@ -489,48 +539,73 @@ func (o *Output) Canvas() Canvas {
 // goes on after an error; check Err once at the end of a program that
 // must know whether its output arrived.
 func (o *Output) Err() error {
-	return nil
+	_, sh := o.state()
+
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+
+	return sh.err
 }
 
 // Print formats its operands like [fmt.Print] and prints them on the
 // output. An operand that is a [Viewer], such as a table or a chip, is
 // rendered for this output at its width. While live printers are running
 // on the output, the text appears above them.
-func (o *Output) Print(a ...any) {}
+func (o *Output) Print(a ...any) {
+	o.print(func(operands []any) string { return fmt.Sprint(operands...) }, a)
+}
 
 // Println formats its operands like [fmt.Println] and prints them on the
 // output. It renders Viewers like [Output.Print] does, so out.Println(v)
 // is how a printer v is printed on an output other than the default.
-func (o *Output) Println(a ...any) {}
+func (o *Output) Println(a ...any) {
+	o.print(func(operands []any) string { return fmt.Sprintln(operands...) }, a)
+}
 
 // Printf formats like [fmt.Printf] and prints the result on the output. A
 // Viewer under the verb %v or %s is rendered like in [Output.Print].
-func (o *Output) Printf(format string, a ...any) {}
+func (o *Output) Printf(format string, a ...any) {
+	o.print(func(operands []any) string { return fmt.Sprintf(format, operands...) }, a)
+}
 
 // Write prints p on the output as normal text, which makes an Output an
 // [io.Writer] for packages that print by themselves, such as log. The text
 // stays intact around live printers and joins the rail of an open [Flow].
 // Write returns the error of the underlying writer.
 func (o *Output) Write(p []byte) (n int, err error) {
-	return len(p), nil
+	t := o.target(streamOut)
+	if t.set.quiet {
+		return len(p), nil
+	}
+
+	n, err = t.sw.Write(p)
+	t.shared.fail(err)
+
+	return n, err
 }
 
 // Print formats its operands like [fmt.Print] and prints them on the
 // default output. An operand that is a [Viewer], such as a table, a chip
 // or a badge, is rendered at the width of the output. See [Output.Print].
-func Print(a ...any) {}
+func Print(a ...any) {
+	Default().Print(a...)
+}
 
 // Println formats its operands like [fmt.Println] and prints them on the
 // default output. An operand that is a [Viewer], such as a table, a chip
 // or a badge, is rendered at the width of the output.
 //
 //	pterm.Println("api", pterm.NewChip("running").WithTone(pterm.ToneSuccess))
-func Println(a ...any) {}
+func Println(a ...any) {
+	Default().Println(a...)
+}
 
 // Printf formats like [fmt.Printf] and prints the result on the default
 // output. A [Viewer] under the verb %v or %s is rendered at the width of
 // the output.
-func Printf(format string, a ...any) {}
+func Printf(format string, a ...any) {
+	Default().Printf(format, a...)
+}
 
 // A Mode says whether an output is interactive or static.
 //
@@ -565,5 +640,14 @@ const (
 // String returns the name of the constant in lower case, such as "static",
 // and a text like Mode(42) for a value that is none of them.
 func (m Mode) String() string {
-	return ""
+	switch m {
+	case ModeAuto:
+		return "auto"
+	case ModeInteractive:
+		return "interactive"
+	case ModeStatic:
+		return "static"
+	}
+
+	return fmt.Sprintf("Mode(%d)", int(m))
 }

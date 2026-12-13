@@ -1,7 +1,10 @@
-//nolint:revive // stub bodies leave their parameters unused; remove with the implementation
 package pterm
 
-import "atomicgo.dev/color"
+import (
+	"fmt"
+
+	"atomicgo.dev/color"
+)
 
 // A Tone names a color by its role, not by its hue. The output's [Theme]
 // turns a tone into a color when something is printed, so the same program
@@ -38,7 +41,8 @@ type Tone struct {
 type role uint8
 
 const (
-	rolePrimary role = iota + 1
+	roleNone role = iota
+	rolePrimary
 	roleAccent
 	roleSuccess
 	roleWarning
@@ -49,7 +53,26 @@ const (
 	roleFaint
 	roleBorder
 	roleBadgeText
+
+	roleCount
 )
+
+// roleNames are the names of the roles as [Tone.String] returns them and as
+// PTERM_THEME_<TONE> takes them in upper case.
+var roleNames = [roleCount]string{
+	roleNone:      "default",
+	rolePrimary:   "primary",
+	roleAccent:    "accent",
+	roleSuccess:   "success",
+	roleWarning:   "warning",
+	roleDanger:    "danger",
+	roleInfo:      "info",
+	roleCode:      "code",
+	roleMuted:     "muted",
+	roleFaint:     "faint",
+	roleBorder:    "border",
+	roleBadgeText: "badge_text",
+}
 
 // The tones every theme defines. They are variables because a struct
 // cannot be a constant. Treat them as constants: a program must not assign
@@ -130,7 +153,15 @@ func FixedTone(c color.Color) Tone {
 // [FixedTone] as the color module writes it, such as "#7c5cff". The role
 // names are the ones PTERM_THEME_<TONE> takes in upper case.
 func (t Tone) String() string {
-	return ""
+	if t.role != roleNone && t.role < roleCount {
+		return roleNames[t.role]
+	}
+
+	if t.fixed == color.None {
+		return roleNames[roleNone]
+	}
+
+	return t.fixed.String()
 }
 
 // Sprint formats its operands like [fmt.Sprint] and returns the result in
@@ -141,13 +172,13 @@ func (t Tone) String() string {
 // printed, but a theme of its own does not reach the string any more. In a
 // [Viewer], which can be rendered for any output, use [Canvas.Sprint].
 func (t Tone) Sprint(a ...any) string {
-	return ""
+	return Default().Canvas().Sprint(t, a...)
 }
 
 // Sprintf formats like [fmt.Sprintf] and returns the result in the tone's
 // color, see [Tone.Sprint].
 func (t Tone) Sprintf(format string, a ...any) string {
-	return ""
+	return Default().Canvas().Sprint(t, fmt.Sprintf(format, a...))
 }
 
 // A Style is a foreground tone, a background tone and text attributes. Use
@@ -165,6 +196,8 @@ func (t Tone) Sprintf(format string, a ...any) string {
 // The zero Style changes nothing: default colors, no attributes.
 type Style struct {
 	fg, bg Tone
+
+	bold, italic, underline, strike, reverse bool
 }
 
 // NewStyle returns a style with the foreground tone foreground, the default
@@ -190,30 +223,40 @@ func (s Style) WithBackground(tone Tone) Style {
 
 // WithBold returns a copy of the style with bold text switched on or off.
 func (s Style) WithBold(on bool) Style {
+	s.bold = on
+
 	return s
 }
 
 // WithItalic returns a copy of the style with italic text switched on or
 // off.
 func (s Style) WithItalic(on bool) Style {
+	s.italic = on
+
 	return s
 }
 
 // WithUnderline returns a copy of the style with underlined text switched
 // on or off.
 func (s Style) WithUnderline(on bool) Style {
+	s.underline = on
+
 	return s
 }
 
 // WithStrikethrough returns a copy of the style with struck-through text
 // switched on or off.
 func (s Style) WithStrikethrough(on bool) Style {
+	s.strike = on
+
 	return s
 }
 
 // WithReverse returns a copy of the style with foreground and background
 // swapped when on is true.
 func (s Style) WithReverse(on bool) Style {
+	s.reverse = on
+
 	return s
 }
 
@@ -224,37 +267,37 @@ func (s Style) WithReverse(on bool) Style {
 // output with fewer colors reduces or removes them when the string is
 // printed. In a [Viewer], use [Canvas.SprintStyle].
 func (s Style) Sprint(a ...any) string {
-	return ""
+	return Default().Canvas().SprintStyle(s, a...)
 }
 
 // Sprintf formats like [fmt.Sprintf] and returns the result in this style,
 // see [Style.Sprint].
 func (s Style) Sprintf(format string, a ...any) string {
-	return ""
+	return Default().Canvas().SprintStyle(s, fmt.Sprintf(format, a...))
 }
 
 // Bold formats its operands like [fmt.Sprint] and returns the result in
 // bold. An output without styling prints the text plain.
 func Bold(a ...any) string {
-	return ""
+	return Style{bold: true}.Sprint(a...)
 }
 
 // Italic formats its operands like [fmt.Sprint] and returns the result in
 // italics.
 func Italic(a ...any) string {
-	return ""
+	return Style{italic: true}.Sprint(a...)
 }
 
 // Underline formats its operands like [fmt.Sprint] and returns the result
 // underlined.
 func Underline(a ...any) string {
-	return ""
+	return Style{underline: true}.Sprint(a...)
 }
 
 // Strikethrough formats its operands like [fmt.Sprint] and returns the
 // result struck through.
 func Strikethrough(a ...any) string {
-	return ""
+	return Style{strike: true}.Sprint(a...)
 }
 
 // Primary formats its operands like [fmt.Sprint] and returns the result in
@@ -266,13 +309,13 @@ func Strikethrough(a ...any) string {
 // [Success], [Warning] and [Info] are the status printers. Write
 // pterm.ToneSuccess.Sprint("ok") for those.
 func Primary(a ...any) string {
-	return ""
+	return TonePrimary.Sprint(a...)
 }
 
 // Accent formats its operands like [fmt.Sprint] and returns the result in
 // [ToneAccent]. It is short for ToneAccent.Sprint.
 func Accent(a ...any) string {
-	return ""
+	return ToneAccent.Sprint(a...)
 }
 
 // Code formats its operands like [fmt.Sprint] and returns the result in
@@ -281,20 +324,20 @@ func Accent(a ...any) string {
 //
 //	pterm.Info.Println("Run", pterm.Code("acme login"), "first")
 func Code(a ...any) string {
-	return ""
+	return ToneCode.Sprint(a...)
 }
 
 // Muted formats its operands like [fmt.Sprint] and returns the result in
 // [ToneMuted], the tone of quieter text. It is short for ToneMuted.Sprint.
 func Muted(a ...any) string {
-	return ""
+	return ToneMuted.Sprint(a...)
 }
 
 // Faint formats its operands like [fmt.Sprint] and returns the result in
 // [ToneFaint], the tone of the least important text. It is short for
 // ToneFaint.Sprint.
 func Faint(a ...any) string {
-	return ""
+	return ToneFaint.Sprint(a...)
 }
 
 // Link returns text as a hyperlink to url. Terminals that support
@@ -303,5 +346,5 @@ func Faint(a ...any) string {
 // is empty or equal to url. The text may be styled, and may hold a link of
 // its own, which keeps its target.
 func Link(text, url string) string {
-	return ""
+	return Default().link(text, url)
 }

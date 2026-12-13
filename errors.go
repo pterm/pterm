@@ -1,4 +1,3 @@
-//nolint:revive // stub bodies leave their parameters unused; remove with the implementation
 package pterm
 
 import "errors"
@@ -65,5 +64,33 @@ var (
 // same way, so a package can give hints without importing PTerm. The
 // outermost hint wins.
 func ErrorWithHint(err error, hint string) error {
-	return err
+	if err == nil {
+		return nil
+	}
+
+	return &hinted{err: err, hint: hint}
+}
+
+// hinted is an error with a hint for the reader.
+type hinted struct {
+	err  error
+	hint string
+}
+
+func (h *hinted) Error() string { return h.err.Error() }
+
+func (h *hinted) Unwrap() error { return h.err }
+
+// Hint returns the hint, which is how the error block finds it.
+func (h *hinted) Hint() string { return h.hint }
+
+// hintOf returns the outermost hint in the chain of err, or "".
+func hintOf(err error) string {
+	var carrier interface{ Hint() string }
+
+	if errors.As(err, &carrier) {
+		return carrier.Hint()
+	}
+
+	return ""
 }
