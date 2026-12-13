@@ -382,7 +382,7 @@ select_examples() {
 		while IFS= read -r main; do
 			rel="${main#"${source_dir}/_examples/"}"
 			printf '%s\n' "${rel%/main.go}"
-		done < <(find "${source_dir}/_examples/${sel}" -mindepth 0 -name main.go -path '*/_examples/*/*/main.go')
+		done < <(find "${source_dir}/_examples/${sel}" -mindepth 0 -name main.go -path '*/_examples/*/*/main.go' 2>/dev/null)
 	done | sort -u
 }
 
