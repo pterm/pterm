@@ -3,7 +3,6 @@ package pterm
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/pterm/pterm/internal/layout"
 )
@@ -149,10 +148,8 @@ func content(c Canvas, v any, hint string, width int) string {
 	switch v := v.(type) {
 	case string:
 		text = v
-	case time.Duration:
-		text = durationValue(v)
 	default:
-		text = fmt.Sprint(operand(c, v))
+		text = valueText(operand(c, v))
 	}
 
 	return fitText(c, withHint(c, c.clean(text), hint, 0), width)
@@ -220,52 +217,6 @@ func hintBehind(c Canvas, text, hint string) string {
 	}
 
 	return first
-}
-
-// durationValue returns d the way a value column writes a duration: 850ms,
-// 3.2s below ten seconds, 42s, 1m 12s, 1h 4m, 4d 6h, and without a second
-// part that is zero, as in 12h or 4d. Below a millisecond it is Go's own
-// form, such as 0s or 500µs. Like the time of a finished spinner it cuts
-// and does not round.
-func durationValue(d time.Duration) string {
-	if d < 0 {
-		// The negation of the smallest duration overflows to itself; one
-		// nanosecond less does not matter at that size.
-		return "-" + durationValue(-max(d, -time.Duration(1<<63-1)))
-	}
-
-	pair := func(big, small int64, bigUnit, smallUnit string) string {
-		if small == 0 {
-			return fmt.Sprintf("%d%s", big, bigUnit)
-		}
-
-		return fmt.Sprintf("%d%s %d%s", big, bigUnit, small, smallUnit)
-	}
-
-	const day = 24 * time.Hour
-
-	switch {
-	case d < time.Millisecond:
-		return d.String()
-	case d < time.Second:
-		return fmt.Sprintf("%dms", d.Milliseconds())
-	case d < 10*time.Second:
-		tenths := d / (100 * time.Millisecond)
-		if tenths%10 == 0 {
-			return fmt.Sprintf("%ds", tenths/10)
-		}
-
-		return fmt.Sprintf("%d.%ds", tenths/10, tenths%10)
-
-	case d < time.Minute:
-		return fmt.Sprintf("%ds", d/time.Second)
-	case d < time.Hour:
-		return pair(int64(d/time.Minute), int64(d%time.Minute/time.Second), "m", "s")
-	case d < day:
-		return pair(int64(d/time.Hour), int64(d%time.Hour/time.Minute), "h", "m")
-	}
-
-	return pair(int64(d/day), int64(d%day/time.Hour), "d", "h")
 }
 
 // tabStop is the distance between the tab stops of indented text.

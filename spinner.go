@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -340,27 +339,6 @@ func joinHint(parts ...string) string {
 	}
 
 	return strings.Join(kept, ", ")
-}
-
-// durationText returns d the way PTerm writes a time that passed: 850ms,
-// 3.2s below ten seconds, 42s, 1m 12s, 1h 4m. It cuts and does not round,
-// so a time never reads longer than it was.
-func durationText(d time.Duration) string {
-	switch {
-	case d < time.Second:
-		return strconv.FormatInt(d.Milliseconds(), 10) + "ms"
-	case d < 10*time.Second:
-		tenths := d / (100 * time.Millisecond)
-
-		return fmt.Sprintf("%d.%ds", tenths/10, tenths%10)
-
-	case d < time.Minute:
-		return fmt.Sprintf("%ds", d/time.Second)
-	case d < time.Hour:
-		return fmt.Sprintf("%dm %ds", d/time.Minute, d%time.Minute/time.Second)
-	}
-
-	return fmt.Sprintf("%dh %dm", d/time.Hour, d%time.Hour/time.Minute)
 }
 
 // update replaces the text of the running line.

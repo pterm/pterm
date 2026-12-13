@@ -649,7 +649,7 @@ func (i *inspector) write(b *strings.Builder, v reflect.Value, depth int) {
 		return
 
 	case v.Type() == durationType:
-		b.WriteString(durationValue(time.Duration(v.Int())))
+		b.WriteString(durationCell(time.Duration(v.Int())))
 
 		return
 

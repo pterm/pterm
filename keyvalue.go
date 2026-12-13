@@ -42,7 +42,8 @@ func NewKeyValue(pairs []Pair) KeyValue {
 }
 
 // NewKeyValueFromMap returns a key-value list with one row for each entry
-// of m, sorted by key. Keys are formatted like [fmt.Sprint] does, values
+// of m, sorted by key. Keys are formatted like [fmt.Sprint] does, a
+// [time.Duration] like 1m 12s, and values
 // are content operands like [Pair].Value. A value of "" is an empty value
 // and nil reads <nil>; neither makes the row a note.
 func NewKeyValueFromMap[K cmp.Ordered, V any](m map[K]V) KeyValue {
@@ -62,7 +63,7 @@ func NewKeyValueFromMap[K cmp.Ordered, V any](m map[K]V) KeyValue {
 
 	pairs := make([]Pair, len(entries))
 	for i, e := range entries {
-		pairs[i] = Pair{Key: fmt.Sprint(e.key), Value: dataValue(e.value)}
+		pairs[i] = Pair{Key: valueText(e.key), Value: dataValue(e.value)}
 	}
 
 	return KeyValue{pairs: pairs}

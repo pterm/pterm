@@ -326,16 +326,16 @@ func TestNewTableFromStructs(t *testing.T) {
 		hidden int
 	}
 
-	services := []service{{Name: "api", Uptime: 72 * time.Hour, Port: 8080, hidden: 1}, {Name: "worker", Uptime: 5 * time.Minute, Port: 9090}}
+	services := []service{{Name: "api", Uptime: 102 * time.Hour, Port: 8080, hidden: 1}, {Name: "worker", Uptime: 5 * time.Minute, Port: 9090}}
 
-	want := "NAME     UP FOR    PORT\n───────────────────────\napi      72h0m0s   8080\nworker   5m0s      9090"
+	want := "NAME     UP FOR   PORT\n──────────────────────\napi      4d 6h    8080\nworker   5m       9090"
 	if got := NewTableFromStructs(services).View(Canvas{}); got != want {
 		t.Errorf("table from structs:\n%s\nwant:\n%s", got, want)
 	}
 
 	// A nil pointer is a row of empty cells, which is an empty line.
 	pointers := []*service{{Name: "api", Uptime: time.Hour, Port: 1}, nil}
-	if got, want := NewTableFromStructs(pointers).View(Canvas{}), "NAME   UP FOR   PORT\n────────────────────\napi    1h0m0s      1\n"; got != want {
+	if got, want := NewTableFromStructs(pointers).View(Canvas{}), "NAME   UP FOR   PORT\n────────────────────\napi        1h      1\n"; got != want {
 		t.Errorf("table from pointers with a nil one:\n%q\nwant:\n%q", got, want)
 	}
 
@@ -345,6 +345,11 @@ func TestNewTableFromStructs(t *testing.T) {
 
 	if got, want := NewTableFromStructs([]int{3, 14}).View(Canvas{}), "VALUE\n─────\n    3\n   14"; got != want {
 		t.Errorf("table from values that are no structs:\n%s\nwant:\n%s", got, want)
+	}
+
+	durations := []time.Duration{12 * time.Hour, 72 * time.Second, 0}
+	if got, want := NewTableFromStructs(durations).View(Canvas{}), "VALUE\n──────\n12h\n1m 12s\n0s"; got != want {
+		t.Errorf("table from durations:\n%s\nwant:\n%s", got, want)
 	}
 
 	if got := NewTableFromStructs([]struct{ a int }{{1}}).View(Canvas{}); got != "" {

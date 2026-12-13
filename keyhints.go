@@ -1,7 +1,6 @@
 package pterm
 
 import (
-	"fmt"
 	"io"
 	"strings"
 )
@@ -132,7 +131,7 @@ func pairParts(c Canvas, p Pair) (key, value string, ok bool) {
 	case isViewer:
 		value = strings.ReplaceAll(viewer.View(c.WithWidth(0)), "\n", " ")
 	default:
-		value = c.lk().cleanLine(fmt.Sprint(operand(c, v)))
+		value = c.lk().cleanLine(valueText(operand(c, v)))
 	}
 
 	return key, value, key != "" || value != ""

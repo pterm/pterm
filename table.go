@@ -190,7 +190,8 @@ func NewTableFromCSV(r io.Reader) (Table, error) {
 // T is a struct or a pointer to a struct; a nil pointer gives a row of
 // empty cells, and any other T a single column named Value. The header of a column is
 // the field name, or the name in the field's pterm tag. A field tagged
-// `pterm:"-"` gets no column. Values are formatted like [fmt.Sprint] does.
+// `pterm:"-"` gets no column. Values are formatted like [fmt.Sprint] does,
+// except a [time.Duration], which reads 4d, 12h or 1m 12s.
 //
 //	type service struct {
 //		Name   string
@@ -987,7 +988,7 @@ func structRows(elem reflect.Type, rows reflect.Value) [][]string {
 		out = append(out, []string{"Value"})
 
 		for i := range rows.Len() {
-			out = append(out, []string{fmt.Sprint(rows.Index(i).Interface())})
+			out = append(out, []string{valueText(rows.Index(i).Interface())})
 		}
 
 		return out
@@ -1038,7 +1039,7 @@ func structRows(elem reflect.Type, rows reflect.Value) [][]string {
 		}
 
 		for k, f := range fields {
-			row[k] = fmt.Sprint(value.Field(f).Interface())
+			row[k] = valueText(value.Field(f).Interface())
 		}
 
 		out = append(out, row)

@@ -108,12 +108,12 @@ func ExampleNewTableFromStructs() {
 	pterm.NewTableFromStructs(services).WithBorder(pterm.BorderRounded).Render()
 
 	// Output:
-	// ╭────────┬─────────┬──────╮
-	// │ NAME   │ UP FOR  │ PORT │
-	// ├────────┼─────────┼──────┤
-	// │ api    │ 72h0m0s │ 8080 │
-	// │ worker │ 5m0s    │ 9090 │
-	// ╰────────┴─────────┴──────╯
+	// ╭────────┬────────┬──────╮
+	// │ NAME   │ UP FOR │ PORT │
+	// ├────────┼────────┼──────┤
+	// │ api    │     3d │ 8080 │
+	// │ worker │     5m │ 9090 │
+	// ╰────────┴────────┴──────╯
 }
 
 func ExampleTable_WriteTo() {

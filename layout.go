@@ -88,7 +88,7 @@ func (b Border) String() string {
 //
 // A [Viewer] renders itself for c, and a line it makes too wide is cut with
 // an ellipsis, so the frame around it stays whole. Any other value is
-// formatted like [fmt.Sprint], cleaned as caller text, and wrapped at word
+// formatted like [valueText], cleaned as caller text, and wrapped at word
 // boundaries where it is too wide. A value of this package that cannot be
 // content, such as a spinner, shows as a text that says so, and a nil
 // pointer as <nil>.
@@ -103,7 +103,7 @@ func block(c Canvas, v any) string {
 	if ok {
 		text = "%!v(" + text + " is not a Viewer)"
 	} else {
-		text = c.clean(fmt.Sprint(v))
+		text = c.clean(valueText(v))
 	}
 
 	if width > 0 && c.Cells(text) > width {

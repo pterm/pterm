@@ -15,7 +15,7 @@ type widthViewer struct{}
 
 func (widthViewer) View(c Canvas) string { return fmt.Sprintf("[%d]", c.Width()) }
 
-func TestDurationValue(t *testing.T) {
+func TestDurationCell(t *testing.T) {
 	tests := []struct {
 		in   time.Duration
 		want string
@@ -42,8 +42,8 @@ func TestDurationValue(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		if got := durationValue(tt.in); got != tt.want {
-			t.Errorf("durationValue(%d) = %q; want %q", int64(tt.in), got, tt.want)
+		if got := durationCell(tt.in); got != tt.want {
+			t.Errorf("durationCell(%d) = %q; want %q", int64(tt.in), got, tt.want)
 		}
 	}
 }
