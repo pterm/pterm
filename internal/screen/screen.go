@@ -302,21 +302,41 @@ func (s *screen) write(w *Writer, p []byte) (int, error) {
 
 	// The regions take the rows below the last complete line, and a
 	// decorator needs the whole line to wrap it. An unfinished line waits.
-	s.pending = append(s.pending, p...)
-
 	s.holder = w
 
-	end := bytes.LastIndexByte(s.pending, '\n') + 1
-	if end == 0 {
+	var rest []byte
+
+	lines := s.pending
+
+	switch end := bytes.LastIndexByte(p, '\n') + 1; {
+	case end > 0:
+		lines = append(lines, p[:end]...)
+		rest = p[end:]
+
+	case len(s.pending)+len(p) <= maxPending:
+		s.pending = append(s.pending, p...)
+
 		return len(p), nil
+
+	default:
+		// This is no line any more. It leaves as if it had ended here.
+		lines = append(append(lines, p...), '\n')
 	}
 
 	before := s.style
-	block := s.contain(w, s.pending[:end])
-	s.pending = bytes.Clone(s.pending[end:])
+	s.pending = nil
+	err := s.emit(w, s.contain(w, lines), before)
 
-	return len(p), s.emit(w, block, before)
+	// Nothing refers to the bytes of the lines any more, so what follows
+	// them reuses their memory.
+	s.pending = lines[:0]
+	s.pending = append(s.pending, rest...)
+
+	return len(p), err
 }
+
+// maxPending is the longest unfinished line that waits for its newline.
+const maxPending = 64 << 10
 
 // contain returns lines, which are complete lines of normal output, in a
 // form that starts and ends in no style: under decorators every line laid
