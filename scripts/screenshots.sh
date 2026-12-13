@@ -26,6 +26,7 @@ usage() {
 		Usage: $(basename "$0") [--capture] [options]
 		       $(basename "$0") --sheet <printer> --before <dir> --after <dir> --out <file>
 		       $(basename "$0") --contact <file> --dir <dir> --printers <a,b,...> [--title <text>]
+		       $(basename "$0") --sheets --after <dir> [--before <dir>] --out <dir>
 
 		Renders the examples in <source>/_examples/<printer>/<example>/ to images and
 		composes them into sheets for review.
@@ -70,6 +71,9 @@ usage() {
 		  --capture                Render examples into the --out directory (default)
 		  --sheet <printer>        Compose a before/after sheet for one printer
 		  --contact <file>         Compose a contact sheet of several printers
+		  --sheets                 Compose every sheet of a capture into the --out
+		                           directory: contact[-<variant>].png per color mode
+		                           and, with --before, sheet-<printer>.png per printer
 
 		Capture options:
 		  --source <dir>           Tree that holds _examples/ (default: this repo)
@@ -95,12 +99,12 @@ usage() {
 		                           when vhs, ttyd or ffmpeg is missing
 
 		Sheet and contact options:
-		  --before <dir>           Capture directory shown on the left
+		  --before <dir>           Capture directory shown on the left (the baseline)
 		  --after <dir>            Capture directory shown on the right
 		  --dir <dir>              Capture directory for a contact sheet
 		  --printers <a,b,...>     Printers on a contact sheet, in order
 		  --title <text>           Heading of a contact sheet
-		  --out <file>             Image to write
+		  --out <file|dir>         Image to write, or the directory for --sheets
 
 		Options:
 		  -h, --help               Show this help
@@ -492,63 +496,50 @@ tile() {
 	fi
 }
 
-sheet() {
-	need magick
-	[[ -n $before_dir && -n $after_dir ]] || die 'A sheet needs --before <dir> and --after <dir>'
-	[[ -n $out_file ]] || die 'Missing --out <file>'
-
-	local tmp example theme
+# sheet_one <printer> <before dir> <after dir> <out file> composes the
+# before/after sheet of one printer: a row per example, dark above light.
+sheet_one() {
+	local printer="$1" before="$2" after="$3" out="$4" tmp="${work_dir}/sheet" example theme
 	local -a names=() rows=()
-	work_dir="$(mktemp -d)"
-	trap 'rm -rf "${work_dir}"' EXIT
-	tmp="${work_dir}"
-	font="$(label_font)"
+	mkdir -p "${tmp}"
 
 	mapfile -t names < <(
-		find "${before_dir}/${sheet_printer}" "${after_dir}/${sheet_printer}" -name '*.dark.png' 2>/dev/null |
+		find "${before}/${printer}" "${after}/${printer}" -name '*.dark.png' 2>/dev/null |
 			sed 's#.*/##; s#\.dark\.png$##' | sort -u
 	)
-	((${#names[@]} > 0)) || die "No captures of ${sheet_printer} in ${before_dir} or ${after_dir}"
+	((${#names[@]} > 0)) || die "No captures of ${printer} in ${before} or ${after}"
 
-	section 'sheet' "${sheet_printer}, ${#names[@]} examples"
 	for example in "${names[@]}"; do
 		for theme in "${themes[@]}"; do
-			tile "${before_dir}/${sheet_printer}/${example}.${theme}.png" "before, ${theme}" "${tmp}/b.png"
-			tile "${after_dir}/${sheet_printer}/${example}.${theme}.png" "after, ${theme}" "${tmp}/a.png"
+			tile "${before}/${printer}/${example}.${theme}.png" "before, ${theme}" "${tmp}/b.png"
+			tile "${after}/${printer}/${example}.${theme}.png" "after, ${theme}" "${tmp}/a.png"
 			magick "${tmp}/b.png" "${tmp}/a.png" -background '#E6E6E6' -gravity northwest -splice 24x0 -gravity north +append \
 				"${tmp}/${example}.${theme}.png"
 		done
-		magick -background '#E6E6E6' -fill '#101010' -font "${font}" -pointsize 40 label:"${sheet_printer}/${example}" \
+		magick -background '#E6E6E6' -fill '#101010' -font "${font}" -pointsize 40 label:"${printer}/${example}" \
 			"${tmp}/${example}.dark.png" "${tmp}/${example}.light.png" -gravity northwest -splice 0x24 -append \
 			"${tmp}/${example}.png"
 		rows+=("${tmp}/${example}.png")
-		debug "composed ${example}"
+		debug "composed ${printer}/${example}"
 	done
 
-	run mkdir -p "$(dirname "${out_file}")"
-	run magick "${rows[@]}" -background '#E6E6E6' -gravity northwest -append -bordercolor '#E6E6E6' -border 24 +repage -depth 8 "${out_file}"
-	success "Wrote ${out_file}"
+	run mkdir -p "$(dirname "${out}")"
+	run magick "${rows[@]}" -background '#E6E6E6' -gravity northwest -append -bordercolor '#E6E6E6' -border 24 +repage -depth 8 "${out}"
+	rm -rf "${tmp}"
 }
 
-contact() {
-	need magick
-	[[ -n $contact_dir ]] || die 'A contact sheet needs --dir <dir>'
-	[[ -n $printers ]] || die 'A contact sheet needs --printers <a,b,...>'
-	need_dir "${contact_dir}" 'capture directory'
+# contact_one <capture dir> <title> <out file> <printer...> composes a contact
+# sheet: every example of the printers, dark and light side by side.
+contact_one() {
+	local dir="$1" title="$2" out="$3" tmp="${work_dir}/contact" printer png example i=0
+	local -a cells=() row_files=()
+	shift 3
+	mkdir -p "${tmp}"
 
-	local tmp printer png example i=0
-	local -a cells=() row_files=() list=()
-	work_dir="$(mktemp -d)"
-	trap 'rm -rf "${work_dir}"' EXIT
-	tmp="${work_dir}"
-	font="$(label_font)"
-	IFS=',' read -r -a list <<<"${printers}"
-
-	section 'contact sheet' "${list[*]}"
-	for printer in "${list[@]}"; do
-		for png in "${contact_dir}/${printer}"/*.dark.png; do
+	for printer in "$@"; do
+		for png in "${dir}/${printer}"/*.dark.png; do
 			[[ -f $png ]] || {
-				warn "No captures of ${printer}"
+				warn "No captures of ${printer} in ${dir}"
 				break
 			}
 			example="$(basename "${png}" .dark.png)"
@@ -560,7 +551,7 @@ contact() {
 			cells+=("${tmp}/cell-${i}.png")
 		done
 	done
-	((${#cells[@]} > 0)) || die "No captures found in ${contact_dir}"
+	((${#cells[@]} > 0)) || die "No captures found in ${dir}"
 
 	# Two cells per row, each row as tall as its taller cell.
 	for ((i = 0; i < ${#cells[@]}; i += 2)); do
@@ -568,10 +559,98 @@ contact() {
 		row_files+=("${tmp}/row-${i}.png")
 	done
 
-	run mkdir -p "$(dirname "${out_file}")"
-	run magick -background '#E6E6E6' -fill '#101010' -font "${font}" -pointsize 44 label:"${contact_title:-${list[*]}}" \
-		"${row_files[@]}" -gravity northwest -splice 0x32 -append -bordercolor '#E6E6E6' -border 24 +repage -depth 8 "${out_file}"
-	success "Wrote ${out_file}" "${#cells[@]} examples"
+	run mkdir -p "$(dirname "${out}")"
+	run magick -background '#E6E6E6' -fill '#101010' -font "${font}" -pointsize 44 label:"${title}" \
+		"${row_files[@]}" -gravity northwest -splice 0x32 -append -bordercolor '#E6E6E6' -border 24 +repage -depth 8 "${out}"
+	rm -rf "${tmp}"
+	debug "contact sheet ${out}: ${#cells[@]} examples"
+}
+
+# printers_in <capture dir> prints the printers that have captures, sorted.
+printers_in() {
+	find "$1" -mindepth 2 -maxdepth 2 -name '*.dark.png' 2>/dev/null | sed 's#/[^/]*$##; s#.*/##' | sort -u
+}
+
+# sheets_setup prepares the work directory and the label font of a sheet mode.
+sheets_setup() {
+	need magick
+	work_dir="$(mktemp -d)"
+	trap 'rm -rf "${work_dir}"' EXIT
+	font="$(label_font)"
+}
+
+sheet() {
+	[[ -n $before_dir && -n $after_dir ]] || die 'A sheet needs --before <dir> and --after <dir>'
+	[[ -n $out_file ]] || die 'Missing --out <file>'
+	sheets_setup
+
+	section 'sheet' "${sheet_printer}"
+	sheet_one "${sheet_printer}" "${before_dir}" "${after_dir}" "${out_file}"
+	success "Wrote ${out_file}"
+}
+
+contact() {
+	[[ -n $contact_dir ]] || die 'A contact sheet needs --dir <dir>'
+	[[ -n $printers ]] || die 'A contact sheet needs --printers <a,b,...>'
+	need_dir "${contact_dir}" 'capture directory'
+	sheets_setup
+
+	local -a list=()
+	IFS=',' read -r -a list <<<"${printers}"
+	section 'contact sheet' "${list[*]}"
+	contact_one "${contact_dir}" "${contact_title:-${list[*]}}" "${out_file}" "${list[@]}"
+	success "Wrote ${out_file}"
+}
+
+# sheets writes a before/after sheet for every printer of the after capture,
+# and a contact sheet for the after capture and each variant folder in it.
+sheets() {
+	[[ -n $after_dir ]] || die 'Sheets need --after <dir>'
+	[[ -n $out_dir ]] || die 'Sheets need --out <dir>'
+	need_dir "${after_dir}" 'capture directory'
+	[[ -z $before_dir ]] || need_dir "${before_dir}" 'baseline directory'
+	sheets_setup
+
+	local -a modes=() list=()
+	local printer mode dir
+	# A capture with --variant holds a folder per variant, each with a manifest.
+	if [[ -f ${after_dir}/manifest.json ]]; then
+		modes+=('')
+	fi
+	while IFS= read -r dir; do
+		modes+=("$(basename "$(dirname "${dir}")")")
+	done < <(find "${after_dir}" -mindepth 2 -maxdepth 2 -name manifest.json | sort)
+	((${#modes[@]} > 0)) || die "No manifest.json in ${after_dir} or its folders" 'Point --after at the --out of a capture'
+
+	flow_start 'sheets' "${after_dir}"
+	((dry_run)) && dry_banner
+
+	for mode in "${modes[@]}"; do
+		dir="${after_dir}${mode:+/${mode}}"
+		mapfile -t list < <(printers_in "${dir}")
+		((${#list[@]} > 0)) || continue
+		contact_one "${dir}" "${mode:-all examples}, $(jq -r '"color \(.color // "truecolor"), \(.cols) columns"' "${dir}/manifest.json")" \
+			"${out_dir}/contact${mode:+-${mode}}.png" "${list[@]}"
+		flow_line "$(chip contact accent) ${out_dir}/contact${mode:+-${mode}}.png" "${#list[@]} printers"
+	done
+
+	if [[ -n $before_dir ]]; then
+		# Before/after sheets compare the default mode: the after capture
+		# itself, or its truecolor folder.
+		dir="${after_dir}"
+		if [[ ! -f ${dir}/manifest.json ]]; then
+			dir="${after_dir}/${modes[0]}"
+			[[ ! -f ${after_dir}/truecolor/manifest.json ]] || dir="${after_dir}/truecolor"
+		fi
+		mapfile -t list < <(printers_in "${dir}")
+		for printer in "${list[@]}"; do
+			sheet_one "${printer}" "${before_dir}" "${dir}" "${out_dir}/sheet-${printer}.png"
+		done
+		flow_line "$(chip sheets accent) ${#list[@]} before/after sheets in ${out_dir}"
+	fi
+
+	flow_done "Wrote the sheets"
+	flow_end "${out_dir}"
 }
 
 # --- main ---------------------------------------------------------------------
@@ -613,6 +692,7 @@ main() {
 			sheet_printer="${2:?--sheet needs a printer}"
 			shift
 			;;
+		--sheets) mode=sheets ;;
 		--contact)
 			mode=contact
 			out_file="${2:?--contact needs a file}"
@@ -699,6 +779,7 @@ main() {
 	capture) capture ;;
 	sheet) sheet ;;
 	contact) contact ;;
+	sheets) sheets ;;
 	*) capture ;;
 	esac
 }
