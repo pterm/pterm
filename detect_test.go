@@ -12,28 +12,10 @@ import (
 	"github.com/pterm/pterm/internal/vttest"
 )
 
-// environment is every variable an output reads. A test of the detection
-// starts from none of them set.
-var environment = []string{
-	"PTERM_THEME", "PTERM_GLYPHS", "PTERM_MODE", "PTERM_WIDTH",
-	"PTERM_THEME_PRIMARY", "PTERM_THEME_ACCENT", "PTERM_THEME_SUCCESS", "PTERM_THEME_WARNING",
-	"PTERM_THEME_DANGER", "PTERM_THEME_INFO", "PTERM_THEME_CODE", "PTERM_THEME_MUTED",
-	"PTERM_THEME_FAINT", "PTERM_THEME_BORDER", "PTERM_THEME_BADGE_TEXT",
-	"NO_COLOR", "FORCE_COLOR", "CLICOLOR_FORCE", "CLICOLOR", "COLORTERM", "TERM_PROGRAM", "COLORFGBG",
-	"CI", "AI_AGENT", "AGENT", "CURSOR_AGENT", "GEMINI_CLI", "CODEX_CI", "CODEX_THREAD_ID", "CODEX_SANDBOX",
-	"COPILOT_CLI", "AUGMENT_AGENT", "CLINE_ACTIVE", "QWEN_CODE", "OPENCODE", "GOOSE_TERMINAL",
-	"AMP_CURRENT_THREAD_ID", "ANTIGRAVITY_AGENT", "TRAE_AI_SHELL_ID",
-	"SSH_CONNECTION", "SSH_TTY", "COLUMNS", "LINES", "LC_ALL", "LC_CTYPE",
-}
-
-// cleanEnv gives the test an environment in which an output detects
-// nothing but a UTF-8 locale, then sets the variables of env.
+// cleanEnv gives the test the environment of a UTF-8 terminal that detects
+// nothing else, then sets the variables of env. TestMain has cleared the rest.
 func cleanEnv(t *testing.T, env map[string]string) {
 	t.Helper()
-
-	for _, key := range environment {
-		t.Setenv(key, "")
-	}
 
 	t.Setenv("TERM", "xterm")
 	t.Setenv("LANG", "C.UTF-8")
@@ -93,6 +75,11 @@ func TestDetection(t *testing.T) {
 		{"CLICOLOR_FORCE", map[string]string{"CLICOLOR_FORCE": "1"}, nil, probeLevel, "16"},
 		{"FORCE_COLOR over CLICOLOR", map[string]string{"CLICOLOR": "0", "FORCE_COLOR": "1"}, nil, probeLevel, "16"},
 		{"TERM=dumb", map[string]string{"TERM": "dumb"}, nil, probeLevel, "none"},
+		{"GITHUB_ACTIONS", map[string]string{"GITHUB_ACTIONS": "true"}, nil, probeLevel, "none"},
+		{
+			"FORCE_COLOR on GitHub Actions", map[string]string{"GITHUB_ACTIONS": "true", "FORCE_COLOR": "1"},
+			nil, probeLevel, "truecolor",
+		},
 		{
 			"level option over NO_COLOR", map[string]string{"NO_COLOR": "1"},
 			func(o *Output) *Output { return o.WithColorLevel(color.Level256) }, probeLevel, "256",

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"slices"
+	"strings"
 	"testing"
 
 	"atomicgo.dev/color"
@@ -11,6 +13,8 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	clearEnv()
+
 	// Tests and godoc examples that print on the default output get the
 	// same output on every machine: nothing is detected, and what goes to
 	// stderr lands in the captured stdout of an example.
@@ -24,6 +28,41 @@ func TestMain(m *testing.M) {
 		WithStderr(currentStdout{}))
 
 	os.Exit(vttest.VerifyNoLeaks(m))
+}
+
+// keptEnv are the variables that clearEnv leaves: what the Go runtime, the
+// toolchain and temporary directories need. Nothing that detects a terminal
+// reads them.
+var keptEnv = []string{
+	"PATH", "HOME", "USERPROFILE", "TMPDIR", "TMP", "TEMP", "SYSTEMROOT", "WINDIR", "COMSPEC",
+	"GODEBUG", "GOTRACEBACK", "GORACE", "GOCOVERDIR", "GOROOT", "GOPATH", "GOCACHE", "GOMODCACHE", "GOFLAGS",
+}
+
+// clearEnv unsets every variable of the process environment except keptEnv.
+// The detection of an output reads variables in
+// this package, in internal/term and in atomicgo.dev/color, which reads the
+// process environment itself. Clearing everything keeps the tests and godoc
+// examples independent of the machine that runs them, also when one of those
+// packages starts to read a new variable. GITHUB_ACTIONS is the case in point:
+// it raises a forced color level to true color.
+func clearEnv() {
+	for _, entry := range os.Environ() {
+		// Windows lists the directory of each drive as "=C:=C:\dir".
+		key, _, _ := strings.Cut(entry, "=")
+		if key == "" || keepEnv(key) {
+			continue
+		}
+
+		// An error leaves the variable set, which the tests that depend on it
+		// report.
+		_ = os.Unsetenv(key)
+	}
+}
+
+// keepEnv reports whether clearEnv leaves key. Windows matches names without
+// regard to case.
+func keepEnv(key string) bool {
+	return slices.Contains(keptEnv, strings.ToUpper(key))
 }
 
 // currentStdout writes to what os.Stdout is at the time of the write, which
