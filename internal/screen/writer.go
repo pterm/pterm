@@ -18,7 +18,9 @@ const DefaultFrameInterval = time.Second / 60
 //
 // The function fields are the seams to the terminal and layout packages.
 // They are called with a lock of this package held, so they must not call
-// back into it. The exception is the wait function that WatchSize returns.
+// back into it, or they wait for that lock forever. Two functions run
+// without a lock: the wait function that WatchSize returns, and the restore
+// function that DisableEcho returns when a signal cannot wait.
 type Config struct {
 	// Live reports whether regions are drawn in place. Set it when the
 	// writer is a terminal that understands escape sequences and the output

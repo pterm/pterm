@@ -183,11 +183,19 @@ func (r *Region) Set(c Content) {
 //
 // view gets the room it has and returns the content to show.
 //
-// view runs on the goroutine that draws the frame, which may be another one
-// than the caller's, and never concurrently with itself. It may print
-// through the screen. If view panics, the screen first closes every live
-// region with its last content and shows the cursor, and then lets the
-// panic go on.
+// view runs on the goroutine that draws the frame, never at the same time
+// as itself or as another view of the terminal, and may print through the
+// screen. A frame that is drawn at once, as the first one after a pause is,
+// runs on the goroutine that asked for it: the caller of Set, SetFunc or
+// Refresh on any region of the terminal, or of [Writer.Push] and the pop it
+// returns. A frame that had to wait runs on a goroutine of the screen.
+//
+// If view panics, the screen first closes every live region with its last
+// content and shows the cursor, and then lets the panic go on. A caller of
+// one of the methods above can recover it. On a goroutine of the screen
+// nobody can, so there the panic ends the program, with the terminal
+// restored. A view that can fail recovers by itself and returns what it
+// wants to show for the failure.
 func (r *Region) SetFunc(view func(size Size) Content) {
 	if view == nil {
 		r.Set(Content{})
