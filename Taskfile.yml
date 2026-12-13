@@ -80,6 +80,11 @@ tasks:
         fi
         bash scripts/screenshots.sh {{.CLI_ARGS}}
 
+  readme:
+    desc: Regenerate the README images in docs/assets/readme/ from the examples (needs vhs, ffmpeg, rsvg-convert, ImageMagick; flags after --, see -- --help)
+    cmds:
+      - bash scripts/readme-assets.sh {{.CLI_ARGS}}
+
   install:golangci-lint:
     internal: true
     status:

@@ -1,0 +1,24 @@
+# The examples that README.md shows, read by scripts/readme-assets.sh.
+#
+#   tour <printer/example>   a still in dark and light, or a GIF in dark and
+#                            light when the example is live or interactive
+#   modes <printer/example>  the example in several output modes, for the
+#                            grid under "One program, every terminal"
+#
+# Each file lands in docs/assets/readme/ as <printer>-<example>.<theme>.png or
+# .gif, the modes as modes-<mode>.png.
+
+tour status/demo
+tour status/error
+tour table/demo
+tour keyvalue/demo
+tour tree/demo
+tour spinner/demo
+tour progressbar/multiple
+tour select/demo
+tour multiselect/demo
+tour flow/demo
+tour barchart/demo
+tour box/demo
+
+modes callout/demo

@@ -104,8 +104,9 @@ jobs:
 
   # PLACEHOLDER, disabled: committing the README assets on main is a later
   # task. This workflow has no push trigger, so the condition below never
-  # holds. The real job adds "push: branches: [main]", gets contents: write
-  # and never runs on pull request code.
+  # holds. The real job adds "push: branches: [main]", gets contents: write,
+  # installs vhs, ffmpeg, ImageMagick and the renderer, runs "task readme"
+  # and commits docs/assets/readme/, and never runs on pull request code.
   readme-assets:
     name: README assets (placeholder)
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

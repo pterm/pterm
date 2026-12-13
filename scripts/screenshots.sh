@@ -98,6 +98,8 @@ usage() {
 		  --timeout <seconds>      Kill an example after this long (default: 120)
 		  --no-gif                 Skip the GIF recordings, which are also skipped
 		                           when vhs or ffmpeg is missing
+		  --gif-theme <theme>      Theme of the GIF recordings: dark or light
+		                           (default: ${gif_theme})
 
 		Sheet and contact options:
 		  --before <dir>           Capture directory shown on the left (the baseline)
@@ -777,6 +779,11 @@ main() {
 			;;
 		--timeout)
 			timeout="${2:?--timeout needs seconds}"
+			shift
+			;;
+		--gif-theme)
+			gif_theme="${2:?--gif-theme needs a theme}"
+			[[ $gif_theme =~ ^(dark|light)$ ]] || die "Unknown theme: ${gif_theme}" 'Use dark or light'
 			shift
 			;;
 		--no-gif)

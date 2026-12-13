@@ -15,7 +15,7 @@ The last v0.12 release is `v0.12.85`. Read its code, tests and linked issues wit
 3. Commits carry the maintainer's name only. No co-author or tool trailers.
 4. Everything in the repository is English. No em dashes in comments or docs.
 5. Go code follows the `go-style` skill, and reviewers run its review checks. Comments follow the `writing-comments` skill. Text a person sees (output, docs, examples) follows `frontend-design` for visual choices and `technical-writing` for prose.
-6. Working documents stay out of the repository: plans, spec drafts, reports, and screenshots outside the documented asset paths. Reviewers reject a diff that contains them.
+6. Working documents stay out of the repository: plans, spec drafts, reports, and screenshots outside the documented asset paths. Reviewers reject a diff that contains them. The README images live in the documented asset path `docs/assets/readme/`, which `task readme` fills from the examples.
 7. The dependency set is fixed: `atomicgo.dev/color`, `atomicgo.dev/keyboard`, `atomicgo.dev/cursor`, `golang.org/x/term`, `golang.org/x/sys`, `github.com/clipperhouse/displaywidth`, and for `internal/vttest` only `charm.land/cvt` with the two packages its API hands out, `github.com/charmbracelet/ultraviolet` and `github.com/charmbracelet/x/ansi`. The screenshot helper in `scripts/screenshots` is its own module with its own dependencies. Anything else needs the orchestrator's approval.
 8. The library never calls `os.Exit` and never panics. The one exception is `Fatal`.
 9. Every printer change ships with tests, a godoc `Example`, an `_examples/` program, and before/after screenshots.

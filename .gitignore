@@ -29,6 +29,8 @@ vendor/
 *.tape
 !/_examples/**/keys.tape
 !/_examples/**/options.tape
+!/scripts/readme/*.tape
+!/docs/assets/readme/*.gif
 /_examples/**/.pterm-vhs-example
 /_examples/**/.pterm-vhs-run
 
