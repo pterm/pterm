@@ -352,6 +352,26 @@ func TestZeroValues(t *testing.T) {
 	Area{}.WithOutput(out).Start().Stop()
 	Area{}.WithOutput(out).StartContext(context.Background()).Stop()
 
+	var flow RunningFlow
+
+	flow.SetHint("x")
+	flow.Success()
+	flow.Fail()
+	flow.Cancel()
+	flow.Stop()
+
+	var nilFlow *RunningFlow
+
+	nilFlow.SetHint("x")
+	nilFlow.Stop()
+
+	Flow{}.WithOutput(out).Start().Stop()
+	Flow{}.WithOutput(out).StartContext(context.Background()).Success()
+
+	if err := (Flow{}).WithOutput(out).RunContext(context.Background(), nil); err != nil {
+		t.Errorf("zero Flow.RunContext(ctx, nil) = %v; want nil", err)
+	}
+
 	var c Canvas
 
 	if got := c.Sprint(ToneAccent, "x") + c.SprintStyle(Style{}, "y") + c.Truncate("z", 0); got != "xyz" {
