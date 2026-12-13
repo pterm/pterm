@@ -3,6 +3,7 @@ package vttest
 import (
 	"fmt"
 	"os"
+	"os/signal"
 	"runtime"
 	"strings"
 	"testing"
@@ -39,7 +40,12 @@ var ignoredGoroutines = []string{
 //
 // Goroutines get two seconds to exit after the last test before they count
 // as leaked. When the tests fail, the check is skipped.
+//
+// It also makes tests that install signal handlers safe to run in a synctest
+// bubble, see startSignalLoop.
 func VerifyNoLeaks(m *testing.M) int {
+	startSignalLoop()
+
 	if code := m.Run(); code != 0 {
 		return code
 	}
@@ -110,4 +116,14 @@ func ignored(stack string) bool {
 	}
 
 	return false
+}
+
+// startSignalLoop makes the runtime start its signal goroutine now. The
+// first signal.Notify of a process starts it, and started inside a synctest
+// bubble it brings the process down with "select on synctest channel from
+// outside bubble".
+func startSignalLoop() {
+	ch := make(chan os.Signal, 1)
+	signal.Notify(ch, os.Interrupt)
+	signal.Stop(ch)
 }
