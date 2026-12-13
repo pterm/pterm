@@ -7,9 +7,12 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"testing"
 	"unicode/utf8"
 
 	"charm.land/cvt"
+
+	"github.com/pterm/pterm/internal/vttest"
 )
 
 // vt is a virtual terminal to run the screen against. Tests read the
@@ -283,4 +286,25 @@ func (b *safeBuffer) String() string {
 	defer b.mu.Unlock()
 
 	return b.buf.String()
+}
+
+// styled returns the screen of the terminal with its style runs marked, as
+// [vttest.Terminal.StyledScreen] writes them. It replays the output, so the
+// terminal must not have been resized.
+func (v *vt) styled(t *testing.T) string {
+	t.Helper()
+
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	term := vttest.NewTerminal(t, v.cols, v.rows)
+	term.SetRaw(v.raw)
+
+	for _, p := range v.writes {
+		if _, err := term.Write(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	return term.StyledScreen()
 }
