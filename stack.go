@@ -2,6 +2,7 @@ package pterm
 
 import (
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/pterm/pterm/internal/layout"
@@ -40,7 +41,7 @@ type Stack struct {
 // value formatted like [fmt.Sprint] does. Each operand starts on a new
 // line; a Viewer that renders nothing takes no line. Blank lines between
 // them follow "Blank lines" in the package documentation; [Stack.WithGap]
-// sets a fixed number. Center or right-align the content with
+// sets a fixed number. Center or right-align each operand with
 // [Stack.WithAlign].
 func NewStack(content ...any) Stack {
 	return Stack{content: content}
@@ -58,8 +59,12 @@ func (s Stack) WithGap(gap int) Stack {
 
 // WithAlign returns a copy of the stack that places its content at the
 // left, the center or the right of the width. The default is [AlignLeft].
-// The content keeps its shape and moves as one block, see
-// [Stack.WithEachLine]. On an output of unknown width nothing moves.
+// Each operand keeps its shape and is placed by itself, as one block: a
+// logo and a line under it are both centered, and so is a table under a
+// heading. To move several operands as one block, stack them first:
+// NewStack(NewStack(a, b)).WithAlign(AlignCenter). [Stack.WithEachLine]
+// places every line by itself instead. On an output of unknown width
+// nothing moves.
 //
 //	pterm.NewStack(logo, "v1.4.2").WithAlign(pterm.AlignCenter).Render()
 func (s Stack) WithAlign(alignment Alignment) Stack {
@@ -73,8 +78,9 @@ func (s Stack) WithAlign(alignment Alignment) Stack {
 }
 
 // WithEachLine returns a copy that aligns every line by itself when on is
-// true, which gives centered text a ragged left edge. The default is false:
-// the content moves as one block.
+// true, which gives centered text a ragged left edge and pulls the lines
+// of a printer, such as the rows of a [BigText], apart. The default is
+// false: each operand moves as one block.
 func (s Stack) WithEachLine(on bool) Stack {
 	s.eachLine = on
 
@@ -111,7 +117,13 @@ func (s Stack) View(c Canvas) string {
 	width := ownWidth(c, s.width)
 	inner := c.WithWidth(width)
 
-	return s.place(inner, stacked(inner, s.content, s.gap, s.hasGap))
+	if width <= 0 || s.align == AlignLeft {
+		return stacked(inner, s.content, s.gap, s.hasGap)
+	}
+
+	return stackedEach(inner, s.content, s.gap, s.hasGap, func(text string) string {
+		return s.place(inner, text)
+	})
 }
 
 // WriteTo writes the stack to w. See "Printing" in the package doc.
@@ -119,8 +131,9 @@ func (s Stack) WriteTo(w io.Writer) (int64, error) {
 	return writeTo(s, w)
 }
 
-// place returns text moved to the alignment of the stack within the width
-// of c. Lines are indented, never padded on the right.
+// place returns text, one operand, moved to the alignment of the stack
+// within the width of c: as one block, or every line by itself with
+// [Stack.WithEachLine]. Lines are indented, never padded on the right.
 func (s Stack) place(c Canvas, text string) string {
 	width := c.Width()
 	if width <= 0 || s.align == AlignLeft || text == "" {
@@ -137,6 +150,50 @@ func (s Stack) place(c Canvas, text string) string {
 	}
 
 	return strings.Join(parts, "\n")
+}
+
+// An aligner is a Viewer that moves its lines within the width it gets,
+// such as a centered [Stack]. Its natural width is the width of what
+// unaligned returns: the same view without the move. A container that is
+// as wide as its content measures an aligner there, and then aligns it
+// within the width it draws.
+type aligner interface {
+	Viewer
+	unaligned() Viewer
+}
+
+// unaligned returns the stack at the left edge, with its content
+// unaligned too. It makes Stack an [aligner].
+func (s Stack) unaligned() Viewer {
+	s.align = AlignLeft
+	s.content, _ = unalignedAll(s.content)
+
+	return s
+}
+
+// unalignedAll returns content with every [aligner] in it unaligned, and
+// reports whether there was one. It never writes into content.
+func unalignedAll(content []any) ([]any, bool) {
+	var out []any
+
+	for i, v := range content {
+		a, ok := v.(aligner)
+		if !ok {
+			continue
+		}
+
+		if out == nil {
+			out = slices.Clone(content)
+		}
+
+		out[i] = a.unaligned()
+	}
+
+	if out == nil {
+		return content, false
+	}
+
+	return out, true
 }
 
 // sizeCap is the largest number of columns or rows that a size option of
@@ -168,6 +225,12 @@ func offset(free int, a Alignment) int {
 // without it, the automatic rule of [blankAfter] decides. A Viewer that
 // renders nothing is left out together with its blank lines.
 func stacked(c Canvas, content []any, gap int, fixed bool) string {
+	return stackedEach(c, content, gap, fixed, nil)
+}
+
+// stackedEach is [stacked] with place applied to the lines of each
+// operand, where place is not nil.
+func stackedEach(c Canvas, content []any, gap int, fixed bool, place func(text string) string) string {
 	var (
 		out  []string
 		prev any
@@ -192,6 +255,10 @@ func stacked(c Canvas, content []any, gap int, fixed bool) string {
 			for range n {
 				out = append(out, "")
 			}
+		}
+
+		if place != nil {
+			text = place(text)
 		}
 
 		out = append(out, text)

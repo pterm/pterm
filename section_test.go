@@ -153,3 +153,13 @@ func FuzzSection(f *testing.F) {
 		fits(t, got, width)
 	})
 }
+
+// In a box, a section measures a centered stack in it without the move.
+func TestSectionAlignsInABox(t *testing.T) {
+	box := NewBox(NewSection("S", NewStack("abcde", "a").WithAlign(AlignCenter)))
+
+	want := "╭─────────╮\n│ S       │\n│   abcde │\n│     a   │\n╰─────────╯"
+	if got := box.View(Canvas{}.WithWidth(40)); got != want {
+		t.Errorf("box around a section with a centered stack:\n%s\nwant:\n%s", got, want)
+	}
+}

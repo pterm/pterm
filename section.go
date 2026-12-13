@@ -41,6 +41,14 @@ type Section struct {
 	content     []any
 }
 
+// unaligned returns the section with its content unaligned. It makes
+// Section an [aligner].
+func (s Section) unaligned() Viewer {
+	s.content, _ = unalignedAll(s.content)
+
+	return s
+}
+
 // NewSection returns a section with the heading title above content.
 //
 // The operands are content operands: strings and Viewers, and any other

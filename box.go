@@ -21,6 +21,11 @@ import (
 // the content makes the box wider, up to that width, and is cut with an
 // ellipsis beyond it.
 //
+// Content that aligns itself, such as a centered [Stack], counts as wide
+// as it is without the move and is aligned inside the frame. With
+// [Box.WithExpand], or with [Box.WithWidth] around such content, the box
+// is as wide as that width and the content aligns within it.
+//
 // The zero Box is an empty frame.
 type Box struct {
 	content []any
@@ -173,6 +178,7 @@ func (b Box) View(c Canvas) string {
 	// content once in most layouts and nested boxes do not double the work
 	// at every level.
 	contentWidth := 0
+	unaligned, aligns := unalignedAll(b.content)
 
 	var body string
 
@@ -195,13 +201,11 @@ func (b Box) View(c Canvas) string {
 
 		contentWidth = max(room-2*padX, 1)
 
-		if measured != "" && c.Cells(measured) <= contentWidth {
+		// Content that aligns itself moved within the room, not within the
+		// content width.
+		if measured != "" && !aligns && c.Cells(measured) <= contentWidth {
 			body = measured
 		}
-	}
-
-	if body == "" {
-		body = stacked(c.WithWidth(contentWidth), b.content, 0, false)
 	}
 
 	title, footer := c.lk().cleanLine(b.title), c.lk().cleanLine(b.footer)
@@ -214,6 +218,30 @@ func (b Box) View(c Canvas) string {
 		titleCost = 2 * padX
 	}
 
+	// A box as wide as its content measures content that aligns itself,
+	// such as a centered stack, without the move, and aligns it within the
+	// width it then draws, which a title may widen. With a width of its
+	// own the box is that wide, and the content aligns within it.
+	fill := b.expand || aligns && b.width > 0
+
+	if aligns && !fill && contentWidth > 0 {
+		natural := c.Cells(stacked(c.WithWidth(contentWidth), unaligned, 0, false))
+
+		for _, text := range []string{title, footer} {
+			if text != "" {
+				natural = max(natural, c.Cells(text)+titleCost-2*padX)
+			}
+		}
+
+		if natural < contentWidth {
+			body = stacked(c.WithWidth(max(natural, 1)), b.content, 0, false)
+		}
+	}
+
+	if body == "" {
+		body = stacked(c.WithWidth(contentWidth), b.content, 0, false)
+	}
+
 	inner := c.Cells(body) + 2*padX
 
 	for _, text := range []string{title, footer} {
@@ -223,7 +251,7 @@ func (b Box) View(c Canvas) string {
 	}
 
 	if avail > 0 {
-		if b.expand {
+		if fill {
 			inner = avail - sides
 		}
 

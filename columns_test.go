@@ -73,6 +73,10 @@ func TestColumnsLayout(t *testing.T) {
 		{"an own width holds where the canvas has none", NewColumns("aaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbb").WithWidth(20), 0, "aaaaaaaaaaaaaaa\n\nbbbbbbbbbbbbbbb"},
 		{"an own width never passes the canvas", NewColumns("aaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbb").WithWidth(80), 20, "aaaaaaaaaaaaaaa\n\nbbbbbbbbbbbbbbb"},
 		{"wide characters", NewColumns("日本\n語", "x").WithGap(1), 80, "日本 x\n語"},
+		{
+			"a centered stack is as wide as its content", NewColumns(NewStack("abcde", "a").WithAlign(AlignCenter), "x").WithGap(1), 40,
+			"abcde x\n  a",
+		},
 		{"a cell that is no content says so", NewColumns(NewSpinner("x"), "b"), 80, "%!v(pterm.Spinner is not a Viewer)    b"},
 		{
 			"a box gives way next to a table", NewColumns(NewTable([][]string{{"alpha", "beta"}}), NewBox("one two three four")), 30,

@@ -95,14 +95,14 @@ func ExampleStack() {
 }
 
 func ExampleStack_WithAlign() {
-	// Center a block in a box of 40 columns. WithEachLine centers every
-	// line by itself.
+	// Center a logo and a line under it in a box of 40 columns. Each
+	// operand is centered by itself and keeps its shape.
 	logo := "█▀█ ▀█▀ █▀▀ █▀█ █▀▄▀█\n█▀▀  █  ██▄ █▀▄ █ ▀ █"
 
 	banner := pterm.NewStack(
 		logo,
 		pterm.Muted("pretty terminal output"),
-	).WithAlign(pterm.AlignCenter).WithEachLine(true)
+	).WithAlign(pterm.AlignCenter)
 
 	pterm.NewBox(banner).WithExpand(true).WithWidth(40).Render()
 

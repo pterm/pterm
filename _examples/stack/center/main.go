@@ -1,12 +1,13 @@
-// Command center shows content centered in the width of the terminal, as a
-// block and line by line. In a pipe the width is unknown and nothing moves.
+// Command center shows content centered in the width of the terminal, each
+// operand in one piece and line by line. In a pipe the width is unknown and
+// nothing moves.
 package main
 
 import "github.com/pterm/pterm"
 
 func main() {
-	// By default the block moves as a whole and its lines keep their left
-	// edge, which keeps a box or a logo in one piece.
+	// By default each operand is centered by itself and its lines keep
+	// their left edge, which keeps a box or a logo in one piece.
 	pterm.NewStack(pterm.NewBox("5 of 5 replicas healthy").WithTitle("Release 1.4.2")).
 		WithAlign(pterm.AlignCenter).Render()
 	pterm.Println()

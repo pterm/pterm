@@ -9,7 +9,9 @@ import (
 
 // Columns places content side by side, top aligned and four columns apart:
 // a row of a grid. Each cell is as wide as its content, and content that
-// is a [Viewer] is rendered to fit the share its cell gets.
+// is a [Viewer] is rendered to fit the share its cell gets. Content that
+// aligns itself, such as a centered [Stack], counts as wide as it is
+// without the move and aligns within its cell.
 //
 //	pterm.NewColumns(
 //		pterm.NewBox(left).WithTitle("Before"),
@@ -125,7 +127,15 @@ func (cs Columns) View(c Canvas) string {
 			continue
 		}
 
-		cells = append(cells, columnCell{content: v, text: text, width: c.Cells(text), fixed: cs.fixed(i)})
+		cell := columnCell{content: v, text: text, width: c.Cells(text), fixed: cs.fixed(i)}
+
+		// A cell that aligns itself, such as a centered stack, is as wide
+		// as it is without the move, and aligns within its share.
+		if a, ok := v.(aligner); ok {
+			cell.width, cell.aligned = c.Cells(block(inner, a.unaligned())), true
+		}
+
+		cells = append(cells, cell)
 	}
 
 	if len(cells) == 0 {
@@ -156,7 +166,7 @@ func (cs Columns) View(c Canvas) string {
 		}
 
 		text := cell.text
-		if room != avail && (avail <= 0 || cell.width > room) {
+		if room != avail && (avail <= 0 || cell.width > room || cell.aligned) {
 			text = block(inner.WithWidth(room), cell.content)
 		}
 
@@ -194,6 +204,10 @@ type columnCell struct {
 	text    string
 	width   int
 	fixed   int
+
+	// aligned says that the content is an [aligner], whose text at the
+	// whole width is wider than the cell.
+	aligned bool
 }
 
 // split returns the width of every cell on a width of avail, and false

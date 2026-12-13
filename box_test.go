@@ -37,6 +37,22 @@ func TestBoxLayout(t *testing.T) {
 		{"the zero box is an empty frame", Box{}, 80, "╭──╮\n│  │\n╰──╯"},
 		{"a box without content", NewBox(), 0, "╭──╮\n│  │\n╰──╯"},
 		{"as wide as its content", NewBox("a", "bcd"), 80, "╭─────╮\n│ a   │\n│ bcd │\n╰─────╯"},
+		{
+			"as wide as a centered stack, which centers in it", NewBox(NewStack("abcde", "a").WithAlign(AlignCenter)), 40,
+			"╭───────╮\n│ abcde │\n│   a   │\n╰───────╯",
+		},
+		{
+			"a title widens a centered stack", NewBox(NewStack("abc").WithAlign(AlignCenter)).WithTitle("Title"), 40,
+			"╭─ Title ─╮\n│   abc   │\n╰─────────╯",
+		},
+		{
+			"a centered stack in an expanded box", NewBox(NewStack("abc").WithAlign(AlignCenter)).WithExpand(true), 11,
+			"╭─────────╮\n│   abc   │\n╰─────────╯",
+		},
+		{
+			"a box of its own width is that wide around a centered stack", NewBox(NewStack("abc").WithAlign(AlignCenter)).WithWidth(11), 40,
+			"╭─────────╮\n│   abc   │\n╰─────────╯",
+		},
 		{"a Viewer that renders nothing takes no line", NewBox("a", NewTable(nil), "b"), 80, "╭───╮\n│ a │\n│ b │\n╰───╯"},
 		{"a title", NewBox("abc").WithTitle("T"), 80, "╭─ T ─╮\n│ abc │\n╰─────╯"},
 		{"a title wider than the content widens the box", NewBox("a").WithTitle("Title"), 80, "╭─ Title ─╮\n│ a       │\n╰─────────╯"},
