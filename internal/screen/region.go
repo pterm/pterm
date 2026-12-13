@@ -282,7 +282,7 @@ func (s *screen) announce(r *Region) {
 
 	first, _, _ := strings.Cut(r.content.Text, "\n")
 
-	// Announcing has no error path; a broken destination fails the next
-	// Write through the writer.
-	_ = s.entry(r.w, Content{Mark: r.content.Mark, Text: first})
+	// Announcing has no error path, so the next Write reports a failure.
+	s.report(s.entry(r.w, Content{Mark: r.content.Mark, Text: first}))
+	s.pump(false)
 }

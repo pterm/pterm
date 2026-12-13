@@ -90,22 +90,35 @@ type screen struct {
 	pending []byte
 	holder  *Writer
 
-	last       time.Time // time of the last content frame
-	settle     time.Time // content frames wait until then after a resize
+	// scroll is the normal output that waits for the next frame: complete
+	// lines that start and end in no style, with a carriage return in front
+	// of every line feed.
+	scroll []byte
+
+	// dirty says that region content waits for a frame.
+	dirty bool
+
+	last       time.Time // time of the last frame that ran the views
+	lastScroll time.Time // time of the last frame that printed normal output
+	settle     time.Time // views wait until then after a resize
 	timer      *frameTimer
 	refreshing bool // a goroutine is running views
-	again      bool // content changed while views were running
 	stopWatch  func()
+
+	// err is the error of a write to the terminal that no caller has been
+	// told about. The next Write of a writer reports it.
+	err error
 
 	// after is run by unlock once the lock is released. It holds cleanup
 	// that must not run under the lock.
 	after []func()
 }
 
-// frameTimer is a pending content frame. done is closed when its goroutine
-// has returned.
+// frameTimer is the timer for the next frame, due at the time at. done is
+// closed when its goroutine has returned.
 type frameTimer struct {
 	t    *time.Timer
+	at   time.Time
 	done chan struct{}
 }
 
@@ -238,9 +251,8 @@ func (s *screen) open(r *Region) {
 		s.watchSize(w)
 	}
 
-	// The frame hides the cursor. A failed write shows up again on the next
-	// Write through the writer, which reports it.
-	_ = s.frame(nil)
+	// The frame hides the cursor.
+	s.frame()
 }
 
 // close removes r from the screen. With keep, final is printed as normal
@@ -259,14 +271,14 @@ func (s *screen) close(r *Region, final Content, keep bool) {
 		s.after = append(s.after, func() { unwatchRegion(quiet) })
 	}
 
-	// Write errors are dropped in both branches: closing a region has no
-	// error path, and a broken destination fails the next Write as well.
-	switch {
-	case keep:
-		_ = s.entry(r.w, final)
+	// Closing a region has no error path, so the next Write reports a
+	// failure. The frame is drawn at once: closing waits for no frame slot.
+	if keep {
+		s.report(s.entry(r.w, final))
+	}
 
-	case r.live:
-		_ = s.frame(nil)
+	if s.lw != nil && (keep || r.live) {
+		s.frame()
 	}
 
 	s.after = append(s.after, s.release)
@@ -297,7 +309,7 @@ func (s *screen) write(w *Writer, p []byte) (int, error) {
 			s.track(p[:n])
 		}
 
-		return n, err
+		return n, s.result(err)
 	}
 
 	// The regions take the rows below the last complete line, and a
@@ -325,14 +337,16 @@ func (s *screen) write(w *Writer, p []byte) (int, error) {
 
 	before := s.style
 	s.pending = nil
-	err := s.emit(w, s.contain(w, lines), before)
+	err := s.print(w, s.contain(w, lines), before)
 
 	// Nothing refers to the bytes of the lines any more, so what follows
 	// them reuses their memory.
 	s.pending = lines[:0]
 	s.pending = append(s.pending, rest...)
 
-	return len(p), err
+	s.pump(false)
+
+	return len(p), s.result(err)
 }
 
 // maxPending is the longest unfinished line that waits for its newline.
@@ -358,7 +372,8 @@ func (s *screen) contain(w *Writer, lines []byte) []byte {
 	return slices.Concat([]byte(open), lines, []byte(end))
 }
 
-// entry prints c as normal output of w, on lines of its own.
+// entry prints c as normal output of w, on lines of its own. Like print it
+// leaves the frame to the caller.
 func (s *screen) entry(w *Writer, c Content) error {
 	var block []byte
 
@@ -375,14 +390,14 @@ func (s *screen) entry(w *Writer, c Content) error {
 		block = append(block, '\n')
 	}
 
-	return s.emit(w, block, before)
+	return s.print(w, block, before)
 }
 
-// emit sends block to the terminal of w: through a frame while regions are
-// drawn, directly otherwise. block holds complete lines of normal output
-// that start and end in no style, and before is the style the normal output
-// was in ahead of them.
-func (s *screen) emit(w *Writer, block []byte, before style) error {
+// print sends block to the terminal of w: directly outside of a live phase,
+// and with the next frame during one, which the caller draws or leaves to
+// pump. block holds complete lines of normal output that start and end in
+// no style, and before is the style the normal output was in ahead of them.
+func (s *screen) print(w *Writer, block []byte, before style) error {
 	if s.lw == nil {
 		// Outside of a live phase the terminal is in the style of the
 		// normal output, which the block must not take.
@@ -402,13 +417,24 @@ func (s *screen) emit(w *Writer, block []byte, before style) error {
 		return err
 	}
 
-	err := s.frame(appendCRLF(nil, block))
+	s.scroll = appendCRLF(s.scroll, block)
 
-	// The frame used the content the views produced last. If it found a new
-	// width, they have to run again, which a write does not do itself.
-	if s.lw != nil && !s.refreshing && s.stale() {
-		s.schedule(s.lw.interval())
+	return nil
+}
+
+// report keeps err for the next Write to return, unless an older error is
+// still waiting for that.
+func (s *screen) report(err error) {
+	if s.err == nil {
+		s.err = err
 	}
+}
+
+// result returns what a Write reports: its own error err, or else the error
+// of an earlier write to the terminal that nobody has been told about.
+func (s *screen) result(err error) error {
+	s.report(err)
+	err, s.err = s.err, nil
 
 	return err
 }
@@ -435,13 +461,15 @@ func (s *screen) stale() bool {
 }
 
 // frame brings the terminal up to date in one write: it erases the drawn
-// lines that changed, prints scroll above the regions and draws the regions.
-// scroll must end with a newline. Only the live phase has frames; the frame
-// that finds no live region left ends the phase.
-func (s *screen) frame(scroll []byte) error {
+// lines that changed, prints the normal output that waits above the regions
+// and draws the regions. Only the live phase has frames; the frame that
+// finds no live region left ends the phase. A failed write is kept for the
+// next Write to report.
+func (s *screen) frame() {
 	lw := s.lw
 	cols, height := lw.size()
 	lines, counts := s.compose(cols, height)
+	scroll := s.scroll
 
 	b := s.buf[:0]
 	b = append(b, seqSyncBegin...)
@@ -495,6 +523,9 @@ func (s *screen) frame(scroll []byte) error {
 			// that is not empty. The regions get clean rows either way.
 			b = append(b, scroll...)
 			b = append(b, seqEraseDown...)
+
+			s.scroll = shrink(s.scroll)
+			s.lastScroll = time.Now()
 		}
 
 		for i := keep; i < len(lines); i++ {
@@ -535,18 +566,29 @@ func (s *screen) frame(scroll []byte) error {
 		s.stopLive()
 	}
 
-	s.buf = b
+	s.buf = shrink(b)
 
 	if len(b) == len(seqSyncBegin) {
-		return nil
+		return
 	}
 
 	b = append(b, seqSyncEnd...)
-	s.buf = b
 
 	_, err := lw.dest().Write(b)
+	s.report(err)
+}
 
-	return err
+// maxBuffer is the largest buffer that the screen keeps for reuse.
+const maxBuffer = 64 << 10
+
+// shrink returns b emptied for reuse, or nil if b is a buffer that one
+// large frame has blown up.
+func shrink(b []byte) []byte {
+	if cap(b) > maxBuffer {
+		return nil
+	}
+
+	return b[:0]
 }
 
 // rewrapped reports whether a change of the width to cols columns may have
@@ -723,40 +765,82 @@ func (s *screen) clip(r *Region, limit, cols int) ([]string, []int) {
 	return nil, nil
 }
 
-// request asks for a frame that shows new region content. It draws at once
-// when the last content frame is older than the frame interval, and
-// otherwise schedules one frame for the end of the interval. It may release
+// request asks for a frame that shows new region content. It may release
 // the lock while views run.
 func (s *screen) request() {
-	if s.refreshing {
-		s.again = true
-
-		return
-	}
-
-	now := time.Now()
-	wait := max(s.lw.interval()-now.Sub(s.last), s.settle.Sub(now))
-
-	if wait <= 0 {
-		s.refresh()
-
-		return
-	}
-
-	s.schedule(wait)
+	s.dirty = true
+	s.pump(true)
 }
 
-// schedule arranges a content frame in wait from now, unless one is
-// scheduled already.
-func (s *screen) schedule(wait time.Duration) {
-	if s.timer != nil {
+// pump draws the frames that are due and sets the timer for the next one.
+//
+// Two things wait for frames: region content that changed, and normal
+// output. Either is drawn at once after a pause and then at most once per
+// frame interval, and content also waits until the terminal size has
+// settled. A frame for one takes the other along.
+//
+// With views, pump runs the views that are out of date, and may release the
+// lock while they run. Without, it leaves them to the timer: a write never
+// runs a view.
+func (s *screen) pump(views bool) {
+	for s.lw != nil && !s.refreshing {
+		now := time.Now()
+		interval := s.lw.interval()
+
+		content := s.last.Add(interval)
+		if s.settle.After(content) {
+			content = s.settle
+		}
+
+		output := s.lastScroll.Add(interval)
+
+		if s.dirty && views && !now.Before(content) {
+			s.refresh()
+
+			continue
+		}
+
+		if len(s.scroll) > 0 && !now.Before(output) {
+			s.frame()
+
+			// The frame used the content the views produced last. If it
+			// found a new width, they have to run again.
+			s.dirty = s.dirty || s.stale()
+
+			continue
+		}
+
+		var next time.Time
+
+		if s.dirty {
+			next = content
+		}
+
+		if len(s.scroll) > 0 && (next.IsZero() || output.Before(next)) {
+			next = output
+		}
+
+		if !next.IsZero() {
+			s.schedule(next)
+		}
+
+		return
+	}
+}
+
+// schedule sets the timer for a frame at the time at, unless it is set for
+// an earlier time already.
+func (s *screen) schedule(at time.Time) {
+	if s.timer != nil && !at.Before(s.timer.at) {
 		return
 	}
 
-	ft := &frameTimer{done: make(chan struct{})}
+	s.cancelTimer()
+
+	ft := &frameTimer{at: at, done: make(chan struct{})}
 	// The goroutine of the timer ends with tick, which never blocks on
 	// anything but the lock.
-	ft.t = time.AfterFunc(wait, func() {
+	ft.t = time.AfterFunc(time.Until(at), func() {
 		defer close(ft.done)
 
 		s.tick(ft)
@@ -764,7 +848,23 @@ func (s *screen) schedule(wait time.Duration) {
 	s.timer = ft
 }
 
-// tick runs a scheduled content frame.
+// cancelTimer drops the timer for the next frame.
+func (s *screen) cancelTimer() {
+	ft := s.timer
+	if ft == nil {
+		return
+	}
+
+	s.timer = nil
+
+	if !ft.t.Stop() {
+		// Its goroutine is already running and returns as soon as it gets
+		// the lock.
+		s.after = append(s.after, func() { <-ft.done })
+	}
+}
+
+// tick draws the frames that the timer ft was set for.
 func (s *screen) tick(ft *frameTimer) {
 	s.lock()
 	defer s.unlock()
@@ -774,7 +874,7 @@ func (s *screen) tick(ft *frameTimer) {
 	}
 
 	s.timer = nil
-	s.request()
+	s.pump(true)
 }
 
 // watchSize starts the goroutine that reports size changes of the terminal
@@ -825,7 +925,7 @@ func (s *screen) resized() {
 
 // refresh runs the views whose content is out of date and draws a frame.
 // The views run without the lock, so they may print through the screen; one
-// goroutine at a time runs them.
+// goroutine at a time runs them, which pump sees to.
 func (s *screen) refresh() {
 	type job struct {
 		r       *Region
@@ -845,9 +945,10 @@ func (s *screen) refresh() {
 		}
 	}
 
+	s.dirty = false
+
 	if len(jobs) > 0 {
 		s.refreshing = true
-		s.again = false
 		done := false
 
 		func() {
@@ -882,14 +983,12 @@ func (s *screen) refresh() {
 		}
 	}
 
-	// A failed write shows up again on the next Write through the writer.
-	_ = s.frame(nil)
+	s.frame()
 	s.last = time.Now()
 
-	if s.again || s.stale() {
-		s.again = false
-		s.request()
-	}
+	// A view may have asked for the next frame while it ran, and the frame
+	// may have found a width that the views have not seen.
+	s.dirty = s.dirty || s.stale()
 }
 
 // abandon closes every live region with the content it showed last. It runs
@@ -909,17 +1008,10 @@ func (s *screen) abandon() {
 func (s *screen) stopLive() {
 	s.lw = nil
 	s.lines, s.counts = nil, nil
-	s.settle = time.Time{}
+	s.last, s.lastScroll, s.settle = time.Time{}, time.Time{}, time.Time{}
+	s.dirty = false
 
-	if ft := s.timer; ft != nil {
-		s.timer = nil
-
-		if !ft.t.Stop() {
-			// Its goroutine is already running and returns as soon as it
-			// gets the lock.
-			s.after = append(s.after, func() { <-ft.done })
-		}
-	}
+	s.cancelTimer()
 
 	if stop := s.stopWatch; stop != nil {
 		s.stopWatch = nil

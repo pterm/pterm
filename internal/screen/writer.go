@@ -162,6 +162,14 @@ func (w *Writer) screen() *screen {
 // wrap whole lines. A line that is still unfinished after 64 KiB is printed
 // as it is.
 //
+// While regions are drawn, the first line after a pause reaches the terminal
+// at once, and lines that follow within a frame interval are collected and
+// printed by one frame, so a burst of output costs as many redraws of the
+// regions as it takes frame intervals. The frame comes from a timer, or
+// earlier from a region that closes, from [Restore] and from a signal. A
+// program that ends while regions are open calls Restore first, or it may
+// lose the lines that still wait.
+//
 // The bytes of p reach the terminal as they are, control characters and
 // escape sequences included. The screen never counts the rows of normal
 // output, so cursor movement in it cannot make a frame erase the wrong
@@ -173,7 +181,9 @@ func (w *Writer) screen() *screen {
 // sequence waits for the newline behind it, and output that leaves the
 // cursor above its own last line loses what the regions then cover.
 //
-// The result reports the bytes accepted, which includes bytes held back.
+// The result reports the bytes accepted, which includes bytes held back and
+// bytes that wait for a frame. An error may be that of an earlier frame,
+// which had no caller to return it to.
 func (w *Writer) Write(p []byte) (int, error) {
 	s := w.enter()
 	defer s.unlock()
@@ -187,7 +197,10 @@ func (w *Writer) WriteEntry(c Content) error {
 	s := w.enter()
 	defer s.unlock()
 
-	return s.entry(w, c)
+	err := s.entry(w, c)
+	s.pump(false)
+
+	return s.result(err)
 }
 
 // Open opens a region below the regions that are already open on the screen

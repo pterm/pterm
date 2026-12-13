@@ -317,6 +317,7 @@ func TestWrappedLines(t *testing.T) {
 				synctest.Sleep(DefaultFrameInterval)
 				fmt.Fprintln(w, long[:min(cols, len(long))])
 				fmt.Fprintln(w, long)
+				synctest.Sleep(DefaultFrameInterval)
 
 				want := strings.Join(wrapRows(cols, "head", long[:min(cols, len(long))], long, long, "tail"), "\n")
 				if got := v.text(); got != want {

@@ -31,6 +31,8 @@
 // Updates of region content are limited to one frame per
 // [Config.FrameInterval]. The first update after a pause is drawn at once,
 // later ones wait for the next slot, and closing a region never waits.
+// Normal output is paced the same way, so a burst of lines redraws the
+// regions once per interval and not once per line.
 //
 // # Control characters
 //
