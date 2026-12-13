@@ -1,0 +1,186 @@
+package pterm
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"strings"
+	"testing"
+
+	"atomicgo.dev/color"
+	"github.com/pterm/pterm/internal/layout"
+	"github.com/pterm/pterm/internal/vttest"
+)
+
+// stringViewer is every static printer: a [Viewer] with the three verbs.
+type stringViewer interface {
+	Viewer
+	fmt.Stringer
+	io.WriterTo
+	Render()
+}
+
+// contractViewers returns the printers that the contract tests run on, with
+// content that stresses them: styled cells, wide characters, long text. A
+// new printer joins the contract by adding its values here.
+func contractViewers() map[string]stringViewer {
+	styled := "\x1b[38;2;110;223;135mrunning\x1b[0m"
+	rows := [][]string{
+		{"Name", "Status", "Region", "Replicas", "Note"},
+		{"api", styled, "eu-central-1", "5", "The file moved to the shared config in the last release."},
+		{"日本語のサービス", "degraded", "eu-west-1", "1", "line one\nline two"},
+		{"short"},
+	}
+
+	return map[string]stringViewer{
+		"table":          NewTable(rows).WithHeader(true),
+		"table/headless": NewTable(rows),
+		"table/bordered": NewTable(rows).WithHeader(true).WithBorder(BorderRounded).WithRowLines(true),
+		"table/options": NewTable(rows).WithHeader(true).WithStripes(true).
+			WithColumnShrink(4, ShrinkStart).WithColumnOptional(2, true).WithColumnMaxWidth(0, 8),
+		"table/width": NewTable(rows).WithHeader(true).WithWidth(30),
+	}
+}
+
+// zeroViewers returns the zero value of every static printer.
+func zeroViewers() map[string]stringViewer {
+	return map[string]stringViewer{
+		"Table": Table{},
+	}
+}
+
+func TestViewerContract(t *testing.T) {
+	for name, v := range contractViewers() {
+		t.Run(name, func(t *testing.T) {
+			for _, variant := range vttest.Variants() {
+				for _, width := range []int{variant.Width, 20, 7, 1} {
+					out := variantOutput(io.Discard, variant).WithWidth(width)
+					got := v.View(out.Canvas())
+
+					if strings.HasSuffix(got, "\n") {
+						t.Errorf("%s: View at width %d ends in a newline", variant.Name, width)
+					}
+
+					for line := range strings.SplitSeq(got, "\n") {
+						if w := (layout.Ruler{}).Width(line); w > width {
+							t.Errorf("%s: View at width %d has a line of %d cells: %q", variant.Name, width, w, line)
+						}
+					}
+
+					if variant.Colors == vttest.NoColor {
+						vttest.NoEscapes(t, got)
+					}
+				}
+			}
+
+			// An unknown width fits nothing, so no cell is cut.
+			if got := v.View(Canvas{}); strings.Contains(got, "…") && !strings.Contains(name, "width") {
+				t.Errorf("View on the zero canvas cut a cell:\n%s", got)
+			}
+		})
+	}
+}
+
+func TestViewerVerbs(t *testing.T) {
+	for name, v := range contractViewers() {
+		t.Run(name, func(t *testing.T) {
+			rendered := captureStdout(t, v.Render)
+			if want := v.String() + "\n"; rendered != want {
+				t.Errorf("Render() printed %q; want String() and a newline, %q", rendered, want)
+			}
+
+			var plain bytes.Buffer
+
+			n, err := v.WriteTo(&plain)
+			if err != nil || n != int64(plain.Len()) {
+				t.Errorf("WriteTo(buffer) = %d, %v; want %d, nil", n, err, plain.Len())
+			}
+
+			vttest.NoEscapes(t, plain.String())
+
+			if !strings.HasSuffix(plain.String(), "\n") {
+				t.Errorf("WriteTo(buffer) wrote %q; want a trailing newline", plain.String())
+			}
+
+			// An output as the writer prints like its Println, colors included.
+			var viaWriteTo, viaPrintln bytes.Buffer
+
+			colored := func(w io.Writer) *Output { return pinned(w).WithColorLevel(color.LevelTrueColor) }
+
+			if _, err := v.WriteTo(colored(&viaWriteTo)); err != nil {
+				t.Errorf("WriteTo(output) error = %v; want nil", err)
+			}
+
+			colored(&viaPrintln).Println(v)
+
+			if viaWriteTo.String() != viaPrintln.String() {
+				t.Errorf("WriteTo(output) wrote %q; want what Println prints, %q", viaWriteTo.String(), viaPrintln.String())
+			}
+		})
+	}
+}
+
+func TestZeroValues(t *testing.T) {
+	for name, v := range zeroViewers() {
+		t.Run(name, func(t *testing.T) {
+			if got := v.View(Canvas{}); got != "" {
+				t.Errorf("zero %s: View(Canvas{}) = %q; want nothing", name, got)
+			}
+
+			_ = v.String()
+
+			if _, err := v.WriteTo(io.Discard); err != nil {
+				t.Errorf("zero %s: WriteTo(io.Discard) error = %v; want nil", name, err)
+			}
+
+			captureStdout(t, v.Render)
+		})
+	}
+
+	// What is no Viewer has a zero value that does nothing, or the plain
+	// thing, and a nil output is the default output everywhere.
+	out := pinned(io.Discard)
+
+	Status{}.WithOutput(out).Println("plain")
+	_ = Status{}.WithOutput(nil).Sprint("plain")
+
+	var handle RunningSpinner
+
+	handle.Update("x")
+	handle.SetHint("x")
+	handle.Success()
+	handle.Fail()
+	handle.Warning()
+	handle.Stop()
+
+	if n, err := handle.Write([]byte("x")); n != 1 || err != nil {
+		t.Errorf("zero RunningSpinner.Write = %d, %v; want 1, nil", n, err)
+	}
+
+	var nilHandle *RunningSpinner
+
+	nilHandle.Stop()
+
+	Spinner{}.WithOutput(out).Start().Stop()
+
+	if err := (Spinner{}).WithOutput(out).RunContext(context.Background(), nil); err != nil {
+		t.Errorf("zero Spinner.RunContext(ctx, nil) = %v; want nil", err)
+	}
+
+	var c Canvas
+
+	if got := c.Sprint(ToneAccent, "x") + c.SprintStyle(Style{}, "y") + c.Truncate("z", 0); got != "xyz" {
+		t.Errorf("zero Canvas styles and cuts to %q; want %q", got, "xyz")
+	}
+
+	if got := c.Glyph(Glyph(0)) + c.Glyph(Glyph(99)); got != "" {
+		t.Errorf("Canvas.Glyph of no glyph = %q; want nothing", got)
+	}
+
+	var nilOutput *Output
+
+	if nilOutput.WithWidth(10).Width() != 10 {
+		t.Errorf("nil Output.WithWidth(10).Width() = %d; want 10", nilOutput.WithWidth(10).Width())
+	}
+}
