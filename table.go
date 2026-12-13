@@ -965,31 +965,11 @@ func structRows(elem reflect.Type, rows reflect.Value) [][]string {
 		return out
 	}
 
-	var (
-		fields []int
-		header []string
-	)
+	fields := structFields(elem)
 
-	for i := range elem.NumField() {
-		field := elem.Field(i)
-		if !field.IsExported() {
-			continue
-		}
-
-		name := field.Name
-
-		if tag, ok := field.Tag.Lookup("pterm"); ok {
-			if tag == "-" {
-				continue
-			}
-
-			if tag != "" {
-				name = tag
-			}
-		}
-
-		fields = append(fields, i)
-		header = append(header, name)
+	header := make([]string, len(fields))
+	for k, f := range fields {
+		header[k] = f.name
 	}
 
 	out := make([][]string, 0, 1+rows.Len())
@@ -1010,7 +990,7 @@ func structRows(elem reflect.Type, rows reflect.Value) [][]string {
 		}
 
 		for k, f := range fields {
-			row[k] = valueText(value.Field(f).Interface())
+			row[k] = valueText(value.Field(f.index).Interface())
 		}
 
 		out = append(out, row)
