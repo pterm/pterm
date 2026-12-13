@@ -21,6 +21,6 @@ Enter
 Show
 # The show runs for about 100 seconds and ends on the card that names the
 # coffee; the timeout leaves room for a slow machine.
-Wait+Screen@150s /Enjoy your coffee/
+Wait+Screen@300s /Enjoy your coffee/
 # GitHub loops the recording, so the last card stays long enough to read.
 Sleep 10s
