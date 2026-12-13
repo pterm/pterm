@@ -4,6 +4,10 @@
 # static mode without color. An example counts as interactive when its folder
 # has a ci.go or a keys.tape, which drive it with simulated key presses.
 #
+# A run passes when the program exits with status 0. An example that shows a
+# failure and exits like a real tool declares its status with a line
+# "//example:exit <status>" in its main.go.
+#
 # Writes a Markdown table to $GITHUB_STEP_SUMMARY when it is set.
 set -euo pipefail
 
@@ -51,12 +55,15 @@ for dir in "${dirs[@]}"; do
     continue
   fi
 
+  want="$(sed -n 's#^//example:exit \([0-9][0-9]*\)$#\1#p' "$dir/main.go" | head -n 1)"
+  want="${want:-0}"
+
   status=0
   (cd "$dir" && PTERM_MODE=static NO_COLOR=1 ${timeout_cmd[@]+"${timeout_cmd[@]}"} "$bin" </dev/null >/dev/null) || status=$?
 
-  if [[ $status -ne 0 ]]; then
-    echo "FAIL run   $dir (exit $status)"
-    rows+=("| \`$dir\` | ok | failed, exit $status |")
+  if [[ $status -ne $want ]]; then
+    echo "FAIL run   $dir (exit $status, want $want)"
+    rows+=("| \`$dir\` | ok | failed, exit $status, want $want |")
     failed=$((failed + 1))
   else
     echo "ok   run   $dir"

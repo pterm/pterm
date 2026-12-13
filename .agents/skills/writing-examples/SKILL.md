@@ -61,7 +61,7 @@ The commands are `Sleep`, `Type "text"` and the named keys `Enter`, `Tab`, `Spac
 
 ### How the scripts run them
 
-- `task examples` (`scripts/examples.sh`, also in CI) builds every program. It runs each one that has no `keys.tape` with `PTERM_MODE=static NO_COLOR=1`, no input and a 60 s limit, and fails on a non-zero exit. So a program without a tape must finish in static mode: a prompt in it needs a default.
+- `task examples` (`scripts/examples.sh`, also in CI) builds every program. It runs each one that has no `keys.tape` with `PTERM_MODE=static NO_COLOR=1`, no input and a 60 s limit, and fails on a non-zero exit. So a program without a tape must finish in static mode: a prompt in it needs a default. A program that shows a failure exits like a real tool and declares its status with a line `//example:exit 1` at the end of its package comment.
 - `task screenshots` (`scripts/screenshots.sh`) runs each program in a 100-column virtual terminal, dark and light, feeds `keys.tape` to it, renders PNGs and records a GIF of live and interactive programs. `scripts/screenshots.sh --help` says how it tells static, live and interactive apart and which screen each kind becomes.
 
 Before you report, run the program in a terminal, piped through `cat`, with `NO_COLOR=1`, `PTERM_THEME=light`, `PTERM_GLYPHS=ascii` and `PTERM_WIDTH=40`, and read each output. A shell that sets `AI_AGENT` or `AGENT` makes PTerm static: unset both to see the interactive run.
