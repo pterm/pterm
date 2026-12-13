@@ -74,6 +74,10 @@ func ExampleContinue() {
 	}
 
 	pterm.Success.Println("Reading the second disk")
+
+	// Output:
+	// ● Insert the second disk
+	// ✓ Reading the second disk
 }
 
 func ExampleContinue_WithAnyKey() {
