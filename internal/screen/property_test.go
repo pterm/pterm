@@ -35,7 +35,7 @@ func runRandomOperations(t *testing.T, seed uint64) {
 
 	v := newVT(cols, rows)
 	w := NewWriter(v, v.config())
-	second := w.Sibling(alias{v}, v.config())
+	second := NewWriter(alias{v}, v.config())
 
 	m := &model{cols: cols, rows: rows}
 

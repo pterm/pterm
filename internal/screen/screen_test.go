@@ -74,7 +74,7 @@ func TestRegionUpdates(t *testing.T) {
 		}
 
 		if got := openScreens(); got != 0 {
-			t.Errorf("screens in the registry after Finish = %d; want 0", got)
+			t.Errorf("screens with regions or decorators after Finish = %d; want 0", got)
 		}
 	})
 }
@@ -276,7 +276,7 @@ func TestCloseOrder(t *testing.T) {
 					}
 
 					if got := openScreens(); got != 0 {
-						t.Errorf("screens in the registry = %d; want 0", got)
+						t.Errorf("screens with regions or decorators = %d; want 0", got)
 					}
 				})
 			})
@@ -571,7 +571,7 @@ func TestSharedScreen(t *testing.T) {
 		}
 
 		if got := openScreens(); got != 1 {
-			t.Errorf("screens in the registry while both streams have regions = %d; want 1", got)
+			t.Errorf("screens with regions or decorators while both streams have regions = %d; want 1", got)
 		}
 
 		r.Finish("", "done")
@@ -583,33 +583,30 @@ func TestSharedScreen(t *testing.T) {
 		}
 
 		if got := openScreens(); got != 0 {
-			t.Errorf("screens in the registry = %d; want 0", got)
+			t.Errorf("screens with regions or decorators = %d; want 0", got)
 		}
 	})
 }
 
-// A write of the second stream that is on its way when the first region
-// opens must reach the terminal before the region is drawn. Drawn after it,
-// the write would land behind the region and be erased with it.
+// A write that is on its way when a region opens must reach the terminal
+// before the region is drawn. Drawn after it, the write would land behind the
+// region and be erased with it.
 func TestRegionWaitsForRunningWrite(t *testing.T) {
 	v := newVT(40, 10)
 
-	// Both streams have a write on its way, each on a screen of its own,
-	// because no region asked them to share one yet.
-	first := &gated{vt: v, entered: make(chan struct{}), gate: make(chan struct{})}
 	second := &gated{vt: v, entered: make(chan struct{}), gate: make(chan struct{})}
-	stdout := NewWriter(first, v.config())
+	stdout := NewWriter(v, v.config())
 	stderr := NewWriter(second, v.config())
 
-	var writes sync.WaitGroup
+	written := make(chan struct{})
 
-	writes.Go(func() { fmt.Fprintln(stderr, "late line") })
+	go func() {
+		defer close(written)
+
+		fmt.Fprintln(stderr, "late line")
+	}()
 
 	<-second.entered
-
-	writes.Go(func() { fmt.Fprintln(stdout, "first line") })
-
-	<-first.entered
 
 	opened := make(chan *Region)
 
@@ -620,52 +617,43 @@ func TestRegionWaitsForRunningWrite(t *testing.T) {
 		opened <- r
 	}()
 
-	// Give the region every chance to get ahead of the write of the second
-	// stream: let it find the screen of its own stream, then let the write
-	// that keeps that screen busy finish.
-	for range 1000 {
-		runtime.Gosched()
-	}
+	// The region has to wait for the write. Its goroutine shows that it
+	// does, or Open returns, which is the failure.
+	for !blockedOnLock("(*Writer).Open") {
+		select {
+		case r := <-opened:
+			t.Error("Open returned while a write on its terminal was running")
+			close(second.gate)
+			<-written
+			r.Erase()
 
-	close(first.gate)
+			return
 
-	for range 1000 {
-		runtime.Gosched()
-	}
-
-	select {
-	case r := <-opened:
-		t.Error("Open returned while a write on its terminal was running")
-		close(second.gate)
-		writes.Wait()
-		r.Erase()
-
-		return
-
-	default:
+		default:
+			runtime.Gosched()
+		}
 	}
 
 	close(second.gate)
 
 	r := <-opened
 
-	writes.Wait()
+	<-written
 
-	if got, want := v.text(), "first line\nlate line\nregion"; got != want {
+	if got, want := v.text(), "late line\nregion"; got != want {
 		t.Errorf("text after a region opened during a write = %q; want %q", got, want)
 	}
 
-	// The second stream is on the screen of the region from here on.
 	fmt.Fprintln(stderr, "next line")
 
-	if got, want := v.text(), "first line\nlate line\nnext line\nregion"; got != want {
+	if got, want := v.text(), "late line\nnext line\nregion"; got != want {
 		t.Errorf("text after a later write of the second stream = %q; want %q", got, want)
 	}
 
 	r.Erase()
 
 	if got := openScreens(); got != 0 {
-		t.Errorf("screens in the registry = %d; want 0", got)
+		t.Errorf("screens with open regions = %d; want 0", got)
 	}
 }
 
@@ -719,20 +707,21 @@ func TestPartialLines(t *testing.T) {
 	})
 }
 
-// Standard output and standard error of a program are siblings: a region of
-// one must not start inside a line that the other left unfinished.
-func TestSiblings(t *testing.T) {
+// Standard output and standard error of a program in a terminal share its
+// screen: a region of one must not start inside a line that the other left
+// unfinished.
+func TestWritersOfOneTerminal(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		v := newVT(40, 10)
 		stdout := NewWriter(v, v.config())
-		stderr := stdout.Sibling(alias{v}, v.config())
+		stderr := NewWriter(alias{v}, v.config())
 
 		fmt.Fprint(stdout, "Installing ")
 
 		r := stderr.Open(Options{})
 
 		if x, y := v.cursor(); x != 0 || y != 1 {
-			t.Errorf("cursor after a sibling opened a region inside a line = (%d,%d); want (0,1)", x, y)
+			t.Errorf("cursor after the other writer opened a region inside a line = (%d,%d); want (0,1)", x, y)
 		}
 
 		r.Erase()
@@ -750,12 +739,12 @@ func TestSiblings(t *testing.T) {
 		r.Erase()
 
 		if got, want := v.text(), "Installing\nCompiling done"; got != want {
-			t.Errorf("text written by two siblings = %q; want %q", got, want)
+			t.Errorf("text written by two writers of one terminal = %q; want %q", got, want)
 		}
 
 		// A writer of another destination stays on its own.
 		elsewhere := newVT(40, 10)
-		other := stdout.Sibling(elsewhere, elsewhere.config())
+		other := NewWriter(elsewhere, elsewhere.config())
 
 		fmt.Fprint(stdout, "partial")
 
@@ -766,6 +755,18 @@ func TestSiblings(t *testing.T) {
 		}
 
 		r.Erase()
+
+		// A partial line under a region of the other writer waits with it.
+		r = stderr.Open(Options{})
+		r.Set("", "spin")
+		synctest.Sleep(DefaultFrameInterval)
+		r.Set("", "spin again")
+		synctest.Sleep(DefaultFrameInterval)
+		r.Erase()
+
+		if got, want := v.text(), "Installing\nCompiling done\npartial"; got != want {
+			t.Errorf("text after a region next to the unfinished line of another writer = %q; want %q", got, want)
+		}
 	})
 }
 
@@ -926,7 +927,7 @@ func TestViewPanic(t *testing.T) {
 		}
 
 		if got := openScreens(); got != 0 {
-			t.Errorf("screens in the registry after a view panicked = %d; want 0", got)
+			t.Errorf("screens with regions or decorators after a view panicked = %d; want 0", got)
 		}
 
 		// The screen still works.
@@ -1033,7 +1034,7 @@ func TestConcurrentOutput(t *testing.T) {
 		}
 
 		if got := openScreens(); got != 0 {
-			t.Errorf("screens in the registry = %d; want 0", got)
+			t.Errorf("screens with regions or decorators = %d; want 0", got)
 		}
 	})
 }
@@ -1046,36 +1047,68 @@ func TestNoScreenRetained(t *testing.T) {
 		fmt.Fprintln(w, "plain write")
 
 		if got := openScreens(); got != 0 {
-			t.Errorf("screens in the registry after a write = %d; want 0", got)
+			t.Errorf("screens with regions or decorators after a write = %d; want 0", got)
 		}
 
 		a := w.Open(Options{})
 		b := w.Open(Options{})
 
 		if got := openScreens(); got != 1 {
-			t.Errorf("screens in the registry with two open regions = %d; want 1", got)
+			t.Errorf("screens with regions or decorators with two open regions = %d; want 1", got)
 		}
 
 		a.Erase()
 
 		if got := openScreens(); got != 1 {
-			t.Errorf("screens in the registry with one open region = %d; want 1", got)
+			t.Errorf("screens with regions or decorators with one open region = %d; want 1", got)
 		}
 
 		b.Finish("", "done")
 
 		if got := openScreens(); got != 0 {
-			t.Errorf("screens in the registry after the last region closed = %d; want 0", got)
-		}
-
-		registry.Lock()
-		held := len(registry.held)
-		registry.Unlock()
-
-		if held != 0 {
-			t.Errorf("held screens after the last region closed = %d; want 0", held)
+			t.Errorf("screens with regions or decorators after the last region closed = %d; want 0", got)
 		}
 	})
+}
+
+// A screen lives as long as a writer holds it.
+func TestScreenLeavesWithItsWriters(t *testing.T) {
+	known := func() int {
+		// Creating a writer drops the screens that nobody holds any more.
+		NewWriter(nil, Config{})
+
+		registry.Lock()
+		defer registry.Unlock()
+
+		return len(registry.known)
+	}
+
+	runtime.GC()
+
+	before := known()
+
+	for range 100 {
+		NewWriter(&bytes.Buffer{}, Config{})
+	}
+
+	runtime.GC()
+
+	if got := known(); got > before+1 {
+		t.Errorf("screens known after 100 writers were dropped = %d; want at most %d", got, before+1)
+	}
+
+	var buf bytes.Buffer
+
+	a := NewWriter(&buf, Config{})
+	b := NewWriter(&buf, Config{})
+
+	if a.screen() != b.screen() {
+		t.Error("two writers of one io.Writer have different screens; want one")
+	}
+
+	if c := NewWriter(&bytes.Buffer{}, Config{}); c.screen() == a.screen() {
+		t.Error("writers of different io.Writers share a screen; want two")
+	}
 }
 
 // failing is a destination that stopped accepting output.
@@ -1103,7 +1136,7 @@ func TestWriteErrors(t *testing.T) {
 		r.Finish("", "final")
 
 		if got := openScreens(); got != 0 {
-			t.Errorf("screens in the registry = %d; want 0", got)
+			t.Errorf("screens with regions or decorators = %d; want 0", got)
 		}
 	})
 }
@@ -1126,7 +1159,7 @@ func TestNilAndUncomparableWriters(t *testing.T) {
 	}
 
 	if got := openScreens(); got != 0 {
-		t.Errorf("screens in the registry = %d; want 0", got)
+		t.Errorf("screens with regions or decorators = %d; want 0", got)
 	}
 }
 
@@ -1167,6 +1200,6 @@ func TestZeroValues(t *testing.T) {
 	zero.Erase()
 
 	if got := openScreens(); got != 0 {
-		t.Errorf("screens in the registry = %d; want 0", got)
+		t.Errorf("screens with regions or decorators = %d; want 0", got)
 	}
 }

@@ -112,7 +112,7 @@ func TestStaticMode(t *testing.T) {
 			}
 
 			if got := openScreens(); got != 0 {
-				t.Errorf("screens in the registry = %d; want 0", got)
+				t.Errorf("screens with regions or decorators = %d; want 0", got)
 			}
 		})
 	}

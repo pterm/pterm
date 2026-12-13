@@ -113,7 +113,7 @@ func TestInterrupt(t *testing.T) {
 				}
 
 				if got := openScreens(); got != 0 {
-					t.Errorf("screens in the registry after Interrupt(%v) = %d; want 0", sig, got)
+					t.Errorf("screens with regions or decorators after Interrupt(%v) = %d; want 0", sig, got)
 				}
 
 				// The regions are closed; their owners may still call them.
@@ -255,6 +255,6 @@ func TestNoGoroutineLeft(t *testing.T) {
 	}
 
 	if got := openScreens(); got != 0 {
-		t.Errorf("screens in the registry = %d; want 0", got)
+		t.Errorf("screens with regions or decorators = %d; want 0", got)
 	}
 }

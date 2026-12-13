@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -239,12 +240,29 @@ func wrapRows(cols int, lines ...string) []string {
 	return rows
 }
 
-// openScreens returns the number of screens the registry holds.
+// openScreens returns the number of screens with open regions or pushed
+// decorators.
 func openScreens() int {
 	registry.Lock()
 	defer registry.Unlock()
 
-	return len(registry.screens)
+	return len(registry.held)
+}
+
+// blockedOnLock reports whether a goroutine that runs the function named fn
+// waits for a mutex.
+func blockedOnLock(fn string) bool {
+	buf := make([]byte, 1<<20)
+	buf = buf[:runtime.Stack(buf, true)]
+
+	for stack := range strings.SplitSeq(string(buf), "\n\n") {
+		header, _, _ := strings.Cut(stack, "\n")
+		if strings.Contains(header, "sync.Mutex.Lock") && strings.Contains(stack, fn) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // safeBuffer is a bytes.Buffer for writers on several goroutines.

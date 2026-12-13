@@ -43,11 +43,12 @@ type decoration struct {
 // The returned pop removes d again. It must be called; calling it more than
 // once is fine. Decorators may be popped in any order.
 func (w *Writer) Push(d Decorator) (pop func()) {
-	s := w.acquire(true)
-	dec := &decoration{Decorator: d, width: w.width(d.Prefix)}
-
-	s.mu.Lock()
+	s := w.enter()
 	defer s.unlock()
+
+	s.hold()
+
+	dec := &decoration{Decorator: d, width: w.width(d.Prefix)}
 
 	s.decos = append(s.decos, dec)
 	s.decoGen++
@@ -56,12 +57,12 @@ func (w *Writer) Push(d Decorator) (pop func()) {
 		s.request()
 	}
 
-	return sync.OnceFunc(func() { s.pop(dec) })
+	return sync.OnceFunc(func() { s.pop(w, dec) })
 }
 
-// pop removes dec from the screen.
-func (s *screen) pop(dec *decoration) {
-	defer s.release(true)
+// pop removes dec, which w pushed, from the screen.
+func (s *screen) pop(w *Writer, dec *decoration) {
+	defer s.release()
 
 	s.mu.Lock()
 	defer s.unlock()
@@ -69,11 +70,10 @@ func (s *screen) pop(dec *decoration) {
 	if len(s.decos) == 1 && s.lw == nil && len(s.pending) > 0 {
 		// Nothing holds the unfinished line back any longer. It was
 		// written under the decorator, so it leaves with the prefix.
-		w := s.holder
 		out := strings.Join(s.layout(w, "", string(s.pending), w.cols()), "\n")
-		s.pending, s.holder = nil, nil
+		s.pending = nil
 
-		if w.midline().Load() {
+		if s.mid {
 			out = "\n" + out
 		}
 
@@ -81,7 +81,7 @@ func (s *screen) pop(dec *decoration) {
 		// Write through the writer.
 		_, _ = w.dest().Write([]byte(out))
 
-		w.midline().Store(true)
+		s.mid = true
 	}
 
 	s.decos = slices.DeleteFunc(s.decos, func(d *decoration) bool { return d == dec })
@@ -96,7 +96,6 @@ func (s *screen) pop(dec *decoration) {
 // output through w, or zero if the width of the terminal is unknown.
 func (w *Writer) Width() int {
 	s := w.enter()
-	defer s.release(false)
 	defer s.unlock()
 
 	return s.usable(w.cols())

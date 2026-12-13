@@ -81,7 +81,7 @@ func TestDecoratedOutput(t *testing.T) {
 		}
 
 		if got := openScreens(); got != 0 {
-			t.Errorf("screens in the registry after pop = %d; want 0", got)
+			t.Errorf("screens with regions or decorators after pop = %d; want 0", got)
 		}
 	})
 }
@@ -238,7 +238,7 @@ func TestPushAndPopWithOpenRegion(t *testing.T) {
 		view.Erase()
 
 		if got := openScreens(); got != 0 {
-			t.Errorf("screens in the registry = %d; want 0", got)
+			t.Errorf("screens with regions or decorators = %d; want 0", got)
 		}
 	})
 }
@@ -417,7 +417,7 @@ func TestDecoratedStaticMode(t *testing.T) {
 			}
 
 			if got := openScreens(); got != 0 {
-				t.Errorf("screens in the registry = %d; want 0", got)
+				t.Errorf("screens with regions or decorators = %d; want 0", got)
 			}
 		})
 	}
@@ -429,7 +429,7 @@ func TestConcurrentOperations(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		v := newVT(30, 12)
 		stdout := NewWriter(v, v.config())
-		stderr := stdout.Sibling(alias{v}, v.config())
+		stderr := NewWriter(alias{v}, v.config())
 
 		var wg sync.WaitGroup
 
@@ -484,7 +484,7 @@ func TestConcurrentOperations(t *testing.T) {
 		}
 
 		if got := openScreens(); got != 0 {
-			t.Errorf("screens in the registry = %d; want 0", got)
+			t.Errorf("screens with regions or decorators = %d; want 0", got)
 		}
 
 		// A line written now must come out complete, below everything else.

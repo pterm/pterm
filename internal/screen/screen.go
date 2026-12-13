@@ -15,22 +15,21 @@ import (
 // would stay behind as a copy.
 const resizeSettle = 100 * time.Millisecond
 
-// registry holds the screens that currently have work. An entry lives from
-// the first reference to the last.
+// registry knows the screens of the process.
 var registry struct {
 	sync.Mutex
 
-	// screens maps the key of the writer that created a screen to it.
-	screens map[any]*screen
+	// known are the screens that writers hold. The pointers are weak, so a
+	// screen goes away with its last writer.
+	known []weak.Pointer[screen]
 
-	// held are the screens with open regions or pushed decorators. Only
-	// they are worth the question whether another writer shares their
-	// terminal.
+	// held are the screens with open regions or pushed decorators.
 	held []*screen
 }
 
 // screen is the shared state of one destination: the regions open on it and
-// what the engine has drawn below the scrolling output.
+// what the engine has drawn below the scrolling output. All writers of one
+// terminal hold the same screen.
 //
 // Every entry point locks mu and defers unlock, also around code that runs
 // caller-supplied views, so a panic in a view leaves the screen usable.
@@ -39,16 +38,11 @@ type screen struct {
 	key any
 	out io.Writer
 
-	// refs counts open regions, pushed decorators and running writes, holds
-	// the regions and decorators among them. The registry guards both.
-	refs  int
+	// holds counts the open regions and pushed decorators. The registry
+	// guards it.
 	holds int
 
 	mu sync.Mutex
-
-	// gone is set when the screen was retired in favor of another screen
-	// of the same terminal. Nothing may be written through it any more.
-	gone bool
 
 	// regions are the open regions in creation order, nlive of them live.
 	regions []*Region
@@ -63,6 +57,10 @@ type screen struct {
 	// while live regions are open, which is the live phase of the screen.
 	lw *Writer
 
+	// mid records that the output outside of a live phase ended inside a
+	// line, so the cursor is not in the first column.
+	mid bool
+
 	// lines are the lines drawn below the scrolling output, counts the rows
 	// each of them takes at cols columns. While lines is not empty the
 	// cursor rests behind the last of them, otherwise in the first column of
@@ -76,9 +74,8 @@ type screen struct {
 	buf    []byte // frame buffer, reused
 
 	// pending is an unfinished line of normal output that waits for its
-	// newline, holder the writer it came from.
+	// newline.
 	pending []byte
-	holder  *Writer
 
 	last       time.Time // time of the last content frame
 	settle     time.Time // content frames wait until then after a resize
@@ -99,140 +96,73 @@ type frameTimer struct {
 	done chan struct{}
 }
 
-// enter returns the screen of w, locked and with one more reference. The
-// caller unlocks and releases it.
-func (w *Writer) enter() *screen {
-	for {
-		s := w.acquire(false)
-
-		s.mu.Lock()
-
-		if !s.gone {
-			return s
-		}
-
-		// The screen was retired while this call was on its way to it.
-		s.mu.Unlock()
-		s.release(false)
-	}
-}
-
-// acquire returns the screen of w with one more reference, creating it if
-// this is the first. hold says that the reference is an open region or a
-// pushed decorator.
-//
-// A screen that starts to hold must be the only one of its terminal. Other
-// writers of the terminal may have screens of their own for writes that are
-// running. Those screens are retired: their writes finish first, and calls
-// that have not started yet move to the holding screen through enter.
-func (w *Writer) acquire(hold bool) *screen {
+// screenFor returns the screen of the terminal behind out: the one another
+// writer of that terminal holds, or a new one. key is out if it can be a map
+// key, and same the terminal comparison of the writer that asks.
+func screenFor(out io.Writer, key any, same func(a, b io.Writer) bool) *screen {
 	registry.Lock()
+	defer registry.Unlock()
 
-	// A screen with regions or decorators on the terminal of w comes first:
-	// they have to see everything that reaches their terminal.
-	i := slices.IndexFunc(registry.held, w.shares)
+	// Screens whose writers are gone leave the list on the way.
+	known := registry.known[:0]
 
-	var s *screen
+	var found *screen
 
-	switch {
-	case i >= 0:
-		s = registry.held[i]
-	case registry.screens[w.id()] != nil:
-		s = registry.screens[w.id()]
-	}
+	for _, p := range registry.known {
+		s := p.Value()
+		if s == nil {
+			continue
+		}
 
-	var retired []*screen
+		known = append(known, p)
 
-	if hold && i < 0 {
-		for key, c := range registry.screens {
-			switch {
-			case c == s || !w.shares(c):
-			case s == nil:
-				s = c
-			default:
-				delete(registry.screens, key)
-
-				retired = append(retired, c)
-			}
+		if found == nil && ((key != nil && s.key == key) || (same != nil && same(s.out, out))) {
+			found = s
 		}
 	}
 
-	if s == nil {
-		s = &screen{key: w.id(), out: w.dest()}
+	clear(registry.known[len(known):])
+	registry.known = known
 
-		if registry.screens == nil {
-			registry.screens = make(map[any]*screen)
-		}
-
-		registry.screens[w.id()] = s
+	if found != nil {
+		return found
 	}
 
-	s.refs++
-
-	if hold {
-		s.holds++
-
-		if s.holds == 1 {
-			registry.held = append(registry.held, s)
-		}
-	}
-
-	registry.Unlock()
-
-	// Taking the lock of a retired screen waits for the write that is
-	// running on it.
-	for _, c := range retired {
-		c.mu.Lock()
-		c.gone = true
-		c.mu.Unlock()
-	}
+	s := &screen{key: key, out: out}
+	registry.known = append(registry.known, weak.Make(s))
 
 	return s
 }
 
-// shares reports whether w belongs on s. The registry must be locked.
-func (w *Writer) shares(s *screen) bool {
-	if s.key == w.id() {
-		return true
-	}
+// enter returns the screen of w, locked. The caller unlocks it.
+func (w *Writer) enter() *screen {
+	s := w.screen()
+	s.mu.Lock()
 
-	if w.cfg.Same == nil {
-		return false
-	}
-
-	if w.peer.Value() != s {
-		w.peer = weak.Make(s)
-		w.same = w.cfg.Same(s.out, w.dest())
-	}
-
-	return w.same
+	return s
 }
 
-// release gives up one reference and drops the screen with the last one.
-func (s *screen) release(hold bool) {
+// hold counts one more open region or pushed decorator.
+func (s *screen) hold() {
 	registry.Lock()
 	defer registry.Unlock()
 
-	if hold {
-		s.holds--
+	s.holds++
 
-		if s.holds == 0 {
-			registry.held = slices.DeleteFunc(registry.held, func(c *screen) bool { return c == s })
-		}
+	if s.holds == 1 {
+		registry.held = append(registry.held, s)
 	}
+}
 
-	s.refs--
-	if s.refs > 0 {
-		return
-	}
+// release counts one open region or pushed decorator less.
+func (s *screen) release() {
+	registry.Lock()
+	defer registry.Unlock()
 
-	// A retired screen left the registry when it was retired.
-	if registry.screens[s.key] == s {
-		delete(registry.screens, s.key)
-	}
+	s.holds--
 
-	if len(registry.screens) == 0 {
-		registry.screens, registry.held = nil, nil
+	if s.holds == 0 {
+		registry.held = slices.DeleteFunc(registry.held, func(c *screen) bool { return c == s })
 	}
 }
 
@@ -274,9 +204,10 @@ func (s *screen) open(r *Region) {
 		w := r.w
 		s.lw = w
 
-		if w.midline().Swap(false) {
+		if s.mid {
 			// The regions need a row of their own to start on.
 			s.lead = append(s.lead, seqNewline...)
+			s.mid = false
 		}
 
 		s.watchSize(w)
@@ -309,7 +240,7 @@ func (s *screen) close(r *Region, mark, final string, keep bool) {
 		_ = s.frame(nil)
 	}
 
-	s.after = append(s.after, func() { s.release(true) })
+	s.after = append(s.after, s.release)
 }
 
 // write prints p as normal output of w.
@@ -317,7 +248,7 @@ func (s *screen) write(w *Writer, p []byte) (int, error) {
 	if s.lw == nil && len(s.decos) == 0 {
 		n, err := w.dest().Write(p)
 		if n > 0 {
-			w.midline().Store(p[n-1] != '\n')
+			s.mid = p[n-1] != '\n'
 		}
 
 		return n, err
@@ -329,17 +260,11 @@ func (s *screen) write(w *Writer, p []byte) (int, error) {
 
 	end := bytes.LastIndexByte(s.pending, '\n') + 1
 	if end == 0 {
-		s.holder = w
-
 		return len(p), nil
 	}
 
 	block := s.decorate(w, s.pending[:end])
-
 	s.pending = bytes.Clone(s.pending[end:])
-	if len(s.pending) > 0 {
-		s.holder = w
-	}
 
 	return len(p), s.emit(w, block)
 }
@@ -352,7 +277,7 @@ func (s *screen) entry(w *Writer, mark, text string) error {
 	if len(s.pending) > 0 {
 		// The entry ends the line that was waiting for its newline.
 		block = s.decorate(w, append(s.pending, '\n'))
-		s.pending, s.holder = nil, nil
+		s.pending = nil
 	}
 
 	for _, line := range s.layout(w, mark, text, s.colsFor(w)) {
@@ -368,16 +293,15 @@ func (s *screen) entry(w *Writer, mark, text string) error {
 // otherwise.
 func (s *screen) emit(w *Writer, block []byte) error {
 	if s.lw == nil {
-		if w.midline().Swap(false) {
+		if s.mid {
 			block = append([]byte{'\n'}, block...)
+			s.mid = false
 		}
 
 		_, err := w.dest().Write(block)
 
 		return err
 	}
-
-	w.midline().Store(false)
 
 	err := s.frame(appendCRLF(nil, block))
 
@@ -495,8 +419,8 @@ func (s *screen) frame(scroll []byte) error {
 		// Under a decorator the unfinished line keeps waiting.
 		if len(s.pending) > 0 && len(s.decos) == 0 {
 			b = appendCRLF(b, s.pending)
-			s.holder.midline().Store(true)
-			s.pending, s.holder = nil, nil
+			s.pending = nil
+			s.mid = true
 		}
 
 		if s.hidden {
