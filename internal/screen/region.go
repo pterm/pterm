@@ -49,6 +49,20 @@ func (c Content) empty() bool {
 	return c.Mark == "" && c.Text == ""
 }
 
+// Size is the room that a view has for its content.
+type Size struct {
+	// Cols is the width in cells that a line may take: the width of the
+	// terminal less the prefixes of the decorators. It is zero if the width
+	// is unknown.
+	Cols int
+
+	// Rows is the number of rows that the region gets at most: the height
+	// of the terminal less one row for each of the other open regions. The
+	// screen cuts content that is taller, see [Options.Tail]. It is zero if
+	// the height is unknown, and for a static region.
+	Rows int
+}
+
 // Region is a block of lines pinned below the scrolling output of a screen.
 // Open one with [Writer.Open].
 //
@@ -94,13 +108,13 @@ type Region struct {
 	laidGen  uint64
 
 	// view produces the content when it is set. viewGen changes with every
-	// Set and SetFunc, version also with every Refresh. seen and seenCols
-	// say for which version and width the view ran last.
-	view     func(cols int) Content
+	// Set and SetFunc, version also with every Refresh. seen and seenSize
+	// say for which version and size the view ran last.
+	view     func(size Size) Content
 	viewGen  uint64
 	version  uint64
 	seen     uint64
-	seenCols int
+	seenSize Size
 }
 
 // Set replaces the content of the region with c. With the zero Content the
@@ -134,18 +148,18 @@ func (r *Region) Set(c Content) {
 
 // SetFunc makes view the source of the content. The screen calls view when
 // it draws the frame after SetFunc or [Region.Refresh], and again when the
-// width changes. Any number of refreshes between two frames cost one call.
+// size it gets changes: the terminal was resized, a decorator came or went,
+// or another region opened or closed. Any number of refreshes between two
+// frames cost one call.
 //
-// view gets the width in cells that a line of the region may take, which is
-// the width of the terminal less the prefixes of the decorators, or zero if
-// the width is unknown. It returns the content to show.
+// view gets the room it has and returns the content to show.
 //
 // view runs on the goroutine that draws the frame, which may be another one
 // than the caller's, and never concurrently with itself. It may print
 // through the screen. If view panics, the screen first closes every live
 // region with its last content and shows the cursor, and then lets the
 // panic go on.
-func (r *Region) SetFunc(view func(cols int) Content) {
+func (r *Region) SetFunc(view func(size Size) Content) {
 	if view == nil {
 		r.Set(Content{})
 
@@ -180,11 +194,11 @@ func (r *Region) SetFunc(view func(cols int) Content) {
 
 	// The announcement is the only time a static region needs its view.
 	r.announced = true
-	cols := s.usable(r.w.cols())
+	size := Size{Cols: s.usable(r.w.cols())}
 
 	var c Content
 
-	s.unlocked(func() { c = view(cols) })
+	s.unlocked(func() { c = view(size) })
 
 	if !r.closed {
 		r.announced = false
@@ -266,10 +280,10 @@ func (r *Region) setContent(c Content) {
 	r.laid = false
 }
 
-// stale reports whether the view of r has to run before the next frame for
-// lines of cols columns.
-func (r *Region) stale(cols int) bool {
-	return r.live && r.view != nil && (r.seen != r.version || r.seenCols != cols)
+// stale reports whether the view of r has to run before the next frame,
+// which gives it size.
+func (r *Region) stale(size Size) bool {
+	return r.live && r.view != nil && (r.seen != r.version || r.seenSize != size)
 }
 
 // announce prints the first line of a static region once.

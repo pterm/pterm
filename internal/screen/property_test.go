@@ -136,7 +136,7 @@ func runRandomOperations(t *testing.T, seed uint64) {
 			i := rng.IntN(len(regions))
 			op = fmt.Sprintf("region %d SetFunc(bar)", i)
 
-			regions[i].SetFunc(func(cols int) Content { return Text(strings.Repeat("=", cols)) })
+			regions[i].SetFunc(func(size Size) Content { return Text(strings.Repeat("=", size.Cols)) })
 			m.regions[i] = content{bar: true, tail: m.regions[i].tail}
 
 		case k < 16 && len(regions) > 0:

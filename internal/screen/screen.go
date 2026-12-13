@@ -258,6 +258,16 @@ func (s *screen) open(r *Region) {
 
 	// The frame hides the cursor.
 	s.frame()
+	s.resize()
+}
+
+// resize lets the views run again if the room they have has changed, which
+// it does for all of them when a region opens or closes.
+func (s *screen) resize() {
+	if s.lw != nil && s.stale() {
+		s.dirty = true
+		s.pump(false)
+	}
 }
 
 // close removes r from the screen. With keep, final is printed as normal
@@ -284,6 +294,7 @@ func (s *screen) close(r *Region, final Content, keep bool) {
 
 	if s.lw != nil && (keep || r.live) {
 		s.frame()
+		s.resize()
 	}
 
 	s.after = append(s.after, s.release)
@@ -492,9 +503,22 @@ func (s *screen) stale() bool {
 		return false
 	}
 
-	cols := s.usable(s.lw.cols())
+	size := s.viewSize()
 
-	return slices.ContainsFunc(s.regions, func(r *Region) bool { return r.stale(cols) })
+	return slices.ContainsFunc(s.regions, func(r *Region) bool { return r.stale(size) })
+}
+
+// viewSize returns the room that the view of a live region has.
+func (s *screen) viewSize() Size {
+	cols, height := s.lw.size()
+	size := Size{Cols: s.usable(cols)}
+
+	if height > 0 {
+		// Every other region keeps a row, whatever this one returns.
+		size.Rows = max(height-(s.nlive-1), 1)
+	}
+
+	return size
 }
 
 // frame brings the terminal up to date in one write: it erases the drawn
@@ -977,18 +1001,18 @@ func (s *screen) resized() {
 func (s *screen) refresh() {
 	type job struct {
 		r       *Region
-		view    func(cols int) Content
+		view    func(size Size) Content
 		viewGen uint64
 		version uint64
 		content Content
 	}
 
-	cols := s.usable(s.lw.cols())
+	size := s.viewSize()
 
 	var jobs []job
 
 	for _, r := range s.regions {
-		if r.stale(cols) {
+		if r.stale(size) {
 			jobs = append(jobs, job{r: r, view: r.view, viewGen: r.viewGen, version: r.version})
 		}
 	}
@@ -1010,7 +1034,7 @@ func (s *screen) refresh() {
 
 			s.unlocked(func() {
 				for i := range jobs {
-					jobs[i].content = jobs[i].view(cols)
+					jobs[i].content = jobs[i].view(size)
 				}
 			})
 
@@ -1021,7 +1045,7 @@ func (s *screen) refresh() {
 			// A view that was replaced in the meantime has nothing to say.
 			if !j.r.closed && j.r.viewGen == j.viewGen {
 				j.r.setContent(j.content)
-				j.r.seen, j.r.seenCols = j.version, cols
+				j.r.seen, j.r.seenSize = j.version, size
 			}
 		}
 

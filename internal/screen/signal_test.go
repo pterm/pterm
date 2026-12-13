@@ -224,7 +224,7 @@ func TestNoGoroutineLeft(t *testing.T) {
 	// Leave a frame timer and a view behind.
 	a.Set(Text("one"))
 	a.Set(Text("two"))
-	b.SetFunc(func(int) Content { return Text("view") })
+	b.SetFunc(func(Size) Content { return Text("view") })
 	b.Refresh()
 	v.resize(30, 10)
 
@@ -590,7 +590,7 @@ func TestRegionDone(t *testing.T) {
 		func() {
 			defer func() { _ = recover() }()
 
-			a.SetFunc(func(int) Content { panic("view failed") })
+			a.SetFunc(func(Size) Content { panic("view failed") })
 		}()
 
 		if !isDone(a) || !isDone(b) {
