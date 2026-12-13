@@ -160,4 +160,35 @@ func ExampleInspect() {
 	pterm.Inspect(user{Name: "ada", Admin: true})              // key-value list
 	pterm.Inspect([]user{{Name: "ada"}, {Name: "grace"}})      // table
 	pterm.Inspect(map[string]int{"retries": 3, "timeout": 30}) // key-value list
+	// Output:
+	// Name    ada
+	// Admin   true
+	// NAME    ADMIN
+	// ─────────────
+	// ada     false
+	// grace   false
+	// retries   3
+	// timeout   30
+}
+
+func ExampleInspect_nested() {
+	type limits struct {
+		CPU    string
+		Memory string
+	}
+
+	type service struct {
+		Name   string
+		Limits limits
+		Tags   []string
+	}
+
+	pterm.Inspect(service{Name: "api", Limits: limits{CPU: "2", Memory: "512 MB"}, Tags: []string{"web", "public"}})
+	// Output:
+	// service
+	// ├─ Name   api
+	// ├─ Limits
+	// │  ├─ CPU      2
+	// │  └─ Memory   512 MB
+	// └─ Tags   [web public]
 }

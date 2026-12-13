@@ -1,0 +1,20 @@
+␛[1minspectConfig␛[22m␛[0m
+␛[38;5;241m├─ ␛[39m␛[0mName      api
+␛[38;5;241m├─ ␛[39m␛[0mPort      8080
+␛[38;5;241m├─ ␛[39m␛[0mTimeout   30s
+␛[38;5;241m├─ ␛[39m␛[0mLimits
+␛[38;5;241m│  ├─ ␛[39m␛[0mCPU      2
+␛[38;5;241m│  └─ ␛[39m␛[0mMemory   512 MB
+␛[38;5;241m├─ ␛[39m␛[0mTags      [web public]
+␛[38;5;241m└─ ␛[39m␛[0mEnv
+␛[38;5;241m   ├─ ␛[39m␛[0mLOG      json
+␛[38;5;241m   └─ ␛[39m␛[0mREGION   eu-central-1
+␛[38;5;246mCPU␛[39m␛[0m   ␛[38;5;246mMEMORY␛[39m␛[0m
+␛[38;5;241m────────────␛[39m
+2     512 MB
+4     1 GB
+␛[38;5;204m┃␛[39m ␛[0m␛[1m␛[38;5;204m✗ Error␛[22;39m␛[0m
+␛[38;5;204m┃␛[39m ␛[0mcould not read config.yaml
+␛[38;5;204m┃␛[39m ␛[0m␛[38;5;246mcaused by: permission denied␛[39m␛[0m
+[1 2 3]
+
