@@ -1,7 +1,7 @@
 package pterm_test
 
 import (
-	"runtime"
+	"time"
 
 	"github.com/pterm/pterm"
 )
@@ -10,8 +10,12 @@ func ExampleKeyValue() {
 	pterm.NewKeyValue([]pterm.Pair{
 		{Key: "Version", Value: "0.13.0"},
 		{Key: "Path", Value: "~/.config/app"},
-		{Key: "Uptime", Value: "1m 34s", Hint: "since last boot"},
+		{Key: "Uptime", Value: 94 * time.Second, Hint: "since last boot"},
 	}).Render()
+	// Output:
+	// Version   0.13.0
+	// Path      ~/.config/app
+	// Uptime    1m 34s  since last boot
 }
 
 func ExampleKeyValue_viewers() {
@@ -25,7 +29,10 @@ func ExampleKeyValue_viewers() {
 }
 
 func ExampleNewKeyValueFromMap() {
-	pterm.NewKeyValueFromMap(map[string]int{"errors": 0, "warnings": 3}).Render()
+	pterm.NewKeyValueFromMap(map[string]int{"warnings": 3, "errors": 0}).Render()
+	// Output:
+	// errors     0
+	// warnings   3
 }
 
 func ExampleNewKeyValueFromStruct() {
@@ -35,7 +42,11 @@ func ExampleNewKeyValueFromStruct() {
 		GOOS    string `pterm:"OS"`
 	}
 
-	pterm.NewKeyValueFromStruct(build{Version: "0.13.0", Commit: "5aeb6e1", GOOS: runtime.GOOS}).Render()
+	pterm.NewKeyValueFromStruct(build{Version: "0.13.0", Commit: "5aeb6e1", GOOS: "linux"}).Render()
+	// Output:
+	// Version      0.13.0
+	// Git commit   5aeb6e1
+	// OS           linux
 }
 
 func ExampleDefinitions() {
