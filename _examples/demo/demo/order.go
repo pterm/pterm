@@ -41,19 +41,19 @@ func defaultOrder() order {
 	return order{Number: 4711, Name: "you", Roast: roasts[2], Extras: []string{"Oat milk"}, Cups: 2}
 }
 
-// takeOrder asks five questions, one per scene. Each prompt collapses into
-// one line with its answer, which stays for a moment before the next
-// scene clears the screen.
+// takeOrder asks five questions, one in each scene. An answered prompt
+// becomes one line with the answer. The line stays for a moment, and then
+// the next scene clears the screen.
 //
-// Every prompt has a default. Where nobody can answer, in a pipe, in CI or
-// under a coding agent, Show returns the default at once and prints the
-// answered line with the hint "default"; without one it would return
-// pterm.ErrNotInteractive.
+// Every prompt has a default. In a pipe, in CI or under a coding agent
+// nobody can answer. There Show returns the default at once and prints the
+// answered line with the hint "default". A prompt without a default
+// returns pterm.ErrNotInteractive there.
 func takeOrder(st *stage, o *order) error {
 	st.title("Take the order", "A script types the answers to five questions")
 
 	err := st.playUnder("Input", "Type a text", slip(o, 1), slipCols, promptRows, func() error {
-		// st.p.answer hands the script the keys for the next prompt. With
+		// st.p.answer gives the script the keys for the next prompt. With
 		// --interactive, and where nobody can answer, it does nothing.
 		st.p.answer("Ada", "enter")
 
@@ -68,7 +68,7 @@ func takeOrder(st *stage, o *order) error {
 		o.Name = name
 
 		if strings.EqualFold(name, "gopher") {
-			pterm.Info.Println("Welcome back, gopher. Your usual: one cup, extra curly.")
+			pterm.Info.Println("Welcome back, gopher. One cup, extra curly, as usual.")
 		}
 
 		return nil
@@ -80,8 +80,8 @@ func takeOrder(st *stage, o *order) error {
 	err = st.playUnder("Select", "Type to filter the list", slip(o, 2), slipCols, promptRows, func() error {
 		st.p.answer("ken", "enter")
 
-		// A disabled option stays visible, faint, and the cursor skips
-		// it; its hint says why.
+		// A disabled option stays on the list in the faint tone, and the
+		// cursor skips it. Its hint tells why.
 		roast, err := pterm.NewSelect("Which roast?", roasts).
 			WithFilter(true).
 			WithOptionLabel(func(r roast) string { return r.Name }).
@@ -105,11 +105,11 @@ func takeOrder(st *stage, o *order) error {
 	err = st.playUnder("MultiSelect", "Space selects, Enter confirms", slip(o, 3), slipCols, promptRows, func() error {
 		st.p.answer("down", "space", "down", "down", "down", "space", "enter")
 
-		// WithDefault ticks options before the prompt opens.
+		// WithDefault selects options before the prompt opens.
 		picked, err := pterm.NewMultiSelect("Anything extra?", extras).
 			WithOptionHint(func(extra string) string {
 				if extra == "Optimism" {
-					return "a pinch, on the house"
+					return "free of charge"
 				}
 
 				return ""
@@ -131,7 +131,8 @@ func takeOrder(st *stage, o *order) error {
 	err = st.playUnder("NumberInput", "Accepts only numbers from 1 to 99", slip(o, 4), slipCols, promptRows, func() error {
 		st.p.answer("3", "enter")
 
-		// A number input checks the range itself.
+		// A number input checks the range itself. It does not accept a
+		// value outside it.
 		n, err := pterm.NewNumberInput[int]("How many cups?").
 			WithRange(1, 99).
 			WithDefault(o.Cups).
@@ -143,7 +144,7 @@ func takeOrder(st *stage, o *order) error {
 		o.Cups = n
 
 		if o.Cups == 42 {
-			pterm.Info.Println("42 cups. That answers the question, whatever it was.")
+			pterm.Info.Println("42 cups. That is the answer to everything.")
 		}
 
 		return nil
@@ -163,7 +164,7 @@ func takeOrder(st *stage, o *order) error {
 		}
 
 		if !ok {
-			pterm.Info.Println("No coffee then. brewctl will be in the kitchen if you change your mind.")
+			pterm.Info.Println("No coffee, then. Run brewctl again if you change your mind.")
 
 			return pterm.ErrCanceled
 		}
@@ -175,20 +176,20 @@ func takeOrder(st *stage, o *order) error {
 // questions is the number of prompts in this chapter.
 const questions = 5
 
-// Every scene of this chapter has the same size, so the slip stays where
-// it is from one question to the next: the slip and the prompts are
+// Every scene of this chapter has the same size, so the slip stays in its
+// place from one question to the next. The slip and the prompts are
 // slipCols wide, and promptRows is the height of the tallest prompt.
 const (
 	slipCols   = 56
 	promptRows = 9
 )
 
-// slip returns the order slip for question number step: the head of the
-// scene. It shows which question is open and what is answered, and it is
-// drawn again, with the new answer in green, when the prompt returns.
+// slip returns the order slip for question number step. It is the head of
+// the scene and shows the open question and the answers so far. When the
+// prompt returns, the stage draws the slip again with the new answer in
+// green.
 //
-// The slip is built from printers you know by now: a Box around a
-// KeyValue, and Chips for the extras.
+// The slip uses printers from the earlier scenes: a Box around a KeyValue.
 func slip(o *order, step int) func(done bool) pterm.Viewer {
 	return func(done bool) pterm.Viewer {
 		answered := step - 1
@@ -196,7 +197,8 @@ func slip(o *order, step int) func(done bool) pterm.Viewer {
 			answered = step
 		}
 
-		// One dot for each question: green when it has an answer.
+		// One dot for each question. It is green when the question has an
+		// answer.
 		dots := make([]string, 0, questions)
 		for n := 1; n <= questions; n++ {
 			switch {
@@ -209,8 +211,8 @@ func slip(o *order, step int) func(done bool) pterm.Viewer {
 			}
 		}
 
-		// field shows the answer to question n, or a mark for a question
-		// that is open or still to come.
+		// field shows the answer to question n. An open question gets a
+		// question mark, and a later question gets a dot.
 		field := func(n int, answer string) string {
 			switch {
 			case n == answered && done:
@@ -240,7 +242,7 @@ func slip(o *order, step int) func(done bool) pterm.Viewer {
 			WithExpand(true).
 			WithWidth(slipCols)
 
-		// The last answer confirms the order, and the frame turns green.
+		// The last answer confirms the order. Then the frame is green.
 		if answered == questions {
 			box = box.WithFooter("confirmed").WithTone(pterm.ToneSuccess)
 		}

@@ -7,26 +7,27 @@ import (
 	"github.com/pterm/pterm"
 )
 
-// A player sets the pace of the show and, unless a person answers, types
-// the answers into the prompts.
+// A player sets the pace of the show. It also types the answers into the
+// prompts, unless a person answers them.
 //
-// The typing uses nothing but the public API: a prompt reads its keys from
-// the stdin of its output, and Output.WithStdin swaps that for a pipe. With
-// ModeInteractive the prompts open on that pipe as they would on the
-// keyboard, and the script writes into it at a human pace. Your own tests
-// do the same in one line with package ptermtest.
+// The typing uses only the public API. A prompt reads its keys from the
+// stdin of its output, and Output.WithStdin replaces that with a pipe.
+// With ModeInteractive the prompts read from the pipe as they read from
+// the keyboard, and the script writes into it at the speed of a person.
+// In your own tests, package ptermtest does the same in one line.
 type player struct {
-	// speed scales every pause; 0 means no pauses at all.
+	// speed scales every pause. With 0 there are no pauses.
 	speed float64
 
 	// keys is where the script types. It is nil when a person answers the
-	// prompts, or when nobody can because the output is static.
+	// prompts. It is also nil on a static output, where nobody can answer.
 	keys *io.PipeWriter
 }
 
 func newPlayer(speed float64, interactive bool) player {
-	// In a pipe, in CI or under an agent nothing animates and the prompts
-	// take their defaults at once, so waiting would only slow the run.
+	// In a pipe, in CI or under a coding agent nothing moves, and the
+	// prompts take their defaults at once. A pause would only make the
+	// run slower.
 	if !pterm.Default().Interactive() {
 		return player{}
 	}
@@ -44,16 +45,17 @@ func newPlayer(speed float64, interactive bool) player {
 	return p
 }
 
-// close ends the script input; a prompt still waiting for it returns
-// pterm.ErrInputClosed.
+// close ends the input of the script. A prompt that still waits for it
+// returns pterm.ErrInputClosed.
 func (p player) close() {
 	if p.keys != nil {
 		_ = p.keys.Close() // closing a pipe never fails
 	}
 }
 
-// pace is how much faster than written the show plays. The pauses in the
-// chapters are generous round numbers; tune the whole show here.
+// pace is how much faster the show plays than the pauses in the chapters
+// say. The pauses are long round numbers. Change the speed of the whole
+// show here.
 const pace = 1.6
 
 // wait pauses the show for seconds, shortened by the pace and the speed.
@@ -65,8 +67,8 @@ func (p player) wait(seconds float64) {
 	time.Sleep(time.Duration(seconds / (pace * p.speed) * float64(time.Second)))
 }
 
-// tick pauses for real seconds, for a clock that counts in them. Only
-// the speed flag shortens it.
+// tick pauses for real seconds, for a clock that counts them. Only the
+// speed flag makes it shorter.
 func (p player) tick(seconds float64) {
 	if p.speed == 0 {
 		return
@@ -83,10 +85,10 @@ var keySequences = map[string]string{
 	"down":  "\x1b[B",
 }
 
-// answer types into the prompt that opens next: a name from keySequences
-// presses that key, any other text is typed one character at a time. Call
-// it right before Show. It returns at once; the typing goroutine ends when
-// the prompt has read the last key.
+// answer types into the prompt that opens next. A name from keySequences
+// presses that key. Other text is typed one character at a time. Call it
+// right before Show. It returns at once, and the goroutine that types ends
+// after the last key.
 func (p player) answer(keys ...string) {
 	if p.keys == nil {
 		return
@@ -114,6 +116,6 @@ func (p player) answer(keys ...string) {
 }
 
 func (p player) press(s string) {
-	// A write fails only after close, when the show is over.
+	// A write fails only after close, when the show has ended.
 	_, _ = io.WriteString(p.keys, s)
 }

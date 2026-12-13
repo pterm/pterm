@@ -1,23 +1,24 @@
-// Command demo shows PTerm in one short story: a small coffee-ordering
-// tool called brewctl takes one order, brews it, prints the receipt,
-// watches the kitchen and hands the coffee over. Every family of printers
-// appears once, in a scene of its own.
+// Command demo shows PTerm in one short story. A small tool for coffee
+// orders, brewctl, takes one order, brews it, prints the receipt, watches
+// the kitchen and gives the coffee to you. Each family of printers has a
+// scene of its own.
 //
-// It plays by itself as a slide show: each chapter opens with a title
-// card, and each scene clears the screen and shows one printer in the
-// middle. A script types the answers into the prompts. Run it with
-// --interactive to answer them yourself, with --fast if you are in a
-// hurry, and with --chapter to play one part. In a pipe, in CI or under a
-// coding agent the same program prints plain, static lines top to bottom,
-// takes the default answers and finishes in a moment:
+// The demo plays by itself as a slide show. Each chapter starts with a
+// title card. Each scene clears the screen and shows one printer in the
+// middle, with other printers around it as decoration. A script types the
+// answers into the prompts. Run it with --interactive to answer them
+// yourself, with --fast to play it faster, and with --chapter to play one
+// part. In a pipe, in CI or under a coding agent the same program prints
+// plain lines from top to bottom, takes the default answers and ends at
+// once:
 //
 //	go run ./_examples/demo/demo
 //	go run ./_examples/demo/demo --interactive
 //	go run ./_examples/demo/demo | cat
 //
-// Each chapter lives in a file of its own and reads top to bottom as a
-// list of scenes. stage.go has the two helpers they use, and the player
-// in player.go sets the pace.
+// Each chapter is in a file of its own and is a list of scenes from top
+// to bottom. stage.go has the helpers for the scenes, and the player in
+// player.go sets the pace.
 package main
 
 import (
@@ -30,8 +31,9 @@ import (
 )
 
 // A chapter is one part of the show. It reads the order that the earlier
-// chapters filled in, or the default order when it plays alone. A hidden
-// chapter plays only when --chapter names it, and --help does not list it.
+// chapters filled in. When it plays alone, it reads the default order. A
+// hidden chapter plays only when --chapter names it, and --help does not
+// show it.
 type chapter struct {
 	name   string
 	play   func(st *stage, o *order) error
@@ -55,8 +57,8 @@ func main() {
 	interactive := flag.Bool("interactive", false, "")
 	only := flag.String("chapter", "", "")
 
-	// The help text is printed with PTerm too. The flag package calls
-	// Usage for --help and for a flag it does not know.
+	// PTerm prints the help text too. The flag package calls Usage for
+	// --help and for a flag that it does not know.
 	flag.Usage = usage
 
 	flag.Parse()
@@ -75,8 +77,8 @@ func main() {
 		os.Exit(2)
 	}
 
-	// Debug lines are hidden unless the output allows them, the way a
-	// --verbose flag would switch them on. The demo shows them.
+	// An output hides debug lines until WithDebug turns them on. A program
+	// does that for a --verbose flag. The demo shows them.
 	pterm.SetDefault(pterm.Default().WithDebug(true))
 
 	p := newPlayer(*speed, *interactive)
@@ -89,8 +91,8 @@ func main() {
 	for _, c := range play {
 		err := c.play(st, &o)
 
-		// A canceled or interrupted prompt has printed its own line, so
-		// the show ends without an error block.
+		// A canceled or interrupted prompt prints its own line, so the
+		// show ends without an error block.
 		if errors.Is(err, pterm.ErrCanceled) || errors.Is(err, pterm.ErrInterrupted) {
 			return
 		}
@@ -124,8 +126,8 @@ func chaptersNamed(name string) []chapter {
 	return nil
 }
 
-// usage prints the flags as definitions: the term on the left, what it
-// does on the right, the default as a faint hint.
+// usage prints the flags as definitions: the flag on the left and what
+// it does on the right.
 func usage() {
 	names := make([]string, 0, len(chapters))
 	for _, c := range shownChapters() {
@@ -133,11 +135,11 @@ func usage() {
 	}
 
 	pterm.NewSection("brewctl, a tour of PTerm",
-		"Plays by itself from start to end. Press ctrl+c to leave at any time.",
+		"The demo plays by itself. Press ctrl+c to stop it at any time.",
 		pterm.NewDefinitions([]pterm.Pair{
-			{Key: "--interactive", Value: "Answer the prompts yourself instead of watching the script type."},
+			{Key: "--interactive", Value: "Answer the prompts yourself. Without it, a script types the answers."},
 			{Key: "--fast", Value: "Play three times as fast."},
-			{Key: "--speed <factor>", Value: "Play at this speed: 2 is twice as fast, 0.5 half as fast. The default is 1."},
+			{Key: "--speed <factor>", Value: "Play at this speed. 2 is twice as fast, and 0.5 is half as fast. The default is 1."},
 			{Key: "--chapter <name>", Value: "Play one chapter: " + strings.Join(names, ", ") + "."},
 		}),
 	).WithHint("go run ./_examples/demo/demo [flags]").Render()

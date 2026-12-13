@@ -27,7 +27,8 @@ func paint(tone pterm.Tone, a ...any) string {
 	return pterm.Default().Canvas().Sprint(tone, a...)
 }
 
-// urgency is the color of the countdown: green, then yellow, then red.
+// urgency is the color of the countdown. It is green first, then yellow,
+// then red.
 func urgency(left float64) pterm.Tone {
 	switch {
 	case left > 10:
@@ -39,13 +40,13 @@ func urgency(left float64) pterm.Tone {
 	}
 }
 
-// seconds rounds the time that is left up, so the count ends at 1.
+// seconds rounds the time that is left up, so the last number is 1.
 func seconds(left float64) int {
 	return int(left) + 1
 }
 
-// playCover shows the cover for 15 seconds. An area redraws it ten times
-// a second, so the bar of the countdown moves smoothly.
+// playCover shows the cover for 15 seconds. An area draws it again ten
+// times a second, so the bar of the countdown moves in small steps.
 func (st *stage) playCover() {
 	if !st.centered {
 		pterm.Println(cover(0))
@@ -65,8 +66,8 @@ func (st *stage) playCover() {
 	}
 }
 
-// cover draws the first screen for the seconds that are left: the logo
-// in a double frame, and below it a bar that runs out.
+// cover draws the first screen for the seconds that are left. The logo
+// is in a double frame, and below it a bar gets shorter.
 func cover(left float64) pterm.Viewer {
 	const cells = 40
 

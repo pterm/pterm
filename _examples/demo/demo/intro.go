@@ -16,11 +16,11 @@ func intro(st *stage, _ *order) error {
 		WithDescription("version 2.0")
 
 	if now := time.Now(); now.Month() == time.October && now.Day() == 1 {
-		header = header.WithDescription("International Coffee Day, every cup is on the house")
+		header = header.WithDescription("International Coffee Day. Every cup is free today")
 	}
 
-	// A header spans the width of the output and belongs at its top, so
-	// this scene leaves it there instead of centering it.
+	// A header fills the width of the output and stands at its top. So
+	// this scene does not center it.
 	st.top("Header", "The title of a program", header)
 
 	return nil
