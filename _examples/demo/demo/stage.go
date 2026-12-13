@@ -64,7 +64,7 @@ func (st *stage) cover(content ...any) {
 
 	st.empty(lines(card))
 	card.Render()
-	st.p.wait(3)
+	st.p.wait(5)
 }
 
 // title opens a chapter with a banner: the title in spaced capitals and
@@ -103,7 +103,7 @@ func (st *stage) title(title, note string) {
 
 	st.empty(lines(card))
 	card.Render()
-	st.p.wait(2.5)
+	st.p.wait(5)
 }
 
 // top is a scene for a printer that belongs at the top left of the

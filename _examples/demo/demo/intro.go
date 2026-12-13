@@ -15,6 +15,9 @@ func intro(st *stage, _ *order) error {
 		pterm.NewBigText("PTerm").WithGradient(pterm.TonePrimary, pterm.ToneAccent),
 		"",
 		pterm.Muted("pretty terminal output for Go"),
+		"",
+		// The date tells a viewer of a recording how old it is.
+		pterm.Faint("rendered on "+time.Now().Format("2 January 2006")),
 	)
 
 	// A header names the program at the top of its output.
