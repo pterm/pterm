@@ -482,8 +482,8 @@ func (s *screen) restore() {
 
 	var out []byte
 
-	// Under a decorator the unfinished line is still waiting, and would be
-	// lost with the process.
+	// An unfinished line that is still waiting would be lost with the
+	// process.
 	if len(s.pending) > 0 {
 		w := s.holder
 

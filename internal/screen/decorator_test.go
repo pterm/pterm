@@ -46,8 +46,8 @@ func TestDecoratedOutput(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		// An unfinished line waits for its end, so the whole line can be
-		// wrapped behind the rail.
+		// An unfinished line shows at once, and the rest of it wraps where
+		// the whole line would behind the rail.
 		fmt.Fprint(w, "this line arrives in pieces ")
 		fmt.Fprint(w, "and is longer than the terminal\n")
 
@@ -366,7 +366,7 @@ func TestDecoratedStaticMode(t *testing.T) {
 			want: "⠋  Capturing\n│  log\n✔  Captured\n│  width 0\n",
 		},
 		{
-			name: "unfinished lines wait for their end",
+			name: "unfinished lines show at once",
 			deco: rail,
 			run: func(w *Writer) {
 				fmt.Fprint(w, "one ")
@@ -556,10 +556,10 @@ func TestEmptyLineInStyledContent(t *testing.T) {
 	}
 }
 
-// The unfinished line that a decorator held back comes out when the
-// decorator goes, with its prefix and below whatever the terminal showed
-// last.
-func TestPopReleasesUnfinishedLine(t *testing.T) {
+// An unfinished line under a decorator shows with its prefix, below
+// whatever the terminal showed last, and what follows the pop goes on
+// behind it.
+func TestPopLeavesUnfinishedLine(t *testing.T) {
 	var buf bytes.Buffer
 
 	w := NewWriter(&buf, Config{
@@ -676,4 +676,47 @@ func TestPushRunsNoView(t *testing.T) {
 			t.Errorf("widths the view saw = %v; want %v", cols, want)
 		}
 	})
+}
+
+// An unfinished line under a decorator shows at once, and what continues
+// it breaks where the whole line would.
+func TestUnfinishedLineUnderDecorator(t *testing.T) {
+	tests := []struct {
+		name   string
+		writes []string
+		want   string
+	}{
+		{"one write", []string{"one two three four\n"}, "| one two th\n| ree four\n"},
+		{"in pieces", []string{"one ", "two th", "ree four\n"}, "| one two th\n| ree four\n"},
+		{"a piece that fills the row", []string{"one two th", "ree", " four\n"}, "| one two th\n| ree four\n"},
+		{"unfinished", []string{"one ", "two"}, "| one two"},
+		{"styled pieces", []string{"\x1b[1mone ", "two\x1b[0m\n"}, "| \x1b[1mone \x1b[0m\x1b[1m\x1b[0m\x1b[1mtwo\x1b[0m\n"},
+		{"a sequence in pieces", []string{"one \x1b[", "1mtwo\x1b[0m\n"}, "| one \x1b[1mtwo\x1b[0m\n"},
+		{"a character in pieces", []string{"one \xe7\x95", "\x8c\n"}, "| one 界\n"},
+		{"a sequence and then the pop", []string{"one \x1b["}, "| one "},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+
+			w := NewWriter(&buf, Config{
+				Size:  func() (int, int) { return 12, 0 },
+				Wrap:  testWrap,
+				Width: testWidth,
+			})
+
+			pop := w.Push(Decorator{Prefix: "| "})
+			defer pop()
+
+			for _, s := range tt.writes {
+				fmt.Fprint(w, s)
+			}
+
+			// The decorator is still pushed: nothing waits for it.
+			if got := buf.String(); got != tt.want {
+				t.Errorf("output of %q = %q; want %q", tt.writes, got, tt.want)
+			}
+		})
+	}
 }

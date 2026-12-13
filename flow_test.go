@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
+	"os/exec"
 	"runtime/pprof"
 	"strings"
 	"testing"
@@ -1426,6 +1428,60 @@ func FuzzFlow(f *testing.F) {
 			}
 		}
 	})
+}
+
+// unfinishedChild makes the test binary print a line without its newline
+// inside a flow and exit without closing the flow, for
+// TestFlowUnfinishedLine. It is a flag and not a variable of the
+// environment, which TestMain clears.
+var unfinishedChild = flag.Bool("pterm.unfinished-child", false, "print an unfinished line in a flow and exit")
+
+// A line without its newline shows at once behind the rail, as a question
+// before a read of the input does, and stays when the program ends with
+// the flow open.
+func TestFlowUnfinishedLine(t *testing.T) {
+	if *unfinishedChild {
+		NewFlow("Deploy").WithOutput(New(os.Stdout).WithEnvLook(false)).Start()
+		New(os.Stdout).Print("Enter the name: ")
+		os.Exit(0)
+	}
+
+	var buf bytes.Buffer
+
+	synctest.Test(t, func(t *testing.T) {
+		out := pinned(&buf)
+
+		rf := NewFlow("Deploy").WithOutput(out).Start()
+		out.Print("Enter the name: ")
+
+		if got, want := buf.String(), "┌ Deploy\n│\n│ Enter the name: "; got != want {
+			t.Errorf("the flow shows %q before the newline; want %q", got, want)
+		}
+
+		out.Println("api")
+		rf.Stop()
+	})
+
+	if got, want := buf.String(), flowLines("┌ Deploy", "│", "│ Enter the name: api", "│", "└"); got != want {
+		t.Errorf("the flow printed:\n%s\nwant:\n%s", got, want)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := exec.CommandContext(ctx, self, "-test.run=^TestFlowUnfinishedLine$", "-pterm.unfinished-child").Output() //nolint:gosec // the test binary runs itself
+	if err != nil {
+		t.Fatalf("child: %v", err)
+	}
+
+	if want := "┌ Deploy\n│\n│ Enter the name: "; string(got) != want {
+		t.Errorf("a program that ends with the flow open leaves %q; want %q", got, want)
+	}
 }
 
 func TestFlowText(t *testing.T) {

@@ -190,7 +190,7 @@ func runRandomOperations(t *testing.T, seed uint64) {
 			op = fmt.Sprintf("Push(%q)", d.Prefix)
 
 			pops = append(pops, w.Push(d))
-			m.decos = append(m.decos, d)
+			m.push(d)
 
 		case k < 19 && len(pops) > 0:
 			i := rng.IntN(len(pops))
@@ -425,8 +425,10 @@ type model struct {
 	done []string
 
 	// tail is an unfinished line that is visible at the end of the output,
-	// held one that waits invisibly for its newline.
-	tail, held string
+	// held one that waits invisibly for its newline. shown is an unfinished
+	// line that the decorators as they are started, visible with their
+	// prefixes, which the next write goes on.
+	tail, held, shown string
 
 	// pen is the style of the normal output.
 	pen pen
@@ -437,7 +439,7 @@ type model struct {
 
 // holding reports whether an unfinished line has to wait.
 func (m *model) holding() bool {
-	return len(m.regions) > 0 || len(m.decos) > 0
+	return len(m.regions) > 0
 }
 
 // content returns what a region shows for the given content.
@@ -537,10 +539,44 @@ func (m *model) endTail() {
 		m.print(m.tail)
 		m.tail = ""
 	}
+
+	if m.shown != "" {
+		m.print(m.lines("", m.shown)...)
+		m.shown = ""
+	}
+}
+
+// redecorate leaves the decorated unfinished line where it is, as a line
+// that the next decorators do not go on.
+func (m *model) redecorate() {
+	if m.shown != "" {
+		lines := m.lines("", m.shown)
+		m.print(lines[:len(lines)-1]...)
+		m.tail, m.shown = lines[len(lines)-1], ""
+	}
 }
 
 func (m *model) write(s string) {
 	s = m.pen.paint(s)
+
+	if !m.holding() && len(m.decos) > 0 {
+		if s == "" {
+			return
+		}
+
+		if m.shown == "" {
+			m.endTail()
+		}
+
+		parts := strings.Split(m.shown+s, "\n")
+		for _, line := range parts[:len(parts)-1] {
+			m.print(m.lines("", line)...)
+		}
+
+		m.shown = parts[len(parts)-1]
+
+		return
+	}
 
 	if !m.holding() {
 		parts := strings.Split(m.tail+s, "\n")
@@ -600,24 +636,30 @@ func (m *model) erase(i int) {
 	m.release()
 }
 
-func (m *model) pop(i int) {
-	if len(m.decos) == 1 && len(m.regions) == 0 && m.held != "" {
-		// The held line comes out under the decorator that is about to go.
-		lines := m.lines("", m.held)
-		m.endTail()
-		m.print(lines[:len(lines)-1]...)
-		m.tail, m.held = lines[len(lines)-1], ""
-	}
+func (m *model) push(d Decorator) {
+	m.redecorate()
+	m.decos = append(m.decos, d)
+}
 
+func (m *model) pop(i int) {
+	m.redecorate()
 	m.decos = slices.Delete(m.decos, i, i+1)
 }
 
-// release shows the held line when the last region is gone and no decorator
-// holds it back.
+// release shows the held line when the last region is gone, with the
+// prefixes of the decorators.
 func (m *model) release() {
-	if !m.holding() && m.held != "" {
-		m.tail, m.held = m.held, ""
+	if m.holding() || m.held == "" {
+		return
 	}
+
+	if len(m.decos) > 0 {
+		m.shown = m.held
+	} else {
+		m.tail = m.held
+	}
+
+	m.held = ""
 }
 
 // screen returns the rows the terminal should hold, and the place among
@@ -708,6 +750,10 @@ func (m *model) screen() (rows []string, cursor *point) {
 
 	if m.tail != "" {
 		rows = append(rows, wrapRows(m.cols, m.tail)...)
+	}
+
+	if m.shown != "" {
+		rows = append(rows, wrapRows(m.cols, m.lines("", m.shown)...)...)
 	}
 
 	return rows, cursor

@@ -88,7 +88,8 @@ func TestRestore(t *testing.T) {
 		pop()
 		pop3()
 
-		if got, want := c.styled(t), "‹underline›start ‹›\n> ‹underline›waiting‹›\n>  plain"; got != want {
+		// The line that Restore left unfinished goes on.
+		if got, want := c.styled(t), "‹underline›start ‹›\n> ‹underline›waiting‹› plain"; got != want {
 			t.Errorf("third terminal after a write behind Restore = %q; want %q", got, want)
 		}
 

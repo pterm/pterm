@@ -430,7 +430,7 @@ func TestStyleChangeBehindNewlineUnderDecorator(t *testing.T) {
 
 	fmt.Fprint(w, "\x1b[31mred\n\x1b[0m")
 
-	if got, want := buf.String(), "| \x1b[31mred\x1b[0m\n\x1b[31m\x1b[0m"; got != want {
+	if got, want := buf.String(), "| \x1b[31mred\x1b[0m\n"; got != want {
 		t.Errorf("output after a colored line = %q; want %q", got, want)
 	}
 

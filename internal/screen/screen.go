@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"io"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 	"weak"
 )
 
@@ -68,8 +70,12 @@ type screen struct {
 	lw *Writer
 
 	// mid records that the output outside of a live phase ended inside a
-	// line, so the cursor is not in the first column.
-	mid bool
+	// line, so the cursor is not in the first column. cont says that the
+	// decorators as they are now started that line, which then goes on
+	// behind col cells of the row the cursor is on.
+	mid  bool
+	cont bool
+	col  int
 
 	// style is what the normal output so far left open, carry the start of
 	// an escape sequence at its end that the next write may complete.
@@ -104,7 +110,7 @@ type screen struct {
 	taskbar string
 
 	// pending is an unfinished line of normal output that waits for its
-	// newline, holder the writer it came from.
+	// newline during a live phase, holder the writer it came from.
 	pending []byte
 	holder  *Writer
 
@@ -365,17 +371,32 @@ func (s *screen) track(p []byte) {
 // write prints p as normal output of w.
 func (s *screen) write(w *Writer, p []byte) (int, error) {
 	if s.lw == nil && len(s.decos) == 0 {
+		// What a decorator held back of a sequence or a character goes
+		// first.
+		held := len(s.pending)
+		if held > 0 {
+			p = slices.Concat(s.pending, p)
+			s.pending = s.pending[:0]
+		}
+
 		n, err := s.direct(w.dest(), p)
 		if n > 0 {
 			s.mid = s.midAfter(p[:n])
+			s.cont = false
 			s.track(p[:n])
 		}
 
-		return n, s.result(err)
+		return max(n-held, 0), s.result(err)
 	}
 
-	// The regions take the rows below the last complete line, and a
-	// decorator needs the whole line to wrap it. An unfinished line waits.
+	if s.lw == nil {
+		_, err := s.direct(w.dest(), s.decorated(w, p))
+
+		return len(p), s.result(err)
+	}
+
+	// The regions take the rows below the last complete line. An
+	// unfinished line waits.
 	s.holder = w
 
 	var rest []byte
@@ -412,6 +433,151 @@ func (s *screen) write(w *Writer, p []byte) (int, error) {
 	s.pump(false)
 
 	return len(p), s.result(err)
+}
+
+// decorated returns what prints p, normal output of w, under the
+// decorators outside of a live phase. An unfinished line goes out at once
+// with its prefixes, and what continues it later goes on behind it,
+// wrapped to the room the row has left.
+func (s *screen) decorated(w *Writer, p []byte) []byte {
+	// A sequence or a character that the last write cut off waits for its
+	// end, since a prefix or a style must not land inside it.
+	if len(s.pending) > 0 {
+		p = slices.Concat(s.pending, p)
+		s.pending = s.pending[:0]
+	}
+
+	cut := cutTail(p)
+	s.pending, s.holder = append(s.pending, p[cut:]...), w
+	p = p[:cut]
+
+	// The terminal is in the style of the normal output, and every
+	// decorated row starts in no style.
+	out := []byte(s.style.close())
+
+	if s.mid && s.cont {
+		end := bytes.IndexByte(p, '\n')
+		if end < 0 {
+			out = append(out, s.goOn(w, string(p))...)
+
+			return append(out, s.style.open()...)
+		}
+
+		out = append(out, s.goOn(w, string(p[:end]))...)
+		out = append(out, s.style.close()...)
+		out = append(out, '\n')
+		p = p[end+1:]
+		s.mid = false
+	}
+
+	if len(p) == 0 {
+		return append(out, s.style.open()...)
+	}
+
+	if s.mid {
+		// The line on the terminal started without these prefixes.
+		out = append(out, '\n')
+		s.mid = false
+	}
+
+	end := bytes.LastIndexByte(p, '\n') + 1
+	out = append(out, s.decorate(w, p[:end])...)
+
+	if tail := p[end:]; len(tail) > 0 {
+		if !printable(string(tail)) {
+			// Sequences show nothing; the next row opens their style.
+			s.track(tail)
+		} else {
+			out = append(out, s.startRow(w, string(tail))...)
+		}
+	}
+
+	return append(out, s.style.open()...)
+}
+
+// cutTail returns where an escape sequence or a UTF-8 encoded character
+// starts that p ends inside of, or len(p).
+func cutTail(p []byte) int {
+	for i := 0; i < len(p); {
+		if p[i] != esc {
+			i++
+
+			continue
+		}
+
+		n, whole := sequence(string(p[i:]))
+		if !whole && i+n == len(p) {
+			return i
+		}
+
+		i += n
+	}
+
+	start := len(p) - 1
+	for start > 0 && start > len(p)-utf8.UTFMax && !utf8.RuneStart(p[start]) {
+		start--
+	}
+
+	if start >= 0 && !utf8.FullRune(p[start:]) {
+		return start
+	}
+
+	return len(p)
+}
+
+// startRow returns the unfinished line text, normal output of w, laid out
+// for the decorators from the first column, and notes where the line ends.
+// The result starts and ends in no style.
+func (s *screen) startRow(w *Writer, text string) string {
+	lines, _ := s.layout(w, Text(text), s.colsFor(w), &s.style)
+	last := lines[len(lines)-1]
+
+	s.mid, s.cont, s.col = true, true, w.width(last)
+
+	return strings.Join(lines, "\n")
+}
+
+// goOn returns text, normal output of w, as it continues the unfinished
+// line that the decorators started, behind s.col cells. It starts and
+// ends in no style.
+func (s *screen) goOn(w *Writer, text string) string {
+	_, rest := s.gutter(w, "")
+	gutter := w.width(rest)
+	cols := s.colsFor(w)
+
+	before := s.style
+	s.track([]byte(text))
+
+	width := 0
+	if cols > 0 && w.cfg.Wrap != nil {
+		width = max(cols-gutter, 1)
+	}
+
+	if width == 0 {
+		s.col += w.width(text)
+
+		return before.open() + text + s.style.close()
+	}
+
+	// Spaces in front stand for what the row shows already, so the line
+	// breaks where the whole line would.
+	pad := strings.Repeat(" ", max(s.col-gutter, 0))
+	pieces := strings.Split(w.cfg.Wrap(pad+before.open()+text, width), "\n")
+
+	var out strings.Builder
+
+	if first, ok := strings.CutPrefix(pieces[0], pad); ok {
+		out.WriteString(first)
+		s.col += w.width(first)
+		pieces = pieces[1:]
+	}
+
+	for _, piece := range pieces {
+		out.WriteString("\n" + rest + piece)
+		s.col = gutter + w.width(piece)
+	}
+
+	return out.String() + s.style.close()
 }
 
 // midAfter reports whether the cursor is inside a line after the normal
@@ -811,15 +977,20 @@ func (s *screen) frame() {
 		}
 
 	default:
+		// Under a decorator the unfinished line leaves with the prefixes.
+		if len(s.pending) > 0 && len(s.decos) > 0 {
+			b = appendCRLF(b, []byte(s.startRow(s.holder, string(s.pending))))
+			s.pending = nil
+		}
+
 		// The normal output goes on in the style it left open.
 		b = append(b, s.style.open()...)
 
-		// Under a decorator the unfinished line keeps waiting.
-		if len(s.pending) > 0 && len(s.decos) == 0 {
+		if len(s.pending) > 0 {
 			b = appendCRLF(b, s.pending)
 			s.track(s.pending)
 			s.pending = nil
-			s.mid = true
+			s.mid, s.cont = true, false
 		}
 
 		if s.hidden || s.broken {

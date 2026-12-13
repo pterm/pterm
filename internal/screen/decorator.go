@@ -62,35 +62,15 @@ func (w *Writer) Push(d Decorator) (pop func()) {
 	s.decoGen++
 	s.redecorate()
 
-	return sync.OnceFunc(func() { s.pop(w, dec) })
+	return sync.OnceFunc(func() { s.pop(dec) })
 }
 
-// pop removes dec, which w pushed, from the screen.
-func (s *screen) pop(w *Writer, dec *decoration) {
+// pop removes dec from the screen.
+func (s *screen) pop(dec *decoration) {
 	defer s.release()
 
 	s.lock()
 	defer s.unlock()
-
-	if len(s.decos) == 1 && s.lw == nil && len(s.pending) > 0 {
-		// Nothing holds the unfinished line back any longer. It was
-		// written under the decorator, so it leaves with the prefix.
-		before := s.style
-		lines, _ := s.layout(w, Text(string(s.pending)), w.cols(), &s.style)
-		out := strings.Join(lines, "\n")
-		out = before.close() + out + s.style.open()
-		s.pending = nil
-
-		if s.mid {
-			out = "\n" + out
-		}
-
-		// Popping has no error path, so the next Write reports a failure.
-		_, err := s.direct(w.dest(), []byte(out))
-		s.report(err)
-
-		s.mid = true
-	}
 
 	s.decos = slices.DeleteFunc(s.decos, func(d *decoration) bool { return d == dec })
 	s.decoGen++
@@ -100,6 +80,10 @@ func (s *screen) pop(w *Writer, dec *decoration) {
 // redecorate lets a frame draw the regions with the decorators as they
 // are now. The views run with that frame and not here.
 func (s *screen) redecorate() {
+	// A line that the terminal shows unfinished started under the old
+	// prefixes, so what follows goes on a row of its own.
+	s.cont = false
+
 	if s.lw != nil {
 		s.dirty = true
 		s.pump(false)

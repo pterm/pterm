@@ -110,7 +110,10 @@ import (
 // The rail is plain text, so a flow reads the same on a static output.
 // Text written to the terminal without PTerm, as with [fmt.Println], does
 // not join the rail; print it with [Println] or write it to the [Output].
-// A quiet output prints no flow at all, see [Output.WithQuiet].
+// Text without a newline at its end shows behind the rail at once, and
+// what is printed next goes on in its line, as without a flow. While a
+// live printer runs, the line waits for its newline, as it does without a
+// flow. A quiet output prints no flow at all, see [Output.WithQuiet].
 //
 // The zero Flow is a flow without a title.
 type Flow struct {
