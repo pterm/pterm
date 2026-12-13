@@ -133,6 +133,9 @@ func ExampleBadge() {
 
 func ExampleChip() {
 	pterm.Println("api", pterm.NewChip("go"), pterm.NewChip("stable").WithTone(pterm.ToneSuccess))
+
+	// Output:
+	// api [go] [stable]
 }
 
 func ExampleKeyHints() {

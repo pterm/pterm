@@ -217,46 +217,6 @@ func (s Status) Sprintf(format string, a ...any) string {
 	return s.sprint(func(operands []any) string { return fmt.Sprintf(format, operands...) }, a)
 }
 
-// A Chip is a quiet inline tag in brackets, such as [stable]. Unlike a
-// [Badge] it may repeat on a line. It is one line high and a [Viewer], so
-// it sits inside other text and in the cells of a [KeyValue] list:
-//
-//	pterm.Println("api", pterm.NewChip("go"), pterm.NewChip("grpc"))
-//
-// The zero Chip has no label and prints empty brackets.
-type Chip struct {
-	label string
-}
-
-// NewChip returns a chip with the text label in [ToneMuted], between faint
-// brackets.
-func NewChip(label string) Chip {
-	return Chip{label: label}
-}
-
-// WithTone returns a copy of the chip in the color tone.
-func (ch Chip) WithTone(tone Tone) Chip {
-	return ch
-}
-
-// Render prints the chip on the default output. See "Printing" in the package doc.
-func (ch Chip) Render() {}
-
-// String returns what Render would print. See "Printing" in the package doc.
-func (ch Chip) String() string {
-	return ""
-}
-
-// View returns the chip laid out for c. It makes Chip a [Viewer].
-func (ch Chip) View(c Canvas) string {
-	return ""
-}
-
-// WriteTo writes the chip to w. See "Printing" in the package doc.
-func (ch Chip) WriteTo(w io.Writer) (int64, error) {
-	return 0, nil
-}
-
 // KeyHints is the line that tells the user which keys a waiting program
 // answers to:
 //
