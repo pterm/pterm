@@ -1,4 +1,4 @@
-// Command demo shows a table of PTerm.
+// Command demo shows a table of services with a header and toned cells.
 package main
 
 import "github.com/pterm/pterm"

@@ -1,4 +1,5 @@
-// Command multiple-lines shows cells that wrap onto several lines.
+// Command multiple-lines shows cells that wrap onto several lines, with a
+// line between the rows so they stay apart.
 package main
 
 import "github.com/pterm/pterm"

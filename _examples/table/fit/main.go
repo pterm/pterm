@@ -1,4 +1,5 @@
-// Command fit shows what a table gives up when it is too wide.
+// Command fit shows what a table gives up when it is too wide: which column
+// shrinks from which end, and which column goes first.
 package main
 
 import "github.com/pterm/pterm"
