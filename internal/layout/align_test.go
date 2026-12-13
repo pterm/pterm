@@ -243,3 +243,23 @@ func TestJoinGuardLeavesTextAlone(t *testing.T) {
 		}
 	}
 }
+
+func TestGapGuardKeepsHyperlink(t *testing.T) {
+	var r Ruler
+
+	// The lone ESC is dropped, so the mark would join the "e" it never
+	// stood next to. The reset between them must not open the link again.
+	in := link("https://pterm.sh", "e\x1b\u0301x")
+	want := "\x1b]8;;https://pterm.sh\x1b\\e" + reset + "\u0301x" + linkClose + " "
+
+	if got := r.Pad(in, 3, Start); got != want {
+		t.Errorf("Pad(%q, 3, Start) = %q; want %q", in, got, want)
+	}
+
+	in = link("https://pterm.sh", red+"e\x1b\u0301x")
+	want = "\x1b]8;;https://pterm.sh\x1b\\" + red + "e" + reset + red + "\u0301x" + linkClose + reset + " "
+
+	if got := r.Pad(in, 3, Start); got != want {
+		t.Errorf("Pad(%q, 3, Start) = %q; want %q", in, got, want)
+	}
+}

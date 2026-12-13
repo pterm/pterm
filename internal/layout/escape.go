@@ -706,8 +706,10 @@ func (w *lineWriter) text(s string) {
 		w.started = true
 
 	case w.gap && joins(w.last, s):
+		// The hyperlink stays open across a reset, so only the SGR state
+		// is written again.
 		w.b.WriteString(sgrReset)
-		w.open()
+		w.st.writeSGR(w.b)
 	}
 
 	w.b.WriteString(s)
