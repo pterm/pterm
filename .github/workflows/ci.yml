@@ -99,6 +99,24 @@ jobs:
         if: steps.inputs.outputs.packages != '0'
         run: go mod verify
 
+      - name: Probe pipe names
+        if: matrix.os == 'windows-latest'
+        continue-on-error: true
+        run: |
+          go build -o probe.exe ./_probe/pipename
+          echo "== step stdin"; ./probe.exe
+          echo "== msys pipe"; echo hi | ./probe.exe | cat
+          echo "== mintty"; ls -la "/c/Program Files/Git/usr/bin/" | grep -i -E "mintty|script|winpty" || true
+          timeout 60 "/c/Program Files/Git/usr/bin/mintty.exe" -e ./probe.exe "$PWD/mintty.txt" || echo "mintty exit $?"
+          sleep 5; cat mintty.txt || echo "no mintty output"
+          systeminfo | head -20 || true
+
+      - name: Probe layout under race
+        if: matrix.os == 'windows-latest'
+        continue-on-error: true
+        run: |
+          go test -race -count=1 -v ./internal/layout 2>&1 | tail -80
+
       - name: Test
         if: steps.inputs.outputs.packages != '0'
         run: go test -race -coverprofile=coverage.txt -covermode=atomic ./...
