@@ -323,9 +323,10 @@ func (s *screen) restore() {
 
 	s.style, s.carry = style{}, ""
 
-	if len(out) > 0 {
-		// Restoring has no error path.
-		_, _ = s.out.Write(out)
+	if len(out) > 0 || s.broken {
+		// Restoring has no error path, so the next Write reports a failure.
+		_, err := s.direct(s.out, out)
+		s.report(err)
 	}
 }
 

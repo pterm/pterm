@@ -109,6 +109,11 @@ type screen struct {
 	// told about. The next Write of a writer reports it.
 	err error
 
+	// broken says that the write of a frame failed. What the terminal shows
+	// of that frame is unknown: nothing, a part, or all but the count. The
+	// next write that gets through repairs what it can.
+	broken bool
+
 	// after is run by unlock once the lock is released. It holds cleanup
 	// that must not run under the lock.
 	after []func()
@@ -303,7 +308,7 @@ func (s *screen) track(p []byte) {
 // write prints p as normal output of w.
 func (s *screen) write(w *Writer, p []byte) (int, error) {
 	if s.lw == nil && len(s.decos) == 0 {
-		n, err := w.dest().Write(p)
+		n, err := s.direct(w.dest(), p)
 		if n > 0 {
 			s.mid = p[n-1] != '\n'
 			s.track(p[:n])
@@ -412,7 +417,7 @@ func (s *screen) print(w *Writer, block []byte, before style) error {
 		out = append(out, block...)
 		out = append(out, s.style.open()...)
 
-		_, err := w.dest().Write(out)
+		_, err := s.direct(w.dest(), out)
 
 		return err
 	}
@@ -420,6 +425,38 @@ func (s *screen) print(w *Writer, block []byte, before style) error {
 	s.scroll = appendCRLF(s.scroll, block)
 
 	return nil
+}
+
+// direct writes out to dest, a terminal of the screen, outside of a frame.
+// After a frame that failed it first ends what the frame may have left
+// behind: synchronized output, a style, a hidden cursor.
+func (s *screen) direct(dest io.Writer, out []byte) (int, error) {
+	if s.broken {
+		repair := seqSyncEnd + seqResetStyle + seqCloseLink + seqShowCursor + s.style.open()
+
+		if err := writeAll(dest, []byte(repair)); err != nil {
+			return 0, err
+		}
+
+		s.broken = false
+	}
+
+	n, err := dest.Write(out)
+	if err == nil && n < len(out) {
+		err = io.ErrShortWrite
+	}
+
+	return n, err
+}
+
+// writeAll writes p to w, and takes a short write for the error that it is.
+func writeAll(w io.Writer, p []byte) error {
+	n, err := w.Write(p)
+	if err == nil && n < len(p) {
+		err = io.ErrShortWrite
+	}
+
+	return err
 }
 
 // report keeps err for the next Write to return, unless an older error is
@@ -475,6 +512,16 @@ func (s *screen) frame() {
 	b = append(b, seqSyncBegin...)
 	b = append(b, s.lead...)
 	s.lead = nil
+
+	if s.broken {
+		// The last frame failed, maybe halfway. Its styles end here, and
+		// whatever it drew stays where it is: the regions start over below.
+		b = append(b, seqResetStyle...)
+		b = append(b, seqCloseLink...)
+		b = append(b, seqNewline...)
+		b = append(b, seqEraseDown...)
+		s.lines, s.counts = nil, nil
+	}
 
 	if cols != s.cols && s.rewrapped(cols) {
 		// The terminal rewrapped or cut what is drawn, so the rows it takes
@@ -541,7 +588,7 @@ func (s *screen) frame() {
 
 	switch {
 	case s.nlive > 0:
-		if !s.hidden {
+		if !s.hidden || s.broken {
 			b = append(b, seqHideCursor...)
 			s.hidden = true
 		}
@@ -558,7 +605,7 @@ func (s *screen) frame() {
 			s.mid = true
 		}
 
-		if s.hidden {
+		if s.hidden || s.broken {
 			b = append(b, seqShowCursor...)
 			s.hidden = false
 		}
@@ -574,7 +621,8 @@ func (s *screen) frame() {
 
 	b = append(b, seqSyncEnd...)
 
-	_, err := lw.dest().Write(b)
+	err := writeAll(lw.dest(), b)
+	s.broken = err != nil
 	s.report(err)
 }
 

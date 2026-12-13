@@ -82,21 +82,26 @@ func TestOutputBurst(t *testing.T) {
 	})
 }
 
-// once is a terminal that fails the writes it is told to fail.
+// faulty is a terminal whose next write goes wrong the way fail says.
 type faulty struct {
 	*vt
 
-	err error
+	fail func(p []byte) (int, error)
 }
 
 func (f *faulty) Write(p []byte) (int, error) {
-	if err := f.err; err != nil {
-		f.err = nil
+	if fail := f.fail; fail != nil {
+		f.fail = nil
 
-		return 0, err
+		return fail(p)
 	}
 
 	return f.vt.Write(p)
+}
+
+// failWith makes the next write fail with err and write nothing.
+func (f *faulty) failWith(err error) {
+	f.fail = func([]byte) (int, error) { return 0, err }
 }
 
 // A frame that is drawn later has no caller to report its error to. The
@@ -115,7 +120,7 @@ func TestDeferredWriteError(t *testing.T) {
 		}
 
 		wantErr := errors.New("terminal went away")
-		dest.err = wantErr
+		dest.failWith(wantErr)
 
 		// This line waits for the next frame, which fails.
 		if _, err := fmt.Fprintln(w, "two"); err != nil {
