@@ -2,8 +2,11 @@ package pterm_test
 
 import (
 	"bytes"
+	"context"
 	"fmt"
+	"log"
 	"os"
+	"os/signal"
 
 	"atomicgo.dev/color"
 	"github.com/pterm/pterm"
@@ -208,6 +211,26 @@ func ExampleOutput_Canvas() {
 	pterm.Println(text)
 }
 
+func ExampleOutput() {
+	// Send the standard logger through PTerm, so that its lines appear
+	// above a running spinner instead of tearing it.
+	log.SetOutput(pterm.Default())
+	log.SetFlags(0)
+
+	defer log.SetOutput(os.Stderr)
+
+	s := pterm.NewSpinner("Syncing").Start()
+	defer s.Stop()
+
+	log.Println("fetched 120 objects")
+	s.Success()
+
+	// Output:
+	// ○ Syncing
+	// fetched 120 objects
+	// ✓ Syncing
+}
+
 func ExampleGlyphs() {
 	old := pterm.Default()
 	defer pterm.SetDefault(old)
@@ -242,6 +265,29 @@ func ExampleOutput_testing() {
 
 	// Output:
 	// "+ Saved\n"
+}
+
+func ExampleOutput_WithSignalReraise() {
+	old := pterm.Default()
+	defer pterm.SetDefault(old)
+
+	// The program handles Ctrl+C itself, so PTerm only restores the
+	// terminal and leaves the signal to the handler.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+
+	pterm.SetDefault(pterm.Default().WithSignalReraise(false))
+
+	sync := func(ctx context.Context) error { return ctx.Err() }
+
+	err := pterm.NewSpinner("Syncing").RunContext(ctx, sync)
+	if err != nil {
+		pterm.Warning.Println("Sync stopped")
+	}
+
+	// Output:
+	// ○ Syncing
+	// ✓ Syncing
 }
 
 // uptime is a component of the program's own. View makes it a Viewer.
