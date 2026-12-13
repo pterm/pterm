@@ -246,8 +246,9 @@ func (s Status) callout(c Canvas, text string) string {
 		body = c.Sprint(ToneMuted, body)
 	}
 
-	return ruler.WrapPrefix(head, width, layout.KeepSpaces, bar, bar) + "\n" +
-		ruler.WrapPrefix(body, width, layout.KeepSpaces, bar, bar)
+	// Spaces at the end of the caller's text do not end a line.
+	return layout.TrimRight(ruler.WrapPrefix(head, width, layout.KeepSpaces, bar, bar) + "\n" +
+		ruler.WrapPrefix(body, width, layout.KeepSpaces, bar, bar))
 }
 
 // errorBlock lays out the block of [Error] and [Fatal]: title, message,
@@ -316,7 +317,8 @@ func (s Status) errorBlock(c Canvas, text string, a []any) string {
 		out = append(out, wrap(c.Sprint(ToneFaint, "caused by: "+cause), "", "  "))
 	}
 
-	return strings.Join(out, "\n")
+	// Spaces at the end of the caller's text do not end a line.
+	return layout.TrimRight(strings.Join(out, "\n"))
 }
 
 // A cause is one error that another error wraps.

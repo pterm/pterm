@@ -107,7 +107,7 @@ func (co Callout) WriteTo(w io.Writer) (int64, error) { return writeTo(co, w) }
 // View returns the callout laid out for c. It makes Callout a [Viewer].
 func (co Callout) View(c Canvas) string {
 	if co.err != nil {
-		return clip(c, co.errorBlock(c), c.Width())
+		return finish(c, co.errorBlock(c), c.Width())
 	}
 
 	tone := ToneInfo

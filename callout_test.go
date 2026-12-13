@@ -76,6 +76,7 @@ func TestCalloutLayout(t *testing.T) {
 		{"no line ends in the space behind the bar", NewCallout("ab"), 2, "┃\n┃"},
 		{"line breaks at the end of the hint go", NewCallout("a").WithHint("h\n"), 80, "┃ a\n┃ → h"},
 		{"a hint of control characters is none", NewCallout("a").WithHint("\a"), 80, "┃ a"},
+		{"no line of an error ends in the space behind the bar", NewCalloutFromError(errors.New("ab")), 2, "┃\n┃\n┃\n┃\n┃\n┃\n┃\n┃"},
 		{"a nil pointer error is an empty callout", NewCalloutFromError((*messageError)(nil)), 80, "┃"},
 		{"the zero Callout", Callout{}, 80, "┃"},
 	}

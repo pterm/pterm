@@ -76,13 +76,13 @@ func TestStatusForms(t *testing.T) {
 			"a block of unknown width wraps nothing", func(o *Output) {
 				Warning.WithOutput(o.WithWidth(0)).Println("Disk almost full\n" + strings.Repeat("word ", 30))
 			},
-			"┃ ▲ Disk almost full\n┃ " + strings.Repeat("word ", 30) + "\n",
+			"┃ ▲ Disk almost full\n┃ " + strings.TrimSpace(strings.Repeat("word ", 30)) + "\n",
 		},
 		{
 			"a block wraps at the reading width", func(o *Output) {
 				Warning.WithOutput(o.WithWidth(200)).Println("Title\n" + strings.Repeat("word ", 20))
 			},
-			"┃ ▲ Title\n┃ " + strings.TrimSpace(strings.Repeat("word ", 15)) + "\n┃ " + strings.Repeat("word ", 5) + "\n",
+			"┃ ▲ Title\n┃ " + strings.TrimSpace(strings.Repeat("word ", 15)) + "\n┃ " + strings.TrimSpace(strings.Repeat("word ", 5)) + "\n",
 		},
 		{
 			"several lines without a mark", func(o *Output) { Status{}.WithOutput(o).Println("one\ntwo") },
@@ -140,7 +140,7 @@ func TestStatusForms(t *testing.T) {
 			"an error block of unknown width", func(o *Output) {
 				Error.WithOutput(o.WithWidth(0)).WithHint(strings.Repeat("h ", 60)).Println(strings.Repeat("m ", 60))
 			},
-			"┃ ✗ Error\n┃ " + strings.Repeat("m ", 60) + "\n┃ → " + strings.Repeat("h ", 60) + "\n",
+			"┃ ✗ Error\n┃ " + strings.TrimSpace(strings.Repeat("m ", 60)) + "\n┃ → " + strings.TrimSpace(strings.Repeat("h ", 60)) + "\n",
 		},
 	}
 
