@@ -120,13 +120,15 @@ func enableVT(h windows.Handle) bool {
 func ptyName(h windows.Handle) (string, bool) {
 	kind, err := windows.GetFileType(h)
 	if err != nil || kind != windows.FILE_TYPE_PIPE {
+		println("PROBE GetFileType", kind, err)
 		return "", false
 	}
 
 	// FILE_NAME_INFO holds the name length in bytes followed by the name in
 	// UTF-16. Pty names are short, so a longer name fails and is no pty.
 	var info [4 + 2*windows.MAX_PATH]byte
-	if windows.GetFileInformationByHandleEx(h, windows.FileNameInfo, &info[0], uint32(len(info))) != nil {
+	if err := windows.GetFileInformationByHandleEx(h, windows.FileNameInfo, &info[0], uint32(len(info))); err != nil {
+		println("PROBE GetFileInformationByHandleEx", err.Error())
 		return "", false
 	}
 
@@ -141,6 +143,7 @@ func ptyName(h windows.Handle) (string, bool) {
 	}
 
 	s := windows.UTF16ToString(name)
+	println("PROBE ptyName", s, isPtyName(s))
 
 	return s, isPtyName(s)
 }
