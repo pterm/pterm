@@ -1,16 +1,28 @@
 ── start · cursor 25,0 hidden ──
-· Installing dependencies
+⠋ Installing dependencies
 ── frame 1 · cursor 25,0 hidden ──
-• Installing dependencies
+⠙ Installing dependencies
 ── frame 2 · cursor 25,0 hidden ──
-● Installing dependencies
+⠹ Installing dependencies
 ── frame 3 · cursor 25,0 hidden ──
-• Installing dependencies
+⠸ Installing dependencies
 ── frame 4 · cursor 25,0 hidden ──
-· Installing dependencies
-── with a tail, after 1.5s · cursor 22,2 hidden ──
-• Installing dependencies  1.4s
+⠼ Installing dependencies
+── frame 5 · cursor 25,0 hidden ──
+⠴ Installing dependencies
+── frame 6 · cursor 25,0 hidden ──
+⠦ Installing dependencies
+── frame 7 · cursor 25,0 hidden ──
+⠧ Installing dependencies
+── frame 8 · cursor 25,0 hidden ──
+⠇ Installing dependencies
+── frame 9 · cursor 25,0 hidden ──
+⠏ Installing dependencies
+── frame 10 · cursor 25,0 hidden ──
+⠋ Installing dependencies
+── with a tail, a second later · cursor 22,2 hidden ──
+⠹ Installing dependencies  1.7s
     resolve acme/api
     fetch 214 packages
 ── success · cursor 0,1 visible ──
-✓ Installed 214 packages  1.5s
+✓ Installed 214 packages  1.8s

@@ -12,9 +12,6 @@ import (
 	"github.com/pterm/pterm/internal/screen"
 )
 
-// defaultInterval is how long a spinner shows each frame.
-const defaultInterval = 130 * time.Millisecond
-
 // failTail is the number of log lines that stay under a failed live line,
 // however few were showing while it ran: a failure needs more context than
 // a glance.
@@ -24,16 +21,30 @@ const failTail = 10
 // hint is dropped to make space.
 const minLiveText = 10
 
-// pulse is the default animation of a live line: the status dot breathes.
-// Every font has these code points, which braille spinners cannot say.
-var pulse = glyphFrames{
-	unicode: []string{"·", "•", "●", "•"},
-	ascii:   []string{".", "o", "O", "o"},
+// braille is the default animation of a live line: a dot that turns in
+// one braille cell. Few monospace fonts carry braille, so terminals draw it
+// from a fallback font; the ASCII form is the way out where that fails.
+var braille = glyphFrames{
+	unicode: frameSet{
+		frames:   []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"},
+		interval: 80 * time.Millisecond,
+	},
+	ascii: frameSet{
+		frames:   []string{"|", "/", "-", "\\"},
+		interval: 130 * time.Millisecond,
+	},
 }
 
 // glyphFrames are the frames of an animation in both glyph forms.
 type glyphFrames struct {
-	unicode, ascii []string
+	unicode, ascii frameSet
+}
+
+// A frameSet is the frames of an animation in one glyph form and how long
+// each one shows. An interval of 0 means the interval of the default set.
+type frameSet struct {
+	frames   []string
+	interval time.Duration
 }
 
 // An ending says how a live line ended, which decides the mark, the tone
@@ -50,7 +61,7 @@ const (
 	endInterrupted
 )
 
-// A liveLine is a running live printer of one line: a pulsing mark, a text,
+// A liveLine is a running live printer of one line: a turning mark, a text,
 // a faint hint and, if asked for, the last lines of a log under it. It owns
 // one region of the screen and the goroutine that advances the animation.
 //
@@ -174,12 +185,7 @@ func endingOf(ctx context.Context) ending {
 func (l *liveLine) animate() {
 	defer close(l.gone)
 
-	interval := l.cfg.interval
-	if interval <= 0 {
-		interval = defaultInterval
-	}
-
-	ticker := time.NewTicker(interval)
+	ticker := time.NewTicker(l.frameSet().interval)
 	defer ticker.Stop()
 
 	for {
@@ -214,7 +220,7 @@ func (l *liveLine) view(size screen.Size) screen.Content {
 		cols = pinned
 	}
 
-	frames := l.frames()
+	frames := l.frameSet().frames
 	mark := c.SprintStyle(Style{fg: l.tone(), bold: true}, frames[l.frame%len(frames)]) + " "
 
 	room := 0
@@ -233,22 +239,38 @@ func (l *liveLine) view(size screen.Size) screen.Content {
 	return screen.Content{Mark: mark, Text: text + tailLines(c, shown, room)}
 }
 
-// frames returns the frames of the animation in the glyph form of the
-// output.
-func (l *liveLine) frames() []string {
+// frameSet returns the animation in the glyph form of the output: the
+// frames of [Spinner.WithFrames] if it set any for that form, the default
+// ones otherwise, shown for the interval of [Spinner.WithInterval] or of
+// the set. The frames of the caller are cleaned to one line each, and a
+// frame that takes no cell is left out.
+func (l *liveLine) frameSet() frameSet {
+	set, def := l.cfg.frames.unicode, braille.unicode
 	if l.c.lk().ascii {
-		if len(l.cfg.frames.ascii) > 0 {
-			return l.cfg.frames.ascii
+		set, def = l.cfg.frames.ascii, braille.ascii
+	}
+
+	frames := make([]string, 0, len(set.frames))
+
+	for _, frame := range set.frames {
+		if frame = l.t.look.cleanLine(frame); l.c.Cells(frame) > 0 {
+			frames = append(frames, frame)
 		}
-
-		return pulse.ascii
 	}
 
-	if len(l.cfg.frames.unicode) > 0 {
-		return l.cfg.frames.unicode
+	set.frames = frames
+	if len(set.frames) == 0 {
+		set.frames = def.frames
 	}
 
-	return pulse.unicode
+	switch {
+	case l.cfg.interval > 0:
+		set.interval = l.cfg.interval
+	case set.interval <= 0:
+		set.interval = def.interval
+	}
+
+	return set
 }
 
 // tone returns the tone of the running mark.

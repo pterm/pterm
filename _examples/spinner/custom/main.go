@@ -8,24 +8,17 @@ import (
 )
 
 func main() {
-	// The braille spinner of many other tools, with an ASCII form for
-	// terminals that cannot draw it.
-	braille := []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
-
+	// A dot that grows and shrinks instead of the braille dot that turns.
+	// The second set is for terminals that draw ASCII, for example with
+	// PTERM_GLYPHS=ascii.
 	s := pterm.NewSpinner("Building the image").
-		WithFrames(braille, []string{"|", "/", "-", "\\"}).
-		WithInterval(80 * time.Millisecond).
+		WithFrames([]string{"·", "•", "●", "•"}, []string{".", "o", "O", "o"}).
+		// Four frames read better a little slower than the default of 80ms.
+		WithInterval(130 * time.Millisecond).
 		WithTone(pterm.TonePrimary).
 		WithHint("layer 3 of 7").
 		Start()
 
-	time.Sleep(2500 * time.Millisecond)
+	time.Sleep(2500 * time.Millisecond) // stands for the build
 	s.Success("Built acme/api:1.4.2")
-
-	// A spinner that leaves no line when it went well.
-	check := pterm.NewSpinner("Checking for updates").WithTransient(true).Start()
-
-	time.Sleep(1500 * time.Millisecond)
-	check.Success()
-	pterm.Info.Println("Version 1.4.2 is the latest")
 }

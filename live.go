@@ -15,11 +15,11 @@ type noCopy struct{}
 func (*noCopy) Lock()   {}
 func (*noCopy) Unlock() {}
 
-// A Spinner shows that work of unknown length is running: a pulsing mark, a
-// text and, after a second, the elapsed time. When the work ends, the
+// A Spinner shows that work of unknown length is running: a turning mark,
+// a text and, after a second, the elapsed time. When the work ends, the
 // spinner collapses into a status line where it stands.
 //
-//	● Installing dependencies  3.2s
+//	⠋ Installing dependencies  3.2s
 //	✓ Installed 214 packages  4.1s
 //
 // The short form wraps a function:
@@ -141,21 +141,25 @@ func (s Spinner) WithTone(tone Tone) Spinner {
 // WithFrames returns a copy of the spinner that cycles through frames of
 // your own: unicode where the output draws Unicode glyphs, ascii where it
 // draws ASCII. All frames of a set should have the same width. An empty
-// set keeps the default, a dot that pulses, which every font can draw. For
-// the braille spinner of many other tools:
+// set keeps the default for its glyph form: the braille dot that turns,
+// ⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏, and | / - \ in ASCII. The animation starts at
+// the first frame. For a dot that grows and shrinks:
 //
-//	braille := []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 //	s := pterm.NewSpinner("Building").
-//		WithFrames(braille, []string{"|", "/", "-", "\\"}).
-//		WithInterval(80 * time.Millisecond)
+//		WithFrames([]string{"·", "•", "●", "•"}, []string{".", "o", "O", "o"}).
+//		WithInterval(130 * time.Millisecond)
 func (s Spinner) WithFrames(unicode, ascii []string) Spinner {
-	s.frames = glyphFrames{unicode: slices.Clone(unicode), ascii: slices.Clone(ascii)}
+	s.frames = glyphFrames{
+		unicode: frameSet{frames: slices.Clone(unicode)},
+		ascii:   frameSet{frames: slices.Clone(ascii)},
+	}
 
 	return s
 }
 
 // WithInterval returns a copy of the spinner that shows each frame for d.
-// The default is 130ms; a d of 0 or less restores it.
+// The default is 80ms for the Unicode frames and 130ms for the ASCII ones;
+// a d of 0 or less restores it.
 func (s Spinner) WithInterval(d time.Duration) Spinner {
 	s.interval = max(d, 0)
 

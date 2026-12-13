@@ -161,7 +161,7 @@ func TestInteractiveTerminal(t *testing.T) {
 		synctest.Sleep(3200*time.Millisecond + 20*time.Millisecond)
 
 		// While a live printer runs, the screen is the frame that is drawn.
-		if got, want := term.Screen(), "· Checking for updates  3.1s\n· Installing dependencies  3.1s"; got != want {
+		if got, want := term.Screen(), "⠋ Checking for updates  3.2s\n⠋ Installing dependencies  3.2s"; got != want {
 			t.Errorf("screen while two spinners run:\n%s\nwant:\n%s", got, want)
 		}
 

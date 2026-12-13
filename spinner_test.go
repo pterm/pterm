@@ -64,14 +64,20 @@ func TestSpinnerFrames(t *testing.T) {
 				synctest.Wait()
 				vt.Frame("start")
 
-				for i := range 4 {
-					synctest.Sleep(130 * time.Millisecond)
+				// One turn through the whole set, back to the first frame.
+				set := braille.unicode
+				if v.ASCII {
+					set = braille.ascii
+				}
+
+				for i := range set.frames {
+					synctest.Sleep(set.interval)
 					vt.Frame(fmt.Sprintf("frame %d", i+1))
 				}
 
 				fmt.Fprint(s, "resolve acme/api\nfetch 214 packages\nlink")
 				synctest.Sleep(time.Second)
-				vt.Frame("with a tail, after 1.5s")
+				vt.Frame("with a tail, a second later")
 
 				s.Success("Installed 214 packages")
 				vt.Frame("success")
@@ -81,6 +87,46 @@ func TestSpinnerFrames(t *testing.T) {
 				}
 
 				vttest.Golden(t, "frames", vt.Frames())
+			})
+		})
+	}
+}
+
+// Each glyph form turns at its own speed: the braille frames every 80ms,
+// the ASCII ones every 130ms. WithInterval sets one speed for both.
+func TestSpinnerIntervals(t *testing.T) {
+	tests := []struct {
+		name    string
+		ascii   bool
+		every   time.Duration
+		spinner Spinner
+		want    []string
+	}{
+		{"braille", false, 80 * time.Millisecond, NewSpinner("Working"), []string{"⠋", "⠙", "⠹", "⠸"}},
+		{"ascii", true, 130 * time.Millisecond, NewSpinner("Working"), []string{"|", "/", "-", "\\"}},
+		{"braille with an interval", false, 50 * time.Millisecond, NewSpinner("Working").WithInterval(50 * time.Millisecond), []string{"⠋", "⠙", "⠹", "⠸"}},
+		{"ascii with an interval", true, 50 * time.Millisecond, NewSpinner("Working").WithInterval(50 * time.Millisecond), []string{"|", "/", "-", "\\"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				vt := vttest.NewTerminal(t, 40, 4)
+				out := variantOutput(vt, vttest.Variant{ASCII: tt.ascii}).WithWidth(0).WithMode(ModeInteractive).WithSignalReraise(false)
+
+				s := tt.spinner.WithOutput(out).WithTimer(false).Start()
+				defer s.Stop()
+
+				for i, mark := range tt.want {
+					if i > 0 {
+						// Just before the next tick the frame still stands.
+						synctest.Sleep(tt.every - time.Millisecond)
+						screenIs(t, vt, fmt.Sprintf("before tick %d", i), tt.want[i-1]+" Working")
+						synctest.Sleep(time.Millisecond)
+					}
+
+					screenIs(t, vt, fmt.Sprintf("at tick %d", i), mark+" Working")
+				}
 			})
 		})
 	}
@@ -161,12 +207,12 @@ func TestSpinnerElapsed(t *testing.T) {
 			sleep time.Duration
 			want  string
 		}{
-			{900 * time.Millisecond, "• Syncing"},
-			{100 * time.Millisecond, "● Syncing  1.0s"},
-			{2200 * time.Millisecond, "· Syncing  3.2s"},
-			{6800 * time.Millisecond, "· Syncing  10s"},
-			{62 * time.Second, "· Syncing  1m 12s"},
-			{63 * time.Minute, "· Syncing  1h 4m"},
+			{900 * time.Millisecond, "⠏ Syncing"},
+			{100 * time.Millisecond, "⠋ Syncing  1.0s"},
+			{2200 * time.Millisecond, "⠹ Syncing  3.2s"},
+			{6800 * time.Millisecond, "⠋ Syncing  10s"},
+			{62 * time.Second, "⠋ Syncing  1m 12s"},
+			{63 * time.Minute, "⠋ Syncing  1h 4m"},
 		} {
 			synctest.Sleep(step.sleep)
 			screenIs(t, vt, "after "+step.sleep.String(), step.want)
@@ -370,14 +416,14 @@ func TestSpinnerInterrupted(t *testing.T) {
 
 		s := NewSpinner("Uploading").WithOutput(out).Start()
 
-		synctest.Sleep(1300 * time.Millisecond)
+		synctest.Sleep(1360 * time.Millisecond)
 		screen.Restore()
 		synctest.Wait()
 
 		// Restore closes the region with what it showed. The handle still
 		// ends, and its goroutine is gone.
 		s.Stop()
-		screenIs(t, vt, "after the screen closed the region", "● Uploading  1.3s")
+		screenIs(t, vt, "after the screen closed the region", "⠧ Uploading  1.3s")
 	})
 }
 
@@ -391,8 +437,8 @@ func TestSpinnerStack(t *testing.T) {
 
 		// The three tick at the same time, and the screen draws the second
 		// and the third refresh with its next frame.
-		synctest.Sleep(1300*time.Millisecond + screen.DefaultFrameInterval)
-		screenIs(t, vt, "with three spinners", "● Pulling postgres:17  1.3s\n● Building api  1.3s\n● Waiting for worker  queued, 1.3s")
+		synctest.Sleep(1360*time.Millisecond + screen.DefaultFrameInterval)
+		screenIs(t, vt, "with three spinners", "⠧ Pulling postgres:17  1.3s\n⠧ Building api  1.3s\n⠧ Waiting for worker  queued, 1.3s")
 
 		// Output of other code appears above the spinners, on both streams.
 		out.Println("Using the cache of yesterday")
@@ -408,8 +454,8 @@ func TestSpinnerStack(t *testing.T) {
 			"▲ The registry is slow",
 			"compiled 12 packages",
 			"✓ Built api  1.3s",
-			"• Pulling postgres:17  1.9s",
-			"• Waiting for worker  queued, 1.9s",
+			"⠴ Pulling postgres:17  2.0s",
+			"⠴ Waiting for worker  queued, 2.0s",
 		}, "\n"))
 
 		pull.Success("Pulled postgres:17")
@@ -437,15 +483,15 @@ func TestSpinnerTail(t *testing.T) {
 		}
 
 		fmt.Fprint(s, "a line that is not finished and much too long for the terminal")
-		synctest.Sleep(130 * time.Millisecond)
+		synctest.Sleep(braille.unicode.interval)
 
-		screenIs(t, vt, "while it runs", "• Installing\n    fetch package 12\n    fetch package 13\n    fetch package 14")
+		screenIs(t, vt, "while it runs", "⠙ Installing\n    fetch package 12\n    fetch package 13\n    fetch package 14")
 
 		fmt.Fprint(s, " yet\nlinking\twith a tab\n")
-		synctest.Sleep(130 * time.Millisecond)
+		synctest.Sleep(braille.unicode.interval)
 
 		screenIs(t, vt, "with a long line", strings.Join([]string{
-			"● Installing",
+			"⠹ Installing",
 			"    fetch package 14",
 			"    a line that is not finished and muc…",
 			"    linking with a tab",
@@ -469,8 +515,8 @@ func TestSpinnerTail(t *testing.T) {
 
 		s := NewSpinner("Installing").WithOutput(out).WithTail(3).WithTail(-1).WithTail(2).Start()
 		fmt.Fprintln(s, "one\ntwo\nthree")
-		synctest.Sleep(130 * time.Millisecond)
-		screenIs(t, vt, "while it runs", "• Installing\n    two\n    three")
+		synctest.Sleep(braille.unicode.interval)
+		screenIs(t, vt, "while it runs", "⠙ Installing\n    two\n    three")
 
 		s.Success()
 		screenIs(t, vt, "after the success", "✓ Installing")
@@ -485,18 +531,18 @@ func TestSpinnerFitsTheTerminal(t *testing.T) {
 		s := NewSpinner("Installing the dependencies of the project").WithOutput(out).WithHint("214 packages").Start()
 		defer s.Stop()
 
-		synctest.Sleep(130 * time.Millisecond)
-		screenIs(t, vt, "at 30 columns", "• Installing th…  214 packages")
+		synctest.Sleep(braille.unicode.interval)
+		screenIs(t, vt, "at 30 columns", "⠙ Installing th…  214 packages")
 
 		// The line that was drawn for 30 columns takes two rows at 22, so
 		// the screen leaves it and draws below. What counts is the new line.
 		vt.Resize(22, 4)
-		synctest.Sleep(130 * time.Millisecond)
-		lastLineIs(t, vt, "at 22 columns", "● Installing the depe…")
+		synctest.Sleep(braille.unicode.interval)
+		lastLineIs(t, vt, "at 22 columns", "⠹ Installing the depe…")
 
 		vt.Resize(60, 4)
-		synctest.Sleep(130 * time.Millisecond)
-		lastLineIs(t, vt, "at 60 columns", "• Installing the dependencies of the project  214 packages")
+		synctest.Sleep(braille.unicode.interval)
+		lastLineIs(t, vt, "at 60 columns", "⠸ Installing the dependencies of the project  214 packages")
 
 		// A pinned layout width below the terminal still limits the line.
 		pinnedOut := out.WithWidth(20)
@@ -506,9 +552,9 @@ func TestSpinnerFitsTheTerminal(t *testing.T) {
 
 		// Both spinners tick at the same time, and the screen draws the
 		// second refresh with its next frame.
-		synctest.Sleep(130*time.Millisecond + screen.DefaultFrameInterval)
+		synctest.Sleep(braille.unicode.interval + screen.DefaultFrameInterval)
 
-		lastLineIs(t, vt, "with a layout width of 20", "• Compiling the who…")
+		lastLineIs(t, vt, "with a layout width of 20", "⠙ Compiling the who…")
 	})
 }
 
