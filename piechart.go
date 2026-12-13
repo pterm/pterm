@@ -133,7 +133,7 @@ func (pc PieChart) view(c Canvas) string {
 		rows = min(rows, width/2)
 	}
 
-	if !c.blocks().parts || !c.lk().distinct(tones) || rows < 2 {
+	if !c.blocks().parts || !c.distinct(tones) || rows < 2 {
 		return clip(c, pieBars(c, slices, values), width)
 	}
 

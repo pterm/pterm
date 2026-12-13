@@ -172,7 +172,7 @@ func (h Heatmap) tones(c Canvas) [heatSteps]Tone {
 		return tones
 	}
 
-	if !c.lk().blends() {
+	if !c.blends() {
 		for i := range tones {
 			tones[i] = TonePrimary
 		}
@@ -228,7 +228,7 @@ func (m heatDrawing) step(step, width int) string {
 	b := m.c.blocks()
 
 	glyph := b.fill
-	if !m.c.lk().blends() {
+	if !m.c.blends() {
 		glyph = b.heights[step]
 	}
 
@@ -246,7 +246,7 @@ func (m heatDrawing) number(v float64) string {
 	step, _ := chart.Bin(v, m.lo, m.hi, heatSteps)
 
 	tone := m.tones[step]
-	if len(m.h.stops) == 0 && m.c.lk().blends() && step < 2 {
+	if len(m.h.stops) == 0 && m.c.blends() && step < 2 {
 		tone = ToneMuted
 	}
 
@@ -480,18 +480,6 @@ func (m heatDrawing) legend(width int) string {
 	return ""
 }
 
-// toneColor returns the color of tone on the theme of c, at full depth:
-// the color a gradient blends, before the output reduces it.
-func toneColor(c Canvas, t Tone) color.Color {
-	if t.role == roleNone {
-		return t.fixed
-	}
-
-	lk := c.lk()
-
-	return lk.theme.color(t.role, lk.dark, lk.ansi)
-}
-
 // A gradient is a color scale through two or more tones, spaced evenly.
 // The zero gradient is the default foreground everywhere.
 type gradient struct {
@@ -520,13 +508,13 @@ func (g gradient) at(c Canvas, t float64) Tone {
 
 	t = min(max(t, 0), 1)
 
-	if !c.lk().blends() {
+	if !c.blends() {
 		return g.stops[int(math.Round(t*float64(n-1)))]
 	}
 
 	colors := make([]color.Color, n)
 	for i, stop := range g.stops {
-		colors[i] = toneColor(c, stop)
+		colors[i] = c.toneColor(stop)
 	}
 
 	return FixedTone(color.NewGradient(colors...).At(t))

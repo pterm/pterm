@@ -101,26 +101,29 @@ func (c Canvas) lk() *look {
 	return c.look
 }
 
+// formOf returns what c draws of a glyph, a frame set or anything else that
+// comes in two forms: ascii where the output draws ASCII, unicode
+// otherwise.
+func formOf[T any](c Canvas, unicode, ascii T) T {
+	if c.lk().ascii {
+		return ascii
+	}
+
+	return unicode
+}
+
 // line returns the structure glyph l as the output of this canvas draws it.
 func (c Canvas) line(l line) string {
 	if l < 0 || l >= lineCount {
 		return ""
 	}
 
-	if c.lk().ascii {
-		return lines[l].ascii
-	}
-
-	return lines[l].unicode
+	return formOf(c, lines[l].unicode, lines[l].ascii)
 }
 
 // blocks returns the block glyphs that draw data as this canvas draws them.
 func (c Canvas) blocks() blockSet {
-	if c.lk().ascii {
-		return blockSets[1]
-	}
-
-	return blockSets[0]
+	return formOf(c, blockSets[0], blockSets[1])
 }
 
 // grid returns the glyphs of the border style b as this canvas draws them:
@@ -131,15 +134,35 @@ func (c Canvas) grid(b Border) grid {
 		return grid{}
 	}
 
-	if c.lk().ascii {
-		return asciiGrid
-	}
-
 	if b < 0 || int(b) >= len(grids) {
 		b = BorderRounded
 	}
 
-	return grids[b]
+	return formOf(c, grids[b], asciiGrid)
+}
+
+// blends reports whether the output of this canvas shows the colors
+// between two tones, which a gradient and a color ramp need.
+func (c Canvas) blends() bool {
+	return c.lk().blends()
+}
+
+// distinct reports whether the output of this canvas shows each of tones
+// in a color of its own, see [look.distinct].
+func (c Canvas) distinct(tones []Tone) bool {
+	return c.lk().distinct(tones)
+}
+
+// toneColor returns the color of tone t on the theme of this canvas, at
+// full depth: the color a gradient blends, before the output reduces it.
+func (c Canvas) toneColor(t Tone) color.Color {
+	if t.role == roleNone {
+		return t.fixed
+	}
+
+	lk := c.lk()
+
+	return lk.theme.color(t.role, lk.dark, lk.ansi)
 }
 
 // clean returns caller text safe to lay out on this canvas, see

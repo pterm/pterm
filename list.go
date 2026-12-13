@@ -203,10 +203,7 @@ func (d *listDraw) items(nodes []Node, depth, indent int) {
 // marker returns the bullet of the level depth.
 func (d *listDraw) marker(depth int) string {
 	if d.l.hasBullet {
-		form := d.l.bullet.unicode
-		if d.c.lk().ascii {
-			form = d.l.bullet.ascii
-		}
+		form := formOf(d.c, d.l.bullet.unicode, d.l.bullet.ascii)
 
 		if form != "" {
 			return d.c.lk().cleanLine(form)

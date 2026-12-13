@@ -138,7 +138,7 @@ func TestHeatmapRamp(t *testing.T) {
 		ramp := primaryRamp(c)
 
 		// The 256-color entry of the step is its own.
-		if got, want := color.RGB(ramp[3].fixed.RGB()), color.RGB(toneColor(c, TonePrimary).RGB()); got != want {
+		if got, want := color.RGB(ramp[3].fixed.RGB()), color.RGB(c.toneColor(TonePrimary).RGB()); got != want {
 			t.Errorf("step 4 of the ramp = %v; want the primary color %v", got, want)
 		}
 
@@ -201,7 +201,7 @@ func TestHeatmapGradient(t *testing.T) {
 
 	got := h.View(truecolor)
 	for _, end := range []Tone{ToneSuccess, ToneWarning, ToneDanger} {
-		if want := truecolor.Sprint(FixedTone(toneColor(truecolor, end)), "▄▄▄"); !strings.Contains(got, want) {
+		if want := truecolor.Sprint(FixedTone(truecolor.toneColor(end)), "▄▄▄"); !strings.Contains(got, want) {
 			t.Errorf("a gradient in true color = %q; want a stop in %v, %q", got, end, want)
 		}
 	}

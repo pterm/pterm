@@ -240,7 +240,7 @@ func (bc BarChart) drawing(c Canvas) barDrawing {
 
 		// Where the colors cannot tell the series apart, the shade of the
 		// bars does, as it does in a legend without colors.
-		shaded := !lk.distinct(d.tones)
+		shaded := !c.distinct(d.tones)
 
 		for i, s := range bc.series {
 			fill, swatch := b.fill, c.Glyph(GlyphSwatch)

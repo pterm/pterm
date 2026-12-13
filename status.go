@@ -95,11 +95,7 @@ func (s Status) block() bool {
 // markOn returns the mark of the status as c draws it, without a style.
 func (s Status) markOn(c Canvas) string {
 	if s.hasMark {
-		if c.lk().ascii {
-			return s.mark.ascii
-		}
-
-		return s.mark.unicode
+		return formOf(c, s.mark.unicode, s.mark.ascii)
 	}
 
 	return c.Glyph(s.glyphOf())
@@ -204,6 +200,8 @@ func markLine(c Canvas, mark string, tone Tone, muted bool, text, hint string) s
 		text = c.Sprint(ToneMuted, text)
 	}
 
+	// The hint follows the whole text, not its first line as behind the
+	// title of a list or tree entry: a status is one message.
 	if hint != "" {
 		text += hintGap + c.Sprint(ToneFaint, hint)
 	}

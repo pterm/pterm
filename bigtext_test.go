@@ -115,11 +115,11 @@ func TestBigTextColors(t *testing.T) {
 
 	// A gradient runs from the left edge to the right.
 	row, _, _ := strings.Cut(NewBigText("II").WithGradient(ToneSuccess, ToneDanger).View(truecolor), "\n")
-	if want := truecolor.Sprint(FixedTone(toneColor(truecolor, ToneSuccess)), "██  "); !strings.HasPrefix(row, want) {
+	if want := truecolor.Sprint(FixedTone(truecolor.toneColor(ToneSuccess)), "██  "); !strings.HasPrefix(row, want) {
 		t.Errorf("the left edge of a gradient = %q; want the first stop, %q", row, want)
 	}
 
-	if want := truecolor.Sprint(FixedTone(toneColor(truecolor, ToneDanger)), "██"); !strings.HasSuffix(row, want) {
+	if want := truecolor.Sprint(FixedTone(truecolor.toneColor(ToneDanger)), "██"); !strings.HasSuffix(row, want) {
 		t.Errorf("the right edge of a gradient = %q; want the last stop, %q", row, want)
 	}
 

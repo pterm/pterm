@@ -34,10 +34,8 @@ type frameSet struct {
 // the set. The frames of the caller are cleaned to one line each, and a
 // frame that takes no cell is left out.
 func (l *liveLine) frameSet() frameSet {
-	set, def := l.cfg.frames.unicode, braille.unicode
-	if l.c.lk().ascii {
-		set, def = l.cfg.frames.ascii, braille.ascii
-	}
+	set := formOf(l.c, l.cfg.frames.unicode, l.cfg.frames.ascii)
+	def := formOf(l.c, braille.unicode, braille.ascii)
 
 	frames := make([]string, 0, len(set.frames))
 
