@@ -3,7 +3,9 @@ package pterm
 
 import (
 	"context"
+	"fmt"
 	"io"
+	"slices"
 	"time"
 )
 
@@ -64,6 +66,21 @@ func (*noCopy) Unlock() {}
 // The zero Spinner is a spinner without text.
 type Spinner struct {
 	out *Output
+
+	text, hint            string
+	successText, failText string
+
+	tone    Tone
+	hasTone bool
+
+	// frames holds the frames of WithFrames. A Spinner never writes into
+	// the slices it shares with its copies.
+	frames   glyphFrames
+	interval time.Duration
+
+	noTimer   bool
+	tail      int
+	transient bool
 }
 
 // NewSpinner returns a spinner with the given text. Options word the final
@@ -72,7 +89,7 @@ type Spinner struct {
 // ([Spinner.WithTail]) and make it vanish when it is done
 // ([Spinner.WithTransient]).
 func NewSpinner(text string) Spinner {
-	return Spinner{}
+	return Spinner{text: text}
 }
 
 // WithHint returns a copy of the spinner that shows hint in the faint
@@ -80,6 +97,8 @@ func NewSpinner(text string) Spinner {
 // comma: "214 packages, 3.2s". [RunningSpinner.SetHint] changes it while
 // the spinner runs. The final line keeps the hint.
 func (s Spinner) WithHint(hint string) Spinner {
+	s.hint = hint
+
 	return s
 }
 
@@ -90,6 +109,8 @@ func (s Spinner) WithHint(hint string) Spinner {
 // operands. It replaces the text only; the hint and the elapsed time
 // still follow. The default of "" keeps the running text.
 func (s Spinner) WithSuccessText(text string) Spinner {
+	s.successText = text
+
 	return s
 }
 
@@ -104,12 +125,16 @@ func (s Spinner) WithSuccessText(text string) Spinner {
 //		WithFailText("Build failed").
 //		Run(build)
 func (s Spinner) WithFailText(text string) Spinner {
+	s.failText = text
+
 	return s
 }
 
 // WithTone returns a copy of the spinner whose mark uses tone. The default
 // is [ToneAccent].
 func (s Spinner) WithTone(tone Tone) Spinner {
+	s.tone, s.hasTone = tone, true
+
 	return s
 }
 
@@ -124,12 +149,16 @@ func (s Spinner) WithTone(tone Tone) Spinner {
 //		WithFrames(braille, []string{"|", "/", "-", "\\"}).
 //		WithInterval(80 * time.Millisecond)
 func (s Spinner) WithFrames(unicode, ascii []string) Spinner {
+	s.frames = glyphFrames{unicode: slices.Clone(unicode), ascii: slices.Clone(ascii)}
+
 	return s
 }
 
 // WithInterval returns a copy of the spinner that shows each frame for d.
 // The default is 130ms; a d of 0 or less restores it.
 func (s Spinner) WithInterval(d time.Duration) Spinner {
+	s.interval = max(d, 0)
+
 	return s
 }
 
@@ -140,6 +169,8 @@ func (s Spinner) WithInterval(d time.Duration) Spinner {
 // running line nor the final line shows one, which keeps output the same
 // from run to run.
 func (s Spinner) WithTimer(on bool) Spinner {
+	s.noTimer = !on
+
 	return s
 }
 
@@ -161,6 +192,8 @@ func (s Spinner) WithTimer(on bool) Spinner {
 //	}
 //	s.Success()
 func (s Spinner) WithTail(lines int) Spinner {
+	s.tail = max(lines, 0)
+
 	return s
 }
 
@@ -173,6 +206,8 @@ func (s Spinner) WithTail(lines int) Spinner {
 // Use it for short waits whose result the next line of output shows
 // anyway.
 func (s Spinner) WithTransient(on bool) Spinner {
+	s.transient = on
+
 	return s
 }
 
@@ -188,7 +223,7 @@ func (s Spinner) WithOutput(o *Output) Spinner {
 // or [RunningSpinner.Stop]. Until then the spinner keeps a goroutine and
 // the cursor hidden; a deferred Stop makes sure it ends.
 func (s Spinner) Start() *RunningSpinner {
-	return &RunningSpinner{}
+	return &RunningSpinner{line: s.startLine()}
 }
 
 // StartContext is [Spinner.Start] with a context. When ctx is done before
@@ -196,7 +231,7 @@ func (s Spinner) Start() *RunningSpinner {
 // "▲ text  canceled", or "▲ text  timed out" when the deadline of ctx
 // passed.
 func (s Spinner) StartContext(ctx context.Context) *RunningSpinner {
-	return &RunningSpinner{}
+	return &RunningSpinner{line: s.startLine().watch(ctx)}
 }
 
 // Run shows the spinner while fn runs and returns what fn returned.
@@ -216,7 +251,9 @@ func (s Spinner) StartContext(ctx context.Context) *RunningSpinner {
 //		pterm.Error.Println(err)
 //	}
 func (s Spinner) Run(fn func() error) error {
-	return nil
+	rs := s.Start()
+
+	return rs.run(fn)
 }
 
 // RunContext is [Spinner.Run] with a context, which it passes to fn. It
@@ -226,7 +263,27 @@ func (s Spinner) Run(fn func() error) error {
 // waits for fn and returns what fn returned, which is usually the error
 // of the context: [context.Canceled] or [context.DeadlineExceeded].
 func (s Spinner) RunContext(ctx context.Context, fn func(ctx context.Context) error) error {
-	return nil
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
+	rs := s.StartContext(ctx)
+
+	return rs.run(func() error {
+		var err error
+		if fn != nil {
+			err = fn(ctx)
+		}
+
+		// The context ends the spinner on a goroutine of its own. If it was
+		// done before fn returned, its line must win over that of the
+		// result.
+		if l := rs.running(); l != nil && ctx.Err() != nil {
+			l.finish(endingOf(ctx), nil)
+		}
+
+		return err
+	})
 }
 
 // A RunningSpinner is the handle of a started [Spinner]. Its methods are
@@ -240,21 +297,76 @@ func (s Spinner) RunContext(ctx context.Context, fn func(ctx context.Context) er
 // nothing. A handle must not be copied; pass the pointer.
 type RunningSpinner struct {
 	_ noCopy
+
+	// line is the running line, or nil for a spinner that never showed:
+	// the zero handle and the handle of a quiet output.
+	line *liveLine
+}
+
+// run calls fn and ends the spinner with the line for what fn did: success
+// for nil, failure for an error and for a panic, which goes on after the
+// spinner has left the terminal in order.
+func (rs *RunningSpinner) run(fn func() error) error {
+	returned := false
+
+	defer func() {
+		if !returned {
+			rs.Fail()
+		}
+	}()
+
+	var err error
+	if fn != nil {
+		err = fn()
+	}
+
+	returned = true
+
+	if err != nil {
+		rs.Fail()
+
+		return err
+	}
+
+	rs.Success()
+
+	return nil
+}
+
+// running returns the line of the handle, or nil if there is none.
+func (rs *RunningSpinner) running() *liveLine {
+	if rs == nil {
+		return nil
+	}
+
+	return rs.line
 }
 
 // Update replaces the text of the running spinner. The operands are
 // formatted like [fmt.Sprint].
-func (rs *RunningSpinner) Update(a ...any) {}
+func (rs *RunningSpinner) Update(a ...any) {
+	if l := rs.running(); l != nil {
+		l.update(fmt.Sprint(a...))
+	}
+}
 
 // SetHint replaces the hint of the running spinner, see
 // [Spinner.WithHint]. An empty hint removes it.
-func (rs *RunningSpinner) SetHint(hint string) {}
+func (rs *RunningSpinner) SetHint(hint string) {
+	if l := rs.running(); l != nil {
+		l.setHint(hint)
+	}
+}
 
 // Write takes p as log lines of the work the spinner stands for, which
 // makes the handle an [io.Writer] for the output of a command. With
 // [Spinner.WithTail] the last lines show under the spinner; without it
 // they are printed above the spinner as normal output. Write never fails.
 func (rs *RunningSpinner) Write(p []byte) (n int, err error) {
+	if l := rs.running(); l != nil {
+		l.write(p)
+	}
+
 	return len(p), nil
 }
 
@@ -263,19 +375,31 @@ func (rs *RunningSpinner) Write(p []byte) (n int, err error) {
 // the line reads the text of [Spinner.WithSuccessText], or the running
 // text. The hint and the elapsed time follow the text, so do not repeat
 // them in it; see [Spinner] for a line without them.
-func (rs *RunningSpinner) Success(a ...any) {}
+func (rs *RunningSpinner) Success(a ...any) {
+	if l := rs.running(); l != nil {
+		l.finish(endSuccess, a)
+	}
+}
 
 // Fail ends the spinner with a line that carries the error mark, "✗ text".
 // It does not print an error block: print the error yourself with [Error].
 // The operands are formatted like [fmt.Sprint] and replace the spinner's
 // text; without operands the line reads the text of
 // [Spinner.WithFailText], or the running text.
-func (rs *RunningSpinner) Fail(a ...any) {}
+func (rs *RunningSpinner) Fail(a ...any) {
+	if l := rs.running(); l != nil {
+		l.finish(endFail, a)
+	}
+}
 
 // Warning ends the spinner with a line that carries the warning mark,
 // "▲ text". The operands are formatted like [fmt.Sprint] and replace the
 // spinner's text; without operands the text stays.
-func (rs *RunningSpinner) Warning(a ...any) {}
+func (rs *RunningSpinner) Warning(a ...any) {
+	if l := rs.running(); l != nil {
+		l.finish(endWarning, a)
+	}
+}
 
 // Stop ends the spinner without a verdict. It leaves a quiet line that says
 // how long the spinner ran:
@@ -285,7 +409,11 @@ func (rs *RunningSpinner) Warning(a ...any) {}
 // With the timer off, or when the spinner ran for less than a second, the
 // hint reads "stopped". A spinner made with [Spinner.WithTransient] leaves
 // nothing. Stop returns when the animation goroutine has exited.
-func (rs *RunningSpinner) Stop() {}
+func (rs *RunningSpinner) Stop() {
+	if l := rs.running(); l != nil {
+		l.finish(endStop, nil)
+	}
+}
 
 // A Progress shows how far work of known length has come: a spinner line
 // with a bar, the percentage, the count and the estimated time left.

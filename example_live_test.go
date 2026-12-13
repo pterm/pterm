@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"os/exec"
 	"time"
 
@@ -20,12 +19,17 @@ func ExampleSpinner() {
 	build := func() error { return nil }
 
 	// Run shows the spinner while build runs and ends with a success or a
-	// failure line. It does not print the error.
+	// failure line. It does not print the error. Where nothing can be
+	// redrawn, as here, a spinner is a start line and a final line.
 	err := pterm.NewSpinner("Building").WithSuccessText("Built the image").Run(build)
 	if err != nil {
 		pterm.Error.Println(err)
-		os.Exit(1)
+		return
 	}
+
+	// Output:
+	// ○ Building
+	// ✓ Built the image
 }
 
 func ExampleSpinner_WithTransient() {
@@ -35,6 +39,10 @@ func ExampleSpinner_WithTransient() {
 
 	work()
 	s.Success()
+	pterm.Info.Println("Version 1.4.2 is the latest")
+
+	// Output:
+	// ● Version 1.4.2 is the latest
 }
 
 func ExampleRunningSpinner_SetHint() {
@@ -46,7 +54,12 @@ func ExampleRunningSpinner_SetHint() {
 		work()
 	}
 
+	s.SetHint("")
 	s.Success("Installed 214 packages")
+
+	// Output:
+	// ○ Installing dependencies
+	// ✓ Installed 214 packages
 }
 
 func ExampleSpinner_Start() {
@@ -58,13 +71,17 @@ func ExampleSpinner_Start() {
 	work()
 
 	s.Success("Connected to ", "eu-west-1")
+
+	// Output:
+	// ○ Connecting
+	// ✓ Connected to eu-west-1
 }
 
 func ExampleSpinner_RunContext() {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
 
-	// When the 30 seconds are over, the spinner ends with the line
+	// When the time is over, the spinner ends with the line
 	// "▲ Waiting for the database  timed out".
 	err := pterm.NewSpinner("Waiting for the database").RunContext(ctx, func(ctx context.Context) error {
 		<-ctx.Done()
@@ -73,6 +90,11 @@ func ExampleSpinner_RunContext() {
 	if errors.Is(err, context.DeadlineExceeded) {
 		pterm.Warning.Println("The database did not come up in time")
 	}
+
+	// Output:
+	// ○ Waiting for the database
+	// ▲ Waiting for the database  timed out
+	// ▲ The database did not come up in time
 }
 
 func ExampleSpinner_WithFailText() {
@@ -86,6 +108,12 @@ func ExampleSpinner_WithFailText() {
 	if err != nil {
 		pterm.Error.Println(err)
 	}
+
+	// Output:
+	// ○ Building
+	// ✗ Build failed
+	// ┃ ✗ Error
+	// ┃ exit status 1
 }
 
 func ExampleSpinner_WithTail() {
@@ -175,4 +203,49 @@ func ExampleArea() {
 		)
 		work()
 	}
+}
+
+func ExampleRunningSpinner_Write() {
+	// Without a tail, what is written to the handle is printed above the
+	// spinner, like any other output.
+	s := pterm.NewSpinner("Compiling").Start()
+	defer s.Stop()
+
+	fmt.Fprintln(s, "main.go:12: unused variable")
+	s.Warning("Compiled with 1 warning")
+
+	// Output:
+	// ○ Compiling
+	// main.go:12: unused variable
+	// ▲ Compiled with 1 warning
+}
+
+func ExampleRunningSpinner_Stop() {
+	s := pterm.NewSpinner("Watching for changes").WithHint("3 builds").Start()
+
+	work()
+
+	// Stop ends the spinner without a verdict.
+	s.Stop()
+
+	// Output:
+	// ○ Watching for changes
+	// ○ Watching for changes  3 builds, stopped
+}
+
+func ExampleRunningSpinner_Fail() {
+	// The last lines of the log stay under a failed spinner. On a static
+	// output they are printed before its final line.
+	s := pterm.NewSpinner("Running the migrations").WithTail(3).Start()
+	defer s.Stop()
+
+	fmt.Fprintln(s, "apply 0041")
+	fmt.Fprintln(s, `apply 0042: relation "orders" does not exist`)
+	s.Fail("Migration 0042 failed")
+
+	// Output:
+	// ○ Running the migrations
+	//   apply 0041
+	//   apply 0042: relation "orders" does not exist
+	// ✗ Migration 0042 failed
 }

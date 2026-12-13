@@ -124,6 +124,28 @@ func TestStreams(t *testing.T) {
 	}
 }
 
+func TestLiveOnStderr(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+
+	out := pinned(io.Discard).WithStdout(&stdout).WithStderr(&stderr).WithLiveOnStderr(true)
+
+	NewSpinner("Syncing").WithOutput(out).Start().Success()
+
+	if stdout.Len() != 0 {
+		t.Errorf("stdout got %q; want nothing of a live printer", stdout.String())
+	}
+
+	if got, want := stderr.String(), "○ Syncing\n✓ Syncing\n"; got != want {
+		t.Errorf("stderr got %q; want %q", got, want)
+	}
+
+	// Whether the output is interactive is asked of the stream that live
+	// printers draw on.
+	if out.WithMode(ModeAuto).Interactive() {
+		t.Errorf("Interactive() with live printers on a buffer = true; want false")
+	}
+}
+
 func TestErr(t *testing.T) {
 	first, second := errors.New("first"), errors.New("second")
 

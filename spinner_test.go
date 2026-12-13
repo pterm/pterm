@@ -1,0 +1,591 @@
+package pterm
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"atomicgo.dev/color"
+	"github.com/pterm/pterm/internal/screen"
+	"github.com/pterm/pterm/internal/vttest"
+)
+
+// liveOutput returns an interactive output on a virtual terminal of the
+// given size: no colors, Unicode glyphs, nothing detected.
+func liveOutput(t *testing.T, cols, rows int) (*Output, *vttest.Terminal) {
+	t.Helper()
+
+	vt := vttest.NewTerminal(t, cols, rows)
+
+	return pinned(vt).WithWidth(0).WithMode(ModeInteractive).WithSignalReraise(false), vt
+}
+
+// screenIs fails the test unless the terminal shows want.
+func screenIs(t *testing.T, vt *vttest.Terminal, when, want string) {
+	t.Helper()
+
+	synctest.Wait()
+
+	if got := vt.Screen(); got != want {
+		t.Errorf("screen %s:\n%s\nwant:\n%s", when, got, want)
+	}
+}
+
+// lastLineIs fails the test unless the last line of the terminal is want.
+func lastLineIs(t *testing.T, vt *vttest.Terminal, when, want string) {
+	t.Helper()
+
+	synctest.Wait()
+
+	got := vt.Screen()
+	if last := got[strings.LastIndex(got, "\n")+1:]; last != want {
+		t.Errorf("last line %s = %q; want %q, the screen is:\n%s", when, last, want, got)
+	}
+}
+
+func TestSpinnerFrames(t *testing.T) {
+	for _, v := range []vttest.Variant{
+		{Name: "truecolor-dark", Colors: vttest.TrueColor},
+		{Name: "16color", Colors: vttest.Colors16},
+		{Name: "ascii", ASCII: true},
+	} {
+		t.Run(v.Name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				vt := vttest.NewTerminal(t, 40, 6)
+				out := variantOutput(vt, v).WithWidth(0).WithMode(ModeInteractive).WithSignalReraise(false)
+
+				s := NewSpinner("Installing dependencies").WithOutput(out).WithTail(2).Start()
+
+				synctest.Wait()
+				vt.Frame("start")
+
+				for i := range 4 {
+					synctest.Sleep(130 * time.Millisecond)
+					vt.Frame(fmt.Sprintf("frame %d", i+1))
+				}
+
+				fmt.Fprint(s, "resolve acme/api\nfetch 214 packages\nlink")
+				synctest.Sleep(time.Second)
+				vt.Frame("with a tail, after 1.5s")
+
+				s.Success("Installed 214 packages")
+				vt.Frame("success")
+
+				if got := vt.StyledScreen(); v.Colors == vttest.TrueColor && !strings.HasPrefix(got, "‹fg=#6edf87 bold›✓‹›") {
+					t.Errorf("styled final line = %q; want a bold success mark", got)
+				}
+
+				vttest.Golden(t, "frames", vt.Frames())
+			})
+		})
+	}
+}
+
+func TestSpinnerEndings(t *testing.T) {
+	tests := []struct {
+		name string
+		cfg  Spinner
+		end  func(s *RunningSpinner)
+		want string
+	}{
+		{"Success", NewSpinner("Installing"), func(s *RunningSpinner) { s.Success() }, "✓ Installing  4.1s"},
+		{"Success with operands", NewSpinner("Installing"), func(s *RunningSpinner) { s.Success("Installed ", 214, " packages") }, "✓ Installed 214 packages  4.1s"},
+		{"Success with a success text", NewSpinner("Installing").WithSuccessText("Installed"), func(s *RunningSpinner) { s.Success() }, "✓ Installed  4.1s"},
+		{"operands win over the success text", NewSpinner("Installing").WithSuccessText("Installed"), func(s *RunningSpinner) { s.Success("Done") }, "✓ Done  4.1s"},
+		{"Success with a hint", NewSpinner("Installing").WithHint("214 packages"), func(s *RunningSpinner) { s.Success() }, "✓ Installing  214 packages, 4.1s"},
+		{"Success without the timer", NewSpinner("Installing").WithTimer(false), func(s *RunningSpinner) { s.Success("Built") }, "✓ Built"},
+		{"Fail", NewSpinner("Installing"), func(s *RunningSpinner) { s.Fail() }, "✗ Installing  4.1s"},
+		{"Fail with a fail text", NewSpinner("Installing").WithFailText("Install failed"), func(s *RunningSpinner) { s.Fail() }, "✗ Install failed  4.1s"},
+		{"Fail with operands", NewSpinner("Installing").WithFailText("Install failed"), func(s *RunningSpinner) { s.Fail("No network") }, "✗ No network  4.1s"},
+		{"Warning", NewSpinner("Installing"), func(s *RunningSpinner) { s.Warning() }, "▲ Installing  4.1s"},
+		{"Warning with operands", NewSpinner("Installing"), func(s *RunningSpinner) { s.Warning("Installed with 2 peer warnings") }, "▲ Installed with 2 peer warnings  4.1s"},
+		{"Stop", NewSpinner("Installing"), func(s *RunningSpinner) { s.Stop() }, "○ Installing  stopped after 4.1s"},
+		{"Stop without the timer", NewSpinner("Installing").WithTimer(false), func(s *RunningSpinner) { s.Stop() }, "○ Installing  stopped"},
+		{"Stop with a hint", NewSpinner("Installing").WithHint("3 of 9"), func(s *RunningSpinner) { s.Stop() }, "○ Installing  3 of 9, stopped after 4.1s"},
+		{"transient Success leaves nothing", NewSpinner("Checking").WithTransient(true), func(s *RunningSpinner) { s.Success() }, ""},
+		{"transient Stop leaves nothing", NewSpinner("Checking").WithTransient(true), func(s *RunningSpinner) { s.Stop() }, ""},
+		{"transient Fail stays", NewSpinner("Checking").WithTransient(true), func(s *RunningSpinner) { s.Fail() }, "✗ Checking  4.1s"},
+		{"transient Warning stays", NewSpinner("Checking").WithTransient(true), func(s *RunningSpinner) { s.Warning() }, "▲ Checking  4.1s"},
+		{"the first ending counts", NewSpinner("Installing"), func(s *RunningSpinner) {
+			s.Fail()
+			s.Success()
+			s.Stop()
+			s.Update("late")
+			s.SetHint("late")
+		}, "✗ Installing  4.1s"},
+		{"updates before the end", NewSpinner("Connecting"), func(s *RunningSpinner) {
+			s.Update("Authenticating as ", "ada")
+			s.SetHint("eu-west-1")
+			s.Success()
+		}, "✓ Authenticating as ada  eu-west-1, 4.1s"},
+		{"an empty hint removes it", NewSpinner("Connecting").WithHint("slow"), func(s *RunningSpinner) {
+			s.SetHint("")
+			s.Success()
+		}, "✓ Connecting  4.1s"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				out, vt := liveOutput(t, 60, 6)
+
+				s := tt.cfg.WithOutput(out).Start()
+
+				synctest.Sleep(4100 * time.Millisecond)
+				tt.end(s)
+
+				screenIs(t, vt, "after the ending", tt.want)
+
+				if c := vt.Cursor(); !c.Visible {
+					t.Errorf("cursor after the ending is hidden")
+				}
+			})
+		})
+	}
+}
+
+// The time shows from one second on, in the forms of the style guide.
+func TestSpinnerElapsed(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		out, vt := liveOutput(t, 40, 4)
+
+		s := NewSpinner("Syncing").WithOutput(out).WithInterval(100 * time.Millisecond).Start()
+		defer s.Stop()
+
+		for _, step := range []struct {
+			sleep time.Duration
+			want  string
+		}{
+			{900 * time.Millisecond, "• Syncing"},
+			{100 * time.Millisecond, "● Syncing  1.0s"},
+			{2200 * time.Millisecond, "· Syncing  3.2s"},
+			{6800 * time.Millisecond, "· Syncing  10s"},
+			{62 * time.Second, "· Syncing  1m 12s"},
+			{63 * time.Minute, "· Syncing  1h 4m"},
+		} {
+			synctest.Sleep(step.sleep)
+			screenIs(t, vt, "after "+step.sleep.String(), step.want)
+		}
+	})
+
+	for d, want := range map[time.Duration]string{
+		850 * time.Millisecond:   "850ms",
+		3290 * time.Millisecond:  "3.2s",
+		9999 * time.Millisecond:  "9.9s",
+		42900 * time.Millisecond: "42s",
+		72 * time.Second:         "1m 12s",
+		3840 * time.Second:       "1h 4m",
+	} {
+		if got := durationText(d); got != want {
+			t.Errorf("durationText(%v) = %q; want %q", d, got, want)
+		}
+	}
+}
+
+func TestSpinnerRun(t *testing.T) {
+	boom := errors.New("exit status 1")
+
+	synctest.Test(t, func(t *testing.T) {
+		out, vt := liveOutput(t, 60, 8)
+		build := NewSpinner("Building").WithOutput(out).WithSuccessText("Built 12 packages").WithFailText("Build failed")
+
+		slow := func() error {
+			synctest.Sleep(1500 * time.Millisecond)
+
+			return nil
+		}
+
+		if err := build.Run(slow); err != nil {
+			t.Errorf("Run(fn that returns nil) = %v; want nil", err)
+		}
+
+		if err := build.Run(func() error { return boom }); !errors.Is(err, boom) {
+			t.Errorf("Run(fn that fails) = %v; want its error", err)
+		}
+
+		if err := build.Run(nil); err != nil {
+			t.Errorf("Run(nil) = %v; want nil", err)
+		}
+
+		// Run does not print the error, and a panic goes on after the
+		// failure line.
+		func() {
+			defer func() {
+				if r := recover(); r != "kaboom" {
+					t.Errorf("recovered %v; want the panic of fn", r)
+				}
+			}()
+
+			_ = build.Run(func() error { panic("kaboom") })
+		}()
+
+		screenIs(t, vt, "after four runs", "✓ Built 12 packages  1.5s\n✗ Build failed\n✓ Built 12 packages\n✗ Build failed")
+
+		if c := vt.Cursor(); !c.Visible {
+			t.Errorf("cursor after a panic in Run is hidden")
+		}
+	})
+}
+
+func TestSpinnerContext(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		out, vt := liveOutput(t, 60, 8)
+		wait := NewSpinner("Waiting for the database").WithOutput(out)
+
+		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+		defer cancel()
+
+		err := wait.RunContext(ctx, func(ctx context.Context) error {
+			<-ctx.Done()
+
+			return ctx.Err()
+		})
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("RunContext past its deadline = %v; want context.DeadlineExceeded", err)
+		}
+
+		canceled, stop := context.WithCancel(t.Context())
+		s := wait.StartContext(canceled)
+
+		synctest.Sleep(2 * time.Second)
+		stop()
+		synctest.Wait()
+
+		// The handle of a spinner that the context ended does nothing more.
+		s.Success("too late")
+
+		// RunContext waits for its function also when the context is done
+		// first, and the line does not change with what the function returns.
+		done, stopDone := context.WithCancel(t.Context())
+		stopDone()
+
+		if err := wait.RunContext(done, func(context.Context) error { return nil }); err != nil {
+			t.Errorf("RunContext(done context, fn that returns nil) = %v; want nil", err)
+		}
+
+		// A context that outlives the spinner changes nothing later.
+		live, stopLive := context.WithCancel(t.Context())
+		wait.StartContext(live).Success("Connected")
+		stopLive()
+
+		if err := wait.RunContext(nil, nil); err != nil { //nolint:staticcheck // a nil context must not panic
+			t.Errorf("RunContext(nil, nil) = %v; want nil", err)
+		}
+
+		screenIs(t, vt, "after the contexts ended", strings.Join([]string{
+			"▲ Waiting for the database  timed out",
+			"▲ Waiting for the database  canceled",
+			"▲ Waiting for the database  canceled",
+			"✓ Connected",
+			"✓ Waiting for the database",
+		}, "\n"))
+	})
+}
+
+// A signal ends the spinner with the interrupted line. The screen runs the
+// callback of the region and closes what is left.
+func TestSpinnerInterrupted(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		out, vt := liveOutput(t, 60, 6)
+
+		first := NewSpinner("Uploading").WithOutput(out).Start()
+		second := NewSpinner("Indexing").WithOutput(out).WithTransient(true).Start()
+
+		synctest.Sleep(2 * time.Second)
+
+		// What the screen does when SIGINT arrives, without the signal.
+		first.line.finish(endInterrupted, nil)
+		second.line.finish(endInterrupted, nil)
+
+		first.Success()
+		second.Stop()
+
+		screenIs(t, vt, "after the interrupt", "▲ Uploading  interrupted\n▲ Indexing  interrupted")
+	})
+
+	// The region asks the screen for the callback.
+	synctest.Test(t, func(t *testing.T) {
+		out, vt := liveOutput(t, 60, 6)
+
+		s := NewSpinner("Uploading").WithOutput(out).Start()
+
+		synctest.Sleep(1300 * time.Millisecond)
+		screen.Restore()
+		synctest.Wait()
+
+		// Restore closes the region with what it showed. The handle still
+		// ends, and its goroutine is gone.
+		s.Stop()
+		screenIs(t, vt, "after the screen closed the region", "● Uploading  1.3s")
+	})
+}
+
+func TestSpinnerStack(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		out, vt := liveOutput(t, 60, 10)
+
+		pull := NewSpinner("Pulling postgres:17").WithOutput(out).Start()
+		build := NewSpinner("Building api").WithOutput(out).Start()
+		wait := NewSpinner("Waiting for worker").WithOutput(out).WithHint("queued").Start()
+
+		// The three tick at the same time, and the screen draws the second
+		// and the third refresh with its next frame.
+		synctest.Sleep(1300*time.Millisecond + screen.DefaultFrameInterval)
+		screenIs(t, vt, "with three spinners", "● Pulling postgres:17  1.3s\n● Building api  1.3s\n● Waiting for worker  queued, 1.3s")
+
+		// Output of other code appears above the spinners, on both streams.
+		out.Println("Using the cache of yesterday")
+		Warning.WithOutput(out).Println("The registry is slow")
+		fmt.Fprintln(build, "compiled 12 packages")
+
+		// Each collapses where it stands.
+		build.Success("Built api")
+		synctest.Sleep(700 * time.Millisecond)
+
+		screenIs(t, vt, "after the middle one ended", strings.Join([]string{
+			"Using the cache of yesterday",
+			"▲ The registry is slow",
+			"compiled 12 packages",
+			"✓ Built api  1.3s",
+			"• Pulling postgres:17  1.9s",
+			"• Waiting for worker  queued, 1.9s",
+		}, "\n"))
+
+		pull.Success("Pulled postgres:17")
+		wait.Stop()
+
+		screenIs(t, vt, "at the end", strings.Join([]string{
+			"Using the cache of yesterday",
+			"▲ The registry is slow",
+			"compiled 12 packages",
+			"✓ Built api  1.3s",
+			"✓ Pulled postgres:17  2.0s",
+			"○ Waiting for worker  queued, stopped after 2.0s",
+		}, "\n"))
+	})
+}
+
+func TestSpinnerTail(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		out, vt := liveOutput(t, 40, 16)
+
+		s := NewSpinner("Installing").WithOutput(out).WithTail(3).WithTimer(false).Start()
+
+		for i := range 14 {
+			fmt.Fprintf(s, "fetch package %d\r\n", i+1)
+		}
+
+		fmt.Fprint(s, "a line that is not finished and much too long for the terminal")
+		synctest.Sleep(130 * time.Millisecond)
+
+		screenIs(t, vt, "while it runs", "• Installing\n    fetch package 12\n    fetch package 13\n    fetch package 14")
+
+		fmt.Fprint(s, " yet\nlinking\twith a tab\n")
+		synctest.Sleep(130 * time.Millisecond)
+
+		screenIs(t, vt, "with a long line", strings.Join([]string{
+			"● Installing",
+			"    fetch package 14",
+			"    a line that is not finished and muc…",
+			"    linking with a tab",
+		}, "\n"))
+
+		// A failure keeps the last 10 lines, whatever number was showing.
+		s.Fail()
+
+		want := []string{"✗ Installing"}
+		for i := 7; i < 15; i++ {
+			want = append(want, fmt.Sprintf("    fetch package %d", i))
+		}
+
+		want = append(want, "    a line that is not finished and much", " too long for the terminal yet", "    linking with a tab")
+		screenIs(t, vt, "after the failure", strings.Join(want, "\n"))
+	})
+
+	// The tail goes when the spinner succeeds.
+	synctest.Test(t, func(t *testing.T) {
+		out, vt := liveOutput(t, 40, 8)
+
+		s := NewSpinner("Installing").WithOutput(out).WithTail(3).WithTail(-1).WithTail(2).Start()
+		fmt.Fprintln(s, "one\ntwo\nthree")
+		synctest.Sleep(130 * time.Millisecond)
+		screenIs(t, vt, "while it runs", "• Installing\n    two\n    three")
+
+		s.Success()
+		screenIs(t, vt, "after the success", "✓ Installing")
+	})
+}
+
+// A live line never wraps: the text is cut first, then the hint goes.
+func TestSpinnerFitsTheTerminal(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		out, vt := liveOutput(t, 30, 4)
+
+		s := NewSpinner("Installing the dependencies of the project").WithOutput(out).WithHint("214 packages").Start()
+		defer s.Stop()
+
+		synctest.Sleep(130 * time.Millisecond)
+		screenIs(t, vt, "at 30 columns", "• Installing th…  214 packages")
+
+		// The line that was drawn for 30 columns takes two rows at 22, so
+		// the screen leaves it and draws below. What counts is the new line.
+		vt.Resize(22, 4)
+		synctest.Sleep(130 * time.Millisecond)
+		lastLineIs(t, vt, "at 22 columns", "● Installing the depe…")
+
+		vt.Resize(60, 4)
+		synctest.Sleep(130 * time.Millisecond)
+		lastLineIs(t, vt, "at 60 columns", "• Installing the dependencies of the project  214 packages")
+
+		// A pinned layout width below the terminal still limits the line.
+		pinnedOut := out.WithWidth(20)
+		short := NewSpinner("Compiling the whole workspace").WithOutput(pinnedOut).Start()
+
+		defer short.Stop()
+
+		// Both spinners tick at the same time, and the screen draws the
+		// second refresh with its next frame.
+		synctest.Sleep(130*time.Millisecond + screen.DefaultFrameInterval)
+
+		lastLineIs(t, vt, "with a layout width of 20", "• Compiling the who…")
+	})
+}
+
+func TestSpinnerOptions(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		out, vt := liveOutput(t, 40, 4)
+
+		frames := []string{"a", "b", "c"}
+		s := NewSpinner("Working").WithOutput(out.WithColorLevel(color.Level16)).
+			WithFrames(frames, []string{"|", "/"}).
+			WithInterval(time.Second).WithInterval(-1).WithInterval(50 * time.Millisecond).
+			WithTone(ToneWarning).WithTimer(false).
+			Start()
+
+		defer s.Stop()
+
+		// The spinner holds its own copy of the frames.
+		frames[0] = "X"
+
+		seen := make([]string, 0, 4)
+
+		for range 4 {
+			synctest.Wait()
+
+			seen = append(seen, vt.StyledScreen())
+
+			synctest.Sleep(50 * time.Millisecond)
+		}
+
+		want := "‹fg=yellow bold›a‹› Working|‹fg=yellow bold›b‹› Working|‹fg=yellow bold›c‹› Working|‹fg=yellow bold›a‹› Working"
+		if got := strings.Join(seen, "|"); got != want {
+			t.Errorf("frames at 50ms = %q; want %q", got, want)
+		}
+	})
+}
+
+// A static output prints the start line and the final line, and nothing in
+// between.
+func TestSpinnerStatic(t *testing.T) {
+	snapshot(t, "static", func(out *Output) {
+		synctest.Test(t, func(*testing.T) {
+			s := NewSpinner("Installing dependencies").WithOutput(out).WithTail(2).Start()
+
+			s.Update("Linking")
+			fmt.Fprintln(s, "resolve acme/api\nfetch 214 packages\nlink")
+			synctest.Sleep(4100 * time.Millisecond)
+			s.Success("Installed 214 packages")
+
+			failing := NewSpinner("Running the migrations").WithOutput(out).WithTail(1).Start()
+			fmt.Fprintln(failing, "apply 0041\napply 0042: relation \"orders\" does not exist")
+			failing.Fail()
+
+			NewSpinner("Checking for updates").WithOutput(out).WithTransient(true).Start().Success()
+			NewSpinner("Waiting").WithOutput(out).Start().Stop()
+
+			plain := NewSpinner("Compiling").WithOutput(out).Start()
+			fmt.Fprintln(plain, "main.go:12: unused variable")
+			plain.Warning("Compiled with 1 warning")
+		})
+	})
+}
+
+// Every ending leaves no goroutine behind, which the leak check of the
+// package verifies, and Stop returns when the animation has stopped.
+func TestSpinnerLeavesNoGoroutine(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		out, _ := liveOutput(t, 40, 6)
+
+		for _, end := range []func(*RunningSpinner){
+			(*RunningSpinner).Stop,
+			func(s *RunningSpinner) { s.Success() },
+			func(s *RunningSpinner) { s.Fail() },
+			func(s *RunningSpinner) { s.Warning() },
+		} {
+			s := NewSpinner("Working").WithOutput(out).Start()
+
+			synctest.Sleep(300 * time.Millisecond)
+			end(s)
+
+			select {
+			case <-s.line.gone:
+			default:
+				t.Errorf("the animation goroutine still runs after the ending returned")
+			}
+		}
+	})
+}
+
+func TestSpinnerQuiet(t *testing.T) {
+	var buf bytes.Buffer
+
+	out := pinned(&buf).WithQuiet(true)
+	ran := false
+
+	err := NewSpinner("Building").WithOutput(out).Run(func() error {
+		ran = true
+
+		return nil
+	})
+	if err != nil || !ran {
+		t.Errorf("Run on a quiet output = %v, ran %t; want nil and the function called", err, ran)
+	}
+
+	s := NewSpinner("Building").WithOutput(out).WithTail(2).Start()
+	fmt.Fprintln(s, "log line")
+	s.Fail()
+
+	if buf.Len() != 0 {
+		t.Errorf("a quiet output got %q from spinners; want nothing", buf.String())
+	}
+}
+
+func TestFitLive(t *testing.T) {
+	c := Canvas{}
+
+	tests := []struct {
+		text, hint string
+		room       int
+		want       string
+	}{
+		{"Installing", "3.2s", 0, "Installing  3.2s"},
+		{"Installing", "", 0, "Installing"},
+		{"Installing", "3.2s", 16, "Installing  3.2s"},
+		{"Installing dependencies", "3.2s", 20, "Installing de…  3.2s"},
+		{"Installing dependencies", "3.2s", 15, "Installing dep…"},
+		{"Installing dependencies", "", 12, "Installing …"},
+		{"Up", "a long hint", 12, "Up"},
+		{"Up", "hint", 8, "Up  hint"},
+	}
+
+	for _, tt := range tests {
+		if got := fitLive(c, tt.text, tt.hint, tt.room); got != tt.want {
+			t.Errorf("fitLive(%q, %q, %d) = %q; want %q", tt.text, tt.hint, tt.room, got, tt.want)
+		}
+	}
+}
