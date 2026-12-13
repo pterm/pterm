@@ -182,6 +182,43 @@ func TestLiveSignal(t *testing.T) {
 	}
 }
 
+// TestFatalRestores prints Fatal while a spinner and a progress bar run:
+// the process ends with status 1, the cursor shows and the taskbar is
+// clear, although no Stop ran.
+func TestFatalRestores(t *testing.T) {
+	if *liveSignalChildMode != "" {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), liveSignalTimeout)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestLiveSignal$", "-pterm.live-signal-child=fatal") //nolint:gosec // the test binary runs itself
+
+	cmd.Env = append(os.Environ(), "GORACE=atexit_sleep_ms=0")
+
+	output, err := cmd.Output()
+
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 1 {
+		t.Errorf("child ended with %v; want exit status 1", err)
+	}
+
+	got := string(output)
+
+	if !strings.Contains(got, "disk full") {
+		t.Errorf("child output %q does not hold the fatal message", got)
+	}
+
+	if i, j := strings.LastIndex(got, "\x1b[?25h"), strings.LastIndex(got, "\x1b[?25l"); i < j {
+		t.Errorf("child output %q leaves the cursor hidden", got)
+	}
+
+	if i, j := strings.LastIndex(got, taskbarClear), strings.LastIndex(got, "\x1b]9;4;1;"); i < j {
+		t.Errorf("child output %q leaves a progress on the taskbar", got)
+	}
+}
+
 // liveSignalChild shows the live printer of mode on standard output and
 // waits for a signal.
 func liveSignalChild(mode string) {
@@ -203,6 +240,15 @@ func liveSignalChild(mode string) {
 	var stop func()
 
 	switch printer {
+	case "fatal":
+		NewSpinner("Working").WithTimer(false).WithOutput(out).Start()
+		bar := NewProgress("Uploading", 10).WithOutput(out).Start()
+		bar.Add(3)
+
+		Fatal.WithOutput(out).Println("disk full")
+
+		os.Exit(3)
+
 	case "spinner-returns":
 		sp := NewSpinner("Working").WithOutput(out).Start()
 
