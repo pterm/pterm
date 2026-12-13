@@ -26,9 +26,9 @@ func intro(st *stage, _ *order) error {
 		header = header.WithDescription("International Coffee Day, every cup is on the house")
 	}
 
-	// A header spans the width it gets. A stack with a width of its own
-	// keeps it short enough for a scene.
-	st.show("Header", "meet brewctl", pterm.NewStack(header).WithWidth(56))
+	// A header spans the width of the output and belongs at its top, so
+	// this scene leaves it there instead of centering it.
+	st.top("Header", "meet brewctl", header)
 
 	return nil
 }

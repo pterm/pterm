@@ -52,13 +52,17 @@ func (p player) close() {
 	}
 }
 
-// wait pauses the show for seconds at normal speed.
+// pace is how much faster than written the show plays. The pauses in the
+// chapters are generous round numbers; tune the whole show here.
+const pace = 1.6
+
+// wait pauses the show for seconds, shortened by the pace and the speed.
 func (p player) wait(seconds float64) {
 	if p.speed == 0 {
 		return
 	}
 
-	time.Sleep(time.Duration(seconds / p.speed * float64(time.Second)))
+	time.Sleep(time.Duration(seconds / (pace * p.speed) * float64(time.Second)))
 }
 
 // keySequences are the bytes a terminal sends for the named keys.

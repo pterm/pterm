@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/pterm/pterm"
@@ -32,6 +31,9 @@ const (
 	minCols = 60
 	minRows = 16
 )
+
+// bannerCols is the width of the banner that opens a chapter.
+const bannerCols = 58
 
 func newStage(p player) *stage {
 	// Width follows PTERM_WIDTH, so a narrow width forced by the
@@ -65,7 +67,8 @@ func (st *stage) cover(content ...any) {
 	st.p.wait(3)
 }
 
-// title opens a chapter: its number, its title and one muted line.
+// title opens a chapter with a banner: the title in spaced capitals and
+// one muted line, in a box in the middle of the screen.
 func (st *stage) title(title, note string) {
 	st.chapter++
 
@@ -78,18 +81,51 @@ func (st *stage) title(title, note string) {
 		return
 	}
 
-	// Each operand of a centered stack is centered by itself, so the
-	// short rule sits under the middle of the title.
+	// A terminal has one font size. Capitals with a space between them
+	// are the way to make a line look bigger than the text around it.
+	big := strings.Join(strings.Split(strings.ToUpper(title), ""), " ")
+
+	// The box has the same width in every chapter, and the centered
+	// stack inside it gets the width that the frame and padding leave.
 	card := pterm.NewStack(
-		pterm.Faint(fmt.Sprintf("chapter %d", st.chapter)),
-		pterm.Bold(pterm.Primary(title)),
-		pterm.NewRule().WithWidth(pterm.Default().Canvas().Cells(title)+6),
-		pterm.Muted(note),
+		pterm.NewBox(
+			pterm.NewStack(
+				pterm.Bold(pterm.Primary(big)),
+				"",
+				pterm.Muted(note),
+			).WithAlign(pterm.AlignCenter),
+		).
+			WithBorder(pterm.BorderDouble).
+			WithTone(pterm.TonePrimary).
+			WithPadding(2, 3).
+			WithWidth(bannerCols),
 	).WithAlign(pterm.AlignCenter)
 
 	st.empty(lines(card))
 	card.Render()
 	st.p.wait(2.5)
+}
+
+// top is a scene for a printer that belongs at the top left of the
+// output and spans its width, like the header of a program. It stays
+// where it belongs, and the caption stands in the middle.
+func (st *stage) top(name, note string, v pterm.Viewer) {
+	if !st.centered {
+		st.show(name, note, v)
+
+		return
+	}
+
+	pterm.Clear()
+	pterm.Println(v)
+
+	height := lines(v)
+	if rest := (pterm.Default().Height()-1)/2 - height; rest > 0 {
+		pterm.Print(strings.Repeat("\n", rest))
+	}
+
+	pterm.NewStack(caption(name, note)).WithAlign(pterm.AlignCenter).Render()
+	st.p.wait(3.5)
 }
 
 // show is a scene with one static printer. It stays on the screen as long
@@ -131,22 +167,19 @@ func (st *stage) play(name, note string, width, height int, fn func() error) err
 // scene clears the screen, puts the caption above the middle and runs fn
 // in a centered column of width columns.
 func (st *stage) scene(name, note string, width, height int, fn func() error) error {
-	caption := pterm.Accent(name)
-	if note != "" {
-		caption += pterm.Faint("  ·  ") + pterm.Muted(note)
-	}
+	line := caption(name, note)
 
 	if !st.centered {
 		// Top to bottom, every scene is a paragraph of the log.
 		pterm.Println()
-		pterm.Println(caption)
+		pterm.Println(line)
 
 		return fn()
 	}
 
 	// The caption and a blank line stand above the content.
 	st.empty(height + 2)
-	pterm.NewStack(caption).WithAlign(pterm.AlignCenter).Render()
+	pterm.NewStack(line).WithAlign(pterm.AlignCenter).Render()
 	pterm.Println()
 
 	// A beat to read the caption before anything moves.
@@ -166,6 +199,15 @@ func (st *stage) empty(height int) {
 	if top := (pterm.Default().Height() - height) / 2; top > 0 {
 		pterm.Print(strings.Repeat("\n", top))
 	}
+}
+
+// caption names the printer of a scene, with a short note behind it.
+func caption(name, note string) string {
+	if note == "" {
+		return pterm.Accent(name)
+	}
+
+	return pterm.Accent(name) + pterm.Faint("  ·  ") + pterm.Muted(note)
 }
 
 // lines returns how many lines v takes on the default output.
