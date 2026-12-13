@@ -50,9 +50,9 @@ func defaultOrder() order {
 // answered line with the hint "default"; without one it would return
 // pterm.ErrNotInteractive.
 func takeOrder(st *stage, o *order) error {
-	st.title("Take the order", "five questions, typed by a script")
+	st.title("Take the order", "A script types the answers to five questions")
 
-	err := st.play("Input", "with a placeholder", 44, 1, func() error {
+	err := st.playUnder("Input", "Type a text", slip(o, 1), 44, 1, func() error {
 		// st.p.answer hands the script the keys for the next prompt. With
 		// --interactive, and where nobody can answer, it does nothing.
 		st.p.answer("Ada", "enter")
@@ -77,7 +77,7 @@ func takeOrder(st *stage, o *order) error {
 		return err
 	}
 
-	err = st.play("Select", "typing filters", 56, 9, func() error {
+	err = st.playUnder("Select", "Type to filter the list", slip(o, 2), 56, 9, func() error {
 		st.p.answer("ken", "enter")
 
 		// A disabled option stays visible, faint, and the cursor skips
@@ -102,7 +102,7 @@ func takeOrder(st *stage, o *order) error {
 		return err
 	}
 
-	err = st.play("MultiSelect", "space ticks, enter confirms", 48, 7, func() error {
+	err = st.playUnder("MultiSelect", "Space selects, Enter confirms", slip(o, 3), 48, 7, func() error {
 		st.p.answer("down", "space", "down", "down", "down", "space", "enter")
 
 		// WithDefault ticks options before the prompt opens.
@@ -128,7 +128,7 @@ func takeOrder(st *stage, o *order) error {
 		return err
 	}
 
-	err = st.play("NumberInput", "digits only, 1 to 99", 44, 1, func() error {
+	err = st.playUnder("NumberInput", "Accepts only numbers from 1 to 99", slip(o, 4), 44, 1, func() error {
 		st.p.answer("3", "enter")
 
 		// A number input checks the range itself.
@@ -152,7 +152,7 @@ func takeOrder(st *stage, o *order) error {
 		return err
 	}
 
-	return st.play("Confirm", "the last word", 52, 1, func() error {
+	return st.playUnder("Confirm", "Yes or no", slip(o, 5), 52, 1, func() error {
 		st.p.answer("y")
 
 		ok, err := pterm.NewConfirm(fmt.Sprintf("Brew %s of %s for %s?", cups(o.Cups), o.Roast.Name, o.Name)).
@@ -170,6 +170,79 @@ func takeOrder(st *stage, o *order) error {
 
 		return nil
 	})
+}
+
+// questions is the number of prompts in this chapter.
+const questions = 5
+
+// slip returns the order slip for question number step: the head of the
+// scene. It shows which question is open and what is answered, and it is
+// drawn again, with the new answer in green, when the prompt returns.
+//
+// The slip is built from printers you know by now: a Box around a
+// KeyValue, and Chips for the extras.
+func slip(o *order, step int) func(done bool) pterm.Viewer {
+	return func(done bool) pterm.Viewer {
+		answered := step - 1
+		if done {
+			answered = step
+		}
+
+		// One dot for each question: green when it has an answer.
+		dots := make([]string, 0, questions)
+		for n := 1; n <= questions; n++ {
+			switch {
+			case n <= answered:
+				dots = append(dots, paint(pterm.ToneSuccess, "●"))
+			case n == step:
+				dots = append(dots, pterm.Accent("●"))
+			default:
+				dots = append(dots, pterm.Faint("○"))
+			}
+		}
+
+		// field shows the answer to question n, or a mark for a question
+		// that is open or still to come.
+		field := func(n int, answer string) string {
+			switch {
+			case n == answered && done:
+				return paint(pterm.ToneSuccess, answer)
+			case n <= answered:
+				return answer
+			case n == step:
+				return pterm.Accent("?")
+			default:
+				return pterm.Faint("·")
+			}
+		}
+
+		chips := make([]string, 0, len(o.Extras))
+		for _, extra := range o.Extras {
+			chips = append(chips, strings.ToLower(extra))
+		}
+
+		box := pterm.NewBox(pterm.NewKeyValue([]pterm.Pair{
+			{Key: "For", Value: field(1, o.Name)},
+			{Key: "Roast", Value: field(2, o.Roast.Name)},
+			{Key: "Extras", Value: field(3, strings.Join(chips, ", "))},
+			{Key: "Cups", Value: field(4, fmt.Sprint(o.Cups))},
+		})).
+			WithTitle(fmt.Sprintf("Order #%d", o.Number)).
+			WithFooter("not confirmed").
+			WithExpand(true).
+			WithWidth(46)
+
+		// The last answer confirms the order, and the frame turns green.
+		if answered == questions {
+			box = box.WithFooter("confirmed").WithTone(pterm.ToneSuccess)
+		}
+
+		return pterm.NewStack(
+			strings.Join(dots, " ")+pterm.Muted(fmt.Sprintf("   Question %d of %d", step, questions)),
+			"",
+			box,
+		).WithAlign(pterm.AlignCenter)
+	}
 }
 
 // cups returns "1 cup" or "3 cups".

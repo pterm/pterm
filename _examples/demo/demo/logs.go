@@ -11,9 +11,9 @@ import (
 // logs shows the lines a program leaves while it works: status lines,
 // log/slog records and a value dumped for debugging.
 func logs(st *stage, o *order) error {
-	st.title("Meanwhile, in the logs", "lines that say what happened")
+	st.title("The logs", "Status lines and log/slog")
 
-	_ = st.play("Info, Success, Warning, Debug", "one line each", 52, 4, func() error {
+	_ = st.play("Info, Success, Warning, Debug", "One line for each message", 52, 4, func() error {
 		pterm.Info.WithHint("since 06:58").Println("Kitchen is open")
 		st.p.wait(0.8)
 		pterm.Success.Printf("Served order #%d\n", o.Number)
@@ -27,7 +27,7 @@ func logs(st *stage, o *order) error {
 		return nil
 	}) // nothing in it fails
 
-	_ = st.play("LogHandler", "log/slog, in the same look", 72, 4, func() error {
+	_ = st.play("LogHandler", "Works with log/slog", 72, 4, func() error {
 		// Usually this is slog.SetDefault(slog.New(...)) at the start of
 		// main. The handler prints on the output's stderr, so it never
 		// tears a spinner or a flow that runs at the same time.
@@ -43,7 +43,7 @@ func logs(st *stage, o *order) error {
 	}) // nothing in it fails
 
 	// Inspect prints any value for debugging, with types and fields.
-	return st.play("Inspect", "the order, as Go sees it", 56, 14, func() error {
+	return st.play("Inspect", "Shows any Go value", 56, 14, func() error {
 		pterm.Inspect(*o)
 		st.p.wait(2.5)
 

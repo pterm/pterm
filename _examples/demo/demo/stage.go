@@ -179,6 +179,42 @@ func (st *stage) play(name, note string, width, height int, fn func() error) err
 	return err
 }
 
+// playUnder is play with a head above the prompt: a view that shows the
+// state before fn runs and, drawn again, the state after it. head gets
+// false for the first and true for the second. Top to bottom there is no
+// head.
+func (st *stage) playUnder(name, note string, head func(done bool) pterm.Viewer, width, height int, fn func() error) error {
+	if !st.centered {
+		return st.play(name, note, width, height, fn)
+	}
+
+	// draw starts the scene again with the head in one of its states.
+	// The height is the same both times, so nothing jumps.
+	draw := func(done bool) {
+		st.empty(2 + lines(head(done)) + 1 + height)
+		pterm.NewStack(caption(name, note)).WithAlign(pterm.AlignCenter).Render()
+		pterm.Println()
+		pterm.Println(head(done))
+		pterm.Println()
+	}
+
+	draw(false)
+	st.p.wait(1)
+
+	err := pterm.NewInset().WithWidth(width).Run(fn)
+	if err != nil {
+		return err
+	}
+
+	// The answered line of the prompt stays for a moment. Then the head
+	// takes the answer over.
+	st.p.wait(1.5)
+	draw(true)
+	st.p.wait(3)
+
+	return nil
+}
+
 // scene clears the screen, puts the caption above the middle and runs fn
 // in a centered column of width columns.
 func (st *stage) scene(name, note string, width, height int, fn func() error) error {

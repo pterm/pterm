@@ -9,11 +9,11 @@ import (
 
 // finale hands the coffee over and ends the show on a card that stays.
 func finale(st *stage, o *order) error {
-	st.title("Pick-up", "the best part")
+	st.title("Pick-up", "The coffee is ready")
 
 	// Continue waits for enter. In a pipe it returns nil at once, so a
 	// script never hangs on it.
-	err := st.play("Continue", "a pause, until enter", 44, 1, func() error {
+	err := st.play("Continue", "Waits until you press Enter", 44, 1, func() error {
 		st.p.answer("enter")
 
 		// Continue leaves no line behind, so the program says what
@@ -31,7 +31,7 @@ func finale(st *stage, o *order) error {
 	}
 
 	// A summary is the closing line of a run: counts and facts.
-	st.show("Summary", "how it went", pterm.NewSummary([]pterm.Pair{
+	st.show("Summary", "The result in one line", pterm.NewSummary([]pterm.Pair{
 		{Value: o.Cups, Key: "cups"},
 		{Value: 1, Key: "error"},
 		{Value: 0, Key: "spills"},
@@ -61,7 +61,7 @@ func teapot(st *stage, _ *order) error {
 
 	// Fatal prints the error block and ends the program with exit code 1.
 	// It is the one printer in PTerm that ends a program.
-	return st.play("Fatal", "the one printer that ends a program", 56, 4, func() error {
+	return st.play("Fatal", "Prints the error and stops the program", 56, 4, func() error {
 		pterm.Fatal.Println(err)
 
 		return nil

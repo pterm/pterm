@@ -16,11 +16,11 @@ var errSteam = errors.New("steam pressure at 3.2 bar, the limit is 2.5 bar")
 // In a pipe each one prints its start line and its final line, and
 // nothing is redrawn.
 func brew(st *stage, o *order) error {
-	st.title("Brew it", "live printers, nothing to wait for but the coffee")
+	st.title("Brew it", "These printers move while the work runs")
 
 	// Run starts the spinner, calls the function and ends the spinner
 	// with the success text, or with the fail mark if it returns an error.
-	err := st.play("Spinner", "work of unknown length", 40, 1, func() error {
+	err := st.play("Spinner", "For work with no known end", 40, 1, func() error {
 		return pterm.NewSpinner("Grinding " + o.Roast.Name).
 			WithSuccessText(fmt.Sprintf("Ground %d g of %s", o.Cups*18, o.Roast.Name)).
 			Run(func() error {
@@ -33,7 +33,7 @@ func brew(st *stage, o *order) error {
 		return err
 	}
 
-	_ = st.play("Spinners", "several at once", 40, 3, func() error {
+	_ = st.play("Spinners", "Three run at the same time", 40, 3, func() error {
 		// Each spinner starts below the last one and ends on its own.
 		var wg sync.WaitGroup
 
@@ -58,7 +58,7 @@ func brew(st *stage, o *order) error {
 		return nil
 	}) // nothing in it fails
 
-	_ = st.play("Progress", "work of known length", 64, 1, func() error {
+	_ = st.play("Progress", "For work with a known end", 64, 1, func() error {
 		// WithBytes counts in MB, WithETA estimates the time left from
 		// the rate so far.
 		beans := pterm.NewProgress("Downloading beans.tar.gz", 18_400_000).WithBytes(true).WithETA(true).Start()
@@ -75,7 +75,7 @@ func brew(st *stage, o *order) error {
 	}) // nothing in it fails
 
 	if hasMilk(o) {
-		_ = st.play("Error", "with a hint and its causes", 64, 8, func() error {
+		_ = st.play("Error", "Shows the causes and a hint", 64, 8, func() error {
 			froth(st.p)
 
 			return nil
@@ -84,7 +84,7 @@ func brew(st *stage, o *order) error {
 
 	// A flow frames a run of steps on a rail. Everything printed while it
 	// is open joins the rail, with no change to the printing code.
-	return st.play("Flow", "a run in steps", 46, 9, func() error {
+	return st.play("Flow", "Shows the steps of one run", 46, 9, func() error {
 		err := pterm.NewFlow(fmt.Sprintf("Pour order #%d", o.Number)).
 			WithHint(cups(o.Cups)).
 			WithSuccessText("Poured " + cups(o.Cups)).

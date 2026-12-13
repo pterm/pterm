@@ -65,6 +65,16 @@ func (p player) wait(seconds float64) {
 	time.Sleep(time.Duration(seconds / (pace * p.speed) * float64(time.Second)))
 }
 
+// tick pauses for real seconds, for a clock that counts in them. Only
+// the speed flag shortens it.
+func (p player) tick(seconds float64) {
+	if p.speed == 0 {
+		return
+	}
+
+	time.Sleep(time.Duration(seconds / p.speed * float64(time.Second)))
+}
+
 // keySequences are the bytes a terminal sends for the named keys.
 var keySequences = map[string]string{
 	"enter": "\r",

@@ -16,12 +16,12 @@ var crema = pterm.FixedTone(color.Hex(0xD0894A))
 // kitchen shows numbers as pictures: a live dashboard first, then one
 // chart per scene.
 func kitchen(st *stage, _ *order) error {
-	st.title("The kitchen", "numbers, drawn")
+	st.title("The kitchen", "Charts and live numbers")
 
 	// An area is a block of the screen that is drawn again on every
 	// Update. In a pipe nothing is redrawn, and Stop prints the last
 	// content once.
-	_ = st.play("Area, Meter, Sparkline", "a dashboard that redraws", 60, 5, func() error {
+	_ = st.play("Area, Meter, Sparkline", "A dashboard that updates in place", 60, 5, func() error {
 		orders := []float64{3, 4, 4, 6, 5, 7, 9, 8, 6, 5, 7, 8, 11, 13, 12, 10}
 		area := pterm.NewArea().Start()
 
@@ -59,7 +59,7 @@ func kitchen(st *stage, _ *order) error {
 
 	// A grouped chart compares series label by label, one bar of each
 	// series per office.
-	st.show("BarChart", "yesterday against today", pterm.NewBarChartFromSeries(
+	st.show("BarChart", "Yesterday and today", pterm.NewBarChartFromSeries(
 		[]string{"Berlin", "Lisbon", "Nairobi", "Remote"},
 		[]pterm.Series{
 			{Label: "Yesterday", Values: []float64{1310, 1022, 640, 2290}},
@@ -67,7 +67,7 @@ func kitchen(st *stage, _ *order) error {
 		},
 	).WithVertical(true).WithHeight(8).WithValues(true))
 
-	st.show("PieChart", "beans this week", pterm.NewPieChart([]pterm.DataPoint{
+	st.show("PieChart", "Beans used this week", pterm.NewPieChart([]pterm.DataPoint{
 		{Label: "Kenya AA", Value: 41},
 		{Label: "Yirgacheffe", Value: 27},
 		{Label: "Santos", Value: 19},
@@ -76,7 +76,7 @@ func kitchen(st *stage, _ *order) error {
 
 	// One row per day, one column per hour. Values are cups; the heatmap
 	// scales them between the smallest and the largest itself.
-	st.show("Heatmap", "when the rush comes", pterm.NewHeatmap([][]float64{
+	st.show("Heatmap", "The busy hours", pterm.NewHeatmap([][]float64{
 		{9, 14, 6, 4, 3, 11, 8, 4, 2},
 		{8, 12, 7, 5, 4, 13, 9, 5, 2},
 		{7, 13, 6, 5, 3, 12, 7, 4, 3},
