@@ -222,21 +222,15 @@ func (a Area) open() *liveArea {
 // watch stops the area when ctx is done. A nil area and a nil ctx have
 // nothing to watch.
 func (la *liveArea) watch(ctx context.Context) *liveArea {
-	if la == nil || ctx == nil {
+	if la == nil {
 		return la
 	}
 
-	if ctx.Err() != nil {
-		la.stop()
-
-		return la
+	if detach := onDone(ctx, la.stop); detach != nil {
+		la.mu.Lock()
+		la.detach = detach
+		la.mu.Unlock()
 	}
-
-	detach := context.AfterFunc(ctx, la.stop)
-
-	la.mu.Lock()
-	la.detach = detach
-	la.mu.Unlock()
 
 	return la
 }

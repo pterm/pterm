@@ -162,25 +162,36 @@ func (s Spinner) openLine(bar *barState) *liveLine {
 // watch ends the line as canceled or timed out when ctx is done before the
 // line ended. A nil line and a nil ctx have nothing to watch.
 func (l *liveLine) watch(ctx context.Context) *liveLine {
-	if l == nil || ctx == nil {
+	if l == nil {
 		return l
 	}
 
-	// A context that is done already ends the line here and not on a
-	// goroutine, so that nothing the caller does next can end it first.
-	if ctx.Err() != nil {
-		l.finish(endingOf(ctx), nil)
-
-		return l
+	if detach := onDone(ctx, func() { l.finish(endingOf(ctx), nil) }); detach != nil {
+		l.mu.Lock()
+		l.detach = detach
+		l.mu.Unlock()
 	}
-
-	detach := context.AfterFunc(ctx, func() { l.finish(endingOf(ctx), nil) })
-
-	l.mu.Lock()
-	l.detach = detach
-	l.mu.Unlock()
 
 	return l
+}
+
+// onDone calls end when ctx is done, on a goroutine of the context
+// package, and returns the function that stops the watch. A context that
+// is done already gets end called here and not on a goroutine, so that
+// nothing the caller does next comes first; onDone then returns nil, as it
+// does for a nil ctx, which is never done.
+func onDone(ctx context.Context, end func()) (detach func() bool) {
+	if ctx == nil {
+		return nil
+	}
+
+	if ctx.Err() != nil {
+		end()
+
+		return nil
+	}
+
+	return context.AfterFunc(ctx, end)
 }
 
 // endingOf returns how a live line or a flow ends whose context is done:

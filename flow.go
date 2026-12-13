@@ -510,19 +510,16 @@ func railMark(ruler layout.Ruler, mark string) string {
 // watch closes the flow as canceled or timed out when ctx is done before
 // the flow closed. A nil flow and a nil ctx have nothing to watch.
 func (lf *liveFlow) watch(ctx context.Context) *liveFlow {
-	if lf == nil || ctx == nil {
+	if lf == nil {
 		return lf
 	}
 
-	// A context that is done already closes the flow here and not on a
-	// goroutine, so that nothing the caller prints next lands on the rail.
-	if ctx.Err() != nil {
-		lf.close(endingOf(ctx), nil)
-
+	// A context that is done already closes the flow before onDone
+	// returns, so that nothing the caller prints next lands on the rail.
+	detach := onDone(ctx, func() { lf.close(endingOf(ctx), nil) })
+	if detach == nil {
 		return lf
 	}
-
-	detach := context.AfterFunc(ctx, func() { lf.close(endingOf(ctx), nil) })
 
 	openRails.print.Lock()
 	defer openRails.print.Unlock()
