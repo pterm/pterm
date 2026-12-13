@@ -22,17 +22,18 @@ var watch struct {
 // watcher is one installed handler. Its goroutine handles one signal or
 // ends when stop is closed; done is closed when it has returned.
 type watcher struct {
-	ch   chan os.Signal
+	// ch receives the signals of the operating system, forced those that
+	// Interrupt makes up. The two stay apart, because the program has seen
+	// the first kind and nobody has seen the second.
+	ch     chan os.Signal
+	forced chan os.Signal
+
 	stop chan struct{}
 	done chan struct{}
 
 	// handling is set while the goroutine closes the regions for a signal.
 	// Closing the last region then leaves the watcher alone.
 	handling bool
-
-	// forced is set by Interrupt: the signal in ch did not come from the
-	// operating system, so nobody but this package has seen it.
-	forced bool
 
 	// quiet is set when a region of a writer with Config.NoReraise was open
 	// under this handler: a received signal is then not sent again.
@@ -53,38 +54,35 @@ var raise = raiseSignal
 // [Config.NoReraise], because nobody else has seen this signal yet.
 // Whatever the program does about sig without this package happens next:
 // the default action ends the process, a handler of the program runs.
-// Interrupt returns if the process survives.
+//
+// Interrupt returns if the process survives, and it may return before the
+// default action has ended the process. The caller should stop what it is
+// doing and return.
 //
 // Interrupt must not be called from an OnInterrupt callback or a view.
 func Interrupt(sig os.Signal) {
-	watch.Lock()
+	for {
+		watch.Lock()
+		w := watch.w
+		watch.Unlock()
 
-	w := watch.w
-	if w != nil {
-		w.forced = true
-	}
+		if w == nil {
+			// No live region is open, so there is nothing to clean up.
+			raise(sig)
 
-	watch.Unlock()
+			return
+		}
 
-	if w == nil {
-		raise(sig)
+		select {
+		case w.forced <- sig:
+			<-w.done
 
-		return
-	}
+			return
 
-	select {
-	case w.ch <- sig:
-	default:
-		// A signal is waiting already and gets the same treatment.
-	}
-
-	<-w.done
-
-	// The watcher was on its way out and never saw the signal.
-	select {
-	case sig := <-w.ch:
-		raise(sig)
-	default:
+		case <-w.done:
+			// The handler went away before it took the signal. A region
+			// that opened since has a handler of its own.
+		}
 	}
 }
 
@@ -132,9 +130,10 @@ func unwatchRegion() {
 // startWatcher installs the handler. The caller holds the lock of watch.
 func startWatcher() {
 	w := &watcher{
-		ch:   make(chan os.Signal, 1),
-		stop: make(chan struct{}),
-		done: make(chan struct{}),
+		ch:     make(chan os.Signal, 1),
+		forced: make(chan os.Signal),
+		stop:   make(chan struct{}),
+		done:   make(chan struct{}),
 	}
 	watch.w = w
 
@@ -154,16 +153,23 @@ func (w *watcher) run() {
 
 	select {
 	case sig := <-w.ch:
-		w.interrupt(sig)
+		w.interrupt()
+		w.pass(sig)
+
+	case sig := <-w.forced:
+		w.interrupt()
+		raise(sig)
+
 	case <-w.stop:
-		// A signal that arrived while the handler was being removed must
-		// not get lost. The handler is gone by now, so raising it reaches
-		// the program's own handling.
-		select {
-		case sig := <-w.ch:
-			w.pass(sig)
-		default:
-		}
+	}
+
+	// A signal that arrived while another one was handled, or while the
+	// handler was being removed, must not get lost. The handler is gone by
+	// now, so raising it reaches the program's own handling.
+	select {
+	case sig := <-w.ch:
+		w.pass(sig)
+	default:
 	}
 }
 
@@ -184,11 +190,10 @@ func (w *watcher) pass(sig os.Signal) {
 	}
 }
 
-// interrupt cleans up all screens for sig and passes the signal on.
-func (w *watcher) interrupt(sig os.Signal) {
+// interrupt cleans up all screens and removes the handler.
+func (w *watcher) interrupt() {
 	watch.Lock()
 	w.handling = true
-	forced := w.forced
 	watch.Unlock()
 
 	registry.Lock()
@@ -215,14 +220,6 @@ func (w *watcher) interrupt(sig os.Signal) {
 	// The handler stays installed until here, so a second signal during the
 	// cleanup cannot end the process with a hidden cursor.
 	signal.Stop(w.ch)
-
-	if forced {
-		raise(sig)
-
-		return
-	}
-
-	w.pass(sig)
 }
 
 // interrupt runs the interrupt callbacks of the live regions and closes

@@ -258,3 +258,64 @@ func TestNoGoroutineLeft(t *testing.T) {
 		t.Errorf("screens with regions or decorators = %d; want 0", got)
 	}
 }
+
+// A signal from the operating system that arrives together with a call of
+// Interrupt stays what it is: the program has seen it, so NoReraise holds
+// for it, while the signal of Interrupt is passed on.
+func TestInterruptNextToSignal(t *testing.T) {
+	// Whichever of the two the handler takes first, the result is the same.
+	for range 50 {
+		raised := recordRaise(t)
+
+		synctest.Test(t, func(t *testing.T) {
+			v := newVT(40, 10)
+			cfg := v.config()
+			cfg.NoReraise = true
+			w := NewWriter(v, cfg)
+
+			r := w.Open(Options{})
+			r.Set(Text("working"))
+
+			// What the os/signal package does when the signal arrives.
+			watch.Lock()
+			watch.w.ch <- syscall.SIGTERM
+			watch.Unlock()
+
+			Interrupt(os.Interrupt)
+
+			if got, want := raised(), []os.Signal{os.Interrupt}; !slices.Equal(got, want) {
+				t.Errorf("signals passed on = %v; want %v", got, want)
+			}
+
+			if v.cursorHidden() {
+				t.Error("cursor is hidden after Interrupt; want visible")
+			}
+		})
+	}
+}
+
+// A signal that arrives while the handler is being removed is passed on,
+// whether the handler notices the signal first or its own end.
+func TestSignalDuringHandlerRemoval(t *testing.T) {
+	raised := recordRaise(t)
+
+	const rounds = 100
+
+	for range rounds {
+		w := &watcher{
+			ch:     make(chan os.Signal, 1),
+			forced: make(chan os.Signal),
+			stop:   make(chan struct{}),
+			done:   make(chan struct{}),
+		}
+
+		w.ch <- syscall.SIGTERM
+
+		close(w.stop)
+		w.run()
+	}
+
+	if got := len(raised()); got != rounds {
+		t.Errorf("signals passed on by %d handlers that were removed with a signal waiting = %d; want %d", rounds, got, rounds)
+	}
+}
