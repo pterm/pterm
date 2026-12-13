@@ -41,6 +41,14 @@ usage() {
 		full, live and interactive ones as the last screen of ${live_rows} rows that held
 		something.
 
+		Kinds:
+		  interactive              The folder has a keys.tape, which types the
+		                           answers to its prompts (see Key tapes)
+		  live                     The example redraws its output in place, as
+		                           spinners and other live printers do; the capture
+		                           sees that, so the example needs no marker
+		  static                   Everything else
+
 		Key tapes:
 		  An interactive example types its keys from keys.tape in its folder, a VHS
 		  tape that also drives its GIF. The capture reads these commands:
@@ -112,15 +120,28 @@ usage() {
 
 # --- capture ------------------------------------------------------------------
 
-# kind_of <example dir>: interactive, live or static, read from the source.
+# kind_of <example dir>: interactive for an example with a keys.tape, which
+# drives its prompts. Any other example starts out static and turns live when
+# the capture sees it redraw its output in place, as live printers do.
 kind_of() {
-	local dir="$1"
-	if [[ -f ${dir}/ci.go || -f ${dir}/keys.tape ]] || grep -qE 'Interactive|\.Show\(' "${dir}"/*.go; then
+	if [[ -f $1/keys.tape ]]; then
 		printf 'interactive'
-	elif grep -qE '\.Start\(|time\.Sleep' "${dir}"/*.go; then
-		printf 'live'
 	else
 		printf 'static'
+	fi
+}
+
+# set_run_args <kind> sets run_args for a capture of that kind: the full
+# output of a static example, the last screen of the others.
+set_run_args() {
+	run_args=(-cols "${cols}" -timeout "${timeout}s" -redraws "${work_dir}/redraws")
+	if [[ $1 == static ]]; then
+		run_args+=(-rows "${static_rows}")
+	else
+		run_args+=(-rows "${live_rows}" -screen-only)
+	fi
+	if [[ -f ${dir}/keys.tape ]]; then
+		run_args+=(-keys "${dir}/keys.tape")
 	fi
 }
 
@@ -218,22 +239,17 @@ capture_one() {
 	err="${work_dir}/err-${name//\//_}.log"
 	run mkdir -p "${out_dir}/${name%%/*}"
 
-	debug "${name}: kind ${kind}"
-
 	if ! (cd "${source_dir}" && run go build -o "${bin}" "./_examples/${name}") 2>"${err}"; then
 		status='failed'
 		error_text="build: $(tail -n 5 "${err}")"
 	fi
 
-	run_args=(-cols "${cols}" -timeout "${timeout}s")
-	if [[ $kind == static ]]; then
-		run_args+=(-rows "${static_rows}")
-	else
-		run_args+=(-rows "${live_rows}" -screen-only)
-	fi
-	[[ -f ${dir}/keys.tape ]] && run_args+=(-keys "${dir}/keys.tape")
+	set_run_args "${kind}"
 
-	for theme in "${themes[@]}"; do
+	local i=0
+	while ((i < ${#themes[@]})); do
+		theme="${themes[i]}"
+		i=$((i + 1))
 		[[ $status == ok ]] || break
 
 		# Each theme gets a run of its own: the terminal reports the background
@@ -249,6 +265,16 @@ capture_one() {
 			debug "${name} (${theme}): $(<"${err}")"
 		fi
 		((dry_run)) || exit_code="$(<"${work_dir}/status")"
+
+		# A static example that redrew is live: capture it again as one.
+		if [[ $kind == static && $status == ok ]] && ((! dry_run)) && [[ $(<"${work_dir}/redraws") == true ]]; then
+			debug "${name}: redraws, capturing it as live"
+			kind=live
+			set_run_args "${kind}"
+			files=()
+			i=0
+			continue
+		fi
 		files+=("${raw}")
 
 		if ((dry_run)); then
@@ -264,6 +290,8 @@ capture_one() {
 			files+=("${name}.${theme}.png")
 		fi
 	done
+
+	debug "${name}: kind ${kind}"
 
 	if [[ $status == ok && $kind != static && $no_gif -eq 0 ]]; then
 		if record_gif "${name}" "${dir}" "${bin}" "${kind}" "${out_dir}/${name}.gif" >"${err}" 2>&1; then

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,6 +30,7 @@ func runCommand(args []string) error {
 	out := fs.String("out", "", "file to write the final screen to (default stdout)")
 	screenOnly := fs.Bool("screen-only", false, "leave out the lines that scrolled off the screen")
 	statusFile := fs.String("status", "", "file to write the program's exit code to")
+	redrawsFile := fs.String("redraws", "", "file to write whether the program redrew its output, as live printers do: true or false")
 	paletteName := fs.String("palette", "dark", "palette whose default colors the terminal reports: dark or light")
 
 	if err := fs.Parse(args); err != nil {
@@ -52,7 +54,7 @@ func runCommand(args []string) error {
 		}
 	}
 
-	screen, code, err := capture(fs.Args(), p, *cols, *rows, *timeout, keys, *screenOnly)
+	screen, code, redrew, err := capture(fs.Args(), p, *cols, *rows, *timeout, keys, *screenOnly)
 
 	// The screen is written even when the program failed: a partial render is
 	// what explains the failure.
@@ -68,17 +70,24 @@ func runCommand(args []string) error {
 		}
 	}
 
+	if *redrawsFile != "" {
+		if writeErr := os.WriteFile(*redrawsFile, []byte(strconv.FormatBool(redrew)+"\n"), 0o600); writeErr != nil {
+			return writeErr
+		}
+	}
+
 	return err
 }
 
-// capture returns the final screen and the program's exit code. The error is
-// set only when the program could not start or ran into the timeout.
-func capture(argv []string, p *palette, cols, rows int, timeout time.Duration, keys []keyStep, screenOnly bool) (string, int, error) {
+// capture returns the final screen, the program's exit code and whether it
+// redrew its output, as a live printer does. The error is set
+// only when the program could not start or ran into the timeout.
+func capture(argv []string, p *palette, cols, rows int, timeout time.Duration, keys []keyStep, screenOnly bool) (string, int, bool, error) {
 	cmd := exec.Command(argv[0], argv[1:]...) //nolint:gosec // running the given command is the point
 
 	ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)}) //nolint:gosec // sizes are small flag values
 	if err != nil {
-		return "", -1, fmt.Errorf("start %s: %w", argv[0], err)
+		return "", -1, false, fmt.Errorf("start %s: %w", argv[0], err)
 	}
 	// The program is gone by the time this runs, so a close error has no one
 	// left to matter to.
@@ -109,6 +118,7 @@ func capture(argv []string, p *palette, cols, rows int, timeout time.Duration, k
 	var (
 		mu        sync.Mutex
 		lastShown string
+		seen      redraws
 	)
 
 	output := make(chan struct{})
@@ -121,6 +131,8 @@ func capture(argv []string, p *palette, cols, rows int, timeout time.Duration, k
 		for {
 			n, err := ptmx.Read(buf)
 			if n > 0 {
+				seen.scan(buf[:n])
+
 				mu.Lock()
 				_, _ = term.Write(buf[:n]) // writes to an open emulator do not fail
 
@@ -184,7 +196,31 @@ func capture(argv []string, p *palette, cols, rows int, timeout time.Duration, k
 	// A program that clears the screen as its last act, like a demo that
 	// cycles through pages, leaves nothing to show. The last screen that held
 	// something stands in for it.
-	return lastShown, code, runErr
+	return lastShown, code, seen.seen, runErr
+}
+
+// redrawSeq matches the sequences that rewrite output already on the screen,
+// as the screen package does for a live region: a move to a line above (CUU,
+// CSI n A, or CPL, CSI n F), or a carriage return that erases the line it
+// returns to (CSI J or CSI K right after it). Output that only appends has
+// neither: the pty turns each of its newlines into CR LF.
+var redrawSeq = regexp.MustCompile(`\x1b\[[0-9]*[AF]|\r\x1b\[[0-2]?[JK]`)
+
+// redraws watches program output for a redraw. A sequence can be split
+// between two reads, so the end of the last read is kept.
+type redraws struct {
+	tail []byte
+	seen bool
+}
+
+func (m *redraws) scan(chunk []byte) {
+	if m.seen {
+		return
+	}
+
+	data := append(append([]byte(nil), m.tail...), chunk...)
+	m.seen = redrawSeq.Match(data)
+	m.tail = data[max(len(data)-8, 0):]
 }
 
 // forwardReplies writes what the terminal answers to the program's queries
