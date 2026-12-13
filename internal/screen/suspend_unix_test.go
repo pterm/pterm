@@ -368,6 +368,14 @@ func TestNoReraiseDuringHandlerRemoval(t *testing.T) {
 	}
 }
 
+// stoppedBy reports whether status is that of a process stopped by sig. It
+// reads the bits as the C macros WIFSTOPPED and WSTOPSIG do, the same on Linux,
+// macOS and the BSDs. On macOS and the BSDs WaitStatus.Stopped is false for a
+// stop by SIGSTOP, which it reports as Continued.
+func stoppedBy(status syscall.WaitStatus, sig syscall.Signal) bool {
+	return status&0xff == 0x7f && syscall.Signal(status>>8&0xff) == sig
+}
+
 // TestStopSignal stops a real process with SIGTSTP and continues it.
 func TestStopSignal(t *testing.T) {
 	cmd := exec.CommandContext(t.Context(), os.Args[0]) //nolint:gosec // the test binary runs itself
@@ -410,7 +418,7 @@ func TestStopSignal(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if !status.Stopped() || status.StopSignal() != syscall.SIGSTOP {
+	if !stoppedBy(status, syscall.SIGSTOP) {
 		t.Errorf("child after SIGTSTP: status %#x; want it stopped by SIGSTOP", status)
 	}
 
