@@ -1,0 +1,9 @@
+␛[1;32m✓␛[22;39m Lint
+␛[1;32m✓␛[22;39m Unit tests  ␛[2m1,204 passed␛[22m␛[0m
+␛[1;91m✗␛[22;39m Integration tests  ␛[2m2 of 86 failed␛[22m␛[0m
+␛[1;36m●␛[22;39m Publish
+␛[1;2m○␛[22m Deploy
+␛[1;2m–␛[22m Smoke tests  ␛[2mskipped␛[22m␛[0m
+␛[1;2m○␛[22m Notify the release channel and every subscriber of the changelog  ␛[2mafter the␛[0m
+  ␛[2mdeploy␛[22m␛[0m
+

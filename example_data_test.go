@@ -141,7 +141,14 @@ func ExampleChecklist() {
 		{Text: "Test", State: pterm.CheckFailed, Hint: "2 of 86 failed"},
 		{Text: "Publish", State: pterm.CheckRunning},
 		{Text: "Deploy", Hint: "waiting for approval"}, // pending
+		{Text: "Smoke tests", State: pterm.CheckSkipped},
 	}).Render()
+	// Output:
+	// ✓ Lint  2.1s
+	// ✗ Test  2 of 86 failed
+	// ● Publish
+	// ○ Deploy  waiting for approval
+	// – Smoke tests
 }
 
 func ExampleInspect() {

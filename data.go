@@ -1,9 +1,7 @@
-//nolint:revive // stub bodies leave their parameters unused; remove with the implementation
 package pterm
 
 import (
 	"fmt"
-	"io"
 	"strings"
 	"time"
 
@@ -464,49 +462,4 @@ func (col columns) view(c Canvas, pairs []Pair) string {
 	}
 
 	return finish(c, strings.Join(out, "\n"), col.width)
-}
-
-// A Checklist prints the state of a list of tasks, one status line each. It
-// only shows state. To let the user tick items, ask with a [MultiSelect].
-//
-//	✓ Lint
-//	✗ Integration tests  2 of 86 failed
-//	● Publish
-//	○ Deploy
-//	– Smoke tests  skipped
-//
-// Pending and skipped entries are printed in quieter colors than the
-// others.
-//
-// The zero Checklist has no entries and prints nothing.
-type Checklist struct {
-	items []CheckItem
-}
-
-// NewChecklist returns a checklist of items, in order.
-//
-//	pterm.NewChecklist([]pterm.CheckItem{
-//		{Text: "Lint", State: pterm.CheckDone},
-//		{Text: "Deploy"}, // pending
-//	}).Render()
-func NewChecklist(items []CheckItem) Checklist {
-	return Checklist{items: items}
-}
-
-// Render prints the checklist on the default output. See "Printing" in the package doc.
-func (cl Checklist) Render() {}
-
-// String returns what Render would print. See "Printing" in the package doc.
-func (cl Checklist) String() string {
-	return ""
-}
-
-// View returns the checklist laid out for c. It makes Checklist a [Viewer].
-func (cl Checklist) View(c Canvas) string {
-	return ""
-}
-
-// WriteTo writes the checklist to w. See "Printing" in the package doc.
-func (cl Checklist) WriteTo(w io.Writer) (int64, error) {
-	return 0, nil
 }
