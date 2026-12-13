@@ -79,11 +79,24 @@ func ExampleOutput_WithQuiet() {
 }
 
 func ExampleSetDefault() {
+	old := pterm.Default()
+	defer pterm.SetDefault(old)
+
 	// A program whose stdout carries data for a pipe sends everything PTerm
-	// prints to stderr.
-	pterm.SetDefault(pterm.New(os.Stderr))
+	// prints to stderr with pterm.SetDefault(pterm.New(os.Stderr)). Here a
+	// buffer stands in for stderr.
+	var stderr bytes.Buffer
+
+	pterm.SetDefault(pterm.New(&stderr))
 
 	pterm.Info.Println("Reading input")
+	fmt.Println("id,name")
+
+	fmt.Print("stderr: ", stderr.String())
+
+	// Output:
+	// id,name
+	// stderr: ● Reading input
 }
 
 func ExampleOutput_WithColorLevel() {

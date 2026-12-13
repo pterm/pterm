@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os/exec"
 	"time"
 
 	"github.com/pterm/pterm"
@@ -117,15 +116,22 @@ func ExampleSpinner_WithFailText() {
 }
 
 func ExampleSpinner_WithTail() {
+	// install stands for a command whose output goes to the spinner, as
+	// with cmd.Stdout, cmd.Stderr = s, s.
+	install := func(w io.Writer) error {
+		fmt.Fprintln(w, "go: downloading golang.org/x/term v0.30.0")
+		fmt.Fprintln(w, "go: downloading golang.org/x/sys v0.31.0")
+		fmt.Fprintln(w, "verifying golang.org/x/sys: checksum mismatch")
+
+		return errors.New("exit status 1")
+	}
+
 	// The last three lines of the command's output scroll under the
 	// spinner. They go away on success and stay on failure.
-	s := pterm.NewSpinner("Installing dependencies").WithTail(3).Start()
+	s := pterm.NewSpinner("Installing dependencies").WithTail(3).WithTimer(false).Start()
 	defer s.Stop()
 
-	cmd := exec.Command("go", "mod", "download", "-x")
-
-	cmd.Stdout, cmd.Stderr = s, s
-	if err := cmd.Run(); err != nil {
+	if err := install(s); err != nil {
 		s.Fail()
 		pterm.Error.Println(err)
 
@@ -133,6 +139,15 @@ func ExampleSpinner_WithTail() {
 	}
 
 	s.Success("Installed dependencies")
+
+	// Output:
+	// ○ Installing dependencies
+	//   go: downloading golang.org/x/term v0.30.0
+	//   go: downloading golang.org/x/sys v0.31.0
+	//   verifying golang.org/x/sys: checksum mismatch
+	// ✗ Installing dependencies
+	// ┃ ✗ Error
+	// ┃ exit status 1
 }
 
 func ExampleProgress() {
