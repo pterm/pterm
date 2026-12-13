@@ -32,6 +32,9 @@ func TestPad(t *testing.T) {
 		{"lines", "a\nbbb\n", 3, End, "  a\nbbb\n   "},
 		{"style carried", red + "a\nb" + reset, 2, Start, red + "a" + reset + " \n" + red + "b" + reset + " "},
 		{"unknown width", "abc", 0, Start, "abc"},
+		{"prepend mark", "x\u0600123", 4, Start, "x\u0600123"},
+		{"prepend mark padded", "\u06001", 3, End, "  \u06001"},
+		{"prepend mark cut", "\u0600日本", 3, Start, "\u0600日 "},
 	}
 
 	for _, tt := range tests {

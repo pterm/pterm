@@ -76,6 +76,7 @@ func TestTruncate(t *testing.T) {
 		{"styled tail", "hello world", 6, "\x1b[2m…" + reset, End, "hello\x1b[2m…" + reset},
 		{"styled fitting line closed", red + "hi", 6, "…", End, red + "hi" + reset},
 		{"multi-line", "short\na much longer line", 8, "…", End, "short\na much …"},
+		{"prepend mark", "no \u0600123456", 6, "…", End, "no \u060012…"},
 		{"style carried", red + "first\nsecond line" + reset, 4, "…", End, red + "fir" + reset + "…\n" + red + "sec" + reset + "…"},
 	}
 

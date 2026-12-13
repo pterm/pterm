@@ -7,8 +7,10 @@
 // Text is a sequence of lines separated by '\n'. Each line is a sequence of
 // grapheme clusters and escape sequences. A grapheme cluster is as wide as
 // [github.com/clipperhouse/displaywidth] reports; escape sequences and C0
-// controls take no columns. Use [Ruler.Sanitize] on untrusted input first,
-// so tabs, carriage returns and cursor movement cannot break the layout.
+// controls take no columns. A cluster that starts with a prepended mark of no
+// width, such as U+0600 ARABIC NUMBER SIGN, is as wide as the characters the
+// mark belongs to. Use [Ruler.Sanitize] on untrusted input first, so tabs,
+// carriage returns and cursor movement cannot break the layout.
 //
 // The scanner recognizes these escape sequences, following ECMA-48:
 //
