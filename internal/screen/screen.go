@@ -86,8 +86,9 @@ type screen struct {
 	buf    []byte // frame buffer, reused
 
 	// pending is an unfinished line of normal output that waits for its
-	// newline.
+	// newline, holder the writer it came from.
 	pending []byte
+	holder  *Writer
 
 	last       time.Time // time of the last content frame
 	settle     time.Time // content frames wait until then after a resize
@@ -302,6 +303,8 @@ func (s *screen) write(w *Writer, p []byte) (int, error) {
 	// The regions take the rows below the last complete line, and a
 	// decorator needs the whole line to wrap it. An unfinished line waits.
 	s.pending = append(s.pending, p...)
+
+	s.holder = w
 
 	end := bytes.LastIndexByte(s.pending, '\n') + 1
 	if end == 0 {

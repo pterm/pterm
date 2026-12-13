@@ -55,8 +55,8 @@ func (c Content) empty() bool {
 // and drops every other content except the one line [Options.Announce] asks
 // for.
 //
-// The screen closes a region itself when the process is interrupted and
-// when a view panics. [Region.Done] tells the owner.
+// The screen closes a region itself when the process is interrupted, when
+// [Restore] runs and when a view panics. [Region.Done] tells the owner.
 //
 // All methods are safe for concurrent use. Methods of a closed region do
 // nothing, and the zero Region is closed.

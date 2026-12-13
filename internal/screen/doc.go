@@ -68,6 +68,9 @@
 // runtime at the same time as this package, and a second time when the
 // package sends it again. Such a program sets [Config.NoReraise].
 //
+// A program that ends in another way calls [Restore] first, which does the
+// same to the terminals and sends no signal.
+//
 // # Static mode
 //
 // A region of a Writer whose [Config.Live] is false is static: nothing is
