@@ -1,0 +1,83 @@
+␛[2m┌␛[22m ␛[0m␛[1mComponent tour␛[22m  ␛[2mthe rail is column 0, content starts at column 2␛[22m␛[0m
+␛[2m│␛[22m
+␛[1;96m●␛[22;39m Info status line  ␛[2mhint␛[22m␛[0m
+␛[1;32m✓␛[22;39m Success status line  ␛[2mhint␛[22m␛[0m
+␛[1;33m▲␛[22;39m Warning status line  ␛[2mhint␛[22m␛[0m
+␛[1;2m○␛[22m Debug status line key=value
+␛[1;2m–␛[22m Skipped step  ␛[2mnot needed␛[22m␛[0m
+␛[1;2m○␛[22m Pending step
+␛[1;32m✓␛[22;39m A step whose text is too long for one line wraps under its own text, at column
+␛[2m│␛[22m 2, and the rail keeps running beside every continuation line  ␛[2mthe hint wraps␛[0m
+␛[2m│␛[22m ␛[2mwith it␛[22m␛[0m
+␛[2m│␛[22m
+␛[2m│␛[22m ␛[1;94mSection heading␛[22;39m
+␛[2m│␛[22m Plain text and paragraphs stand at column 2.
+␛[2m│␛[22m
+␛[2m│␛[22m ␛[1mSecond-level heading␛[22m
+␛[2m│␛[22m ␛[96m┃␛[39m ␛[0m␛[1m␛[96m●␛[22;39m ␛[1mNote␛[22m␛[0m
+␛[2m│␛[22m ␛[96m┃␛[39m ␛[0mA callout keeps its own bar next to the rail. Long text wraps inside the
+␛[2m│␛[22m ␛[96m┃␛[39m ␛[0mcallout, so the bar and the rail both continue down the left side.
+␛[2m│␛[22m
+␛[2m│␛[22m ␛[91m┃␛[39m ␛[0m␛[1m␛[91m✗ Error␛[22;39m␛[0m
+␛[2m│␛[22m ␛[91m┃␛[39m ␛[0mcould not reach the registry
+␛[2m│␛[22m ␛[91m┃␛[39m ␛[95m→␛[39m ␛[0mCheck the network or pass --registry
+␛[2m│␛[22m ␛[91m┃␛[39m ␛[0m␛[2mcaused by: dial tcp 140.82.121.34:443: i/o timeout␛[22m␛[0m
+␛[2m│␛[22m
+␛[2m│␛[22m ␛[2mNAME     STATUS    REPLICAS␛[22m
+␛[2m│␛[22m ␛[2m───────────────────────────␛[22m
+␛[2m│␛[22m api      running          5
+␛[2m│␛[22m worker   running          3
+␛[2m│␛[22m
+␛[2m│␛[22m Version   1.4.2  ␛[2mreleased 2 hours ago␛[22m
+␛[2m│␛[22m Commit    3f9a2c1
+␛[2m│␛[22m
+␛[2m│␛[22m ␛[1mapi␛[22m␛[0m
+␛[2m│␛[22m ␛[2m├─ ␛[22m␛[0mcmd
+␛[2m│␛[22m ␛[2m│  └─ ␛[22m␛[0mserver
+␛[2m│␛[22m ␛[2m└─ ␛[22m␛[0minternal
+␛[2m│␛[22m ␛[2m   └─ ␛[22m␛[0mhttp
+␛[2m│␛[22m
+␛[2m│␛[22m ␛[2m•␛[22m ␛[0mBuild the image
+␛[2m│␛[22m ␛[2m•␛[22m ␛[0mRun the migrations
+␛[2m│␛[22m   ␛[2m–␛[22m ␛[0mschema first
+␛[2m│␛[22m     ␛[2m·␛[22m ␛[0min batches of 500
+␛[2m│␛[22m
+␛[2m│␛[22m ␛[2m╭─␛[0m ␛[1mRelease 1.4.2␛[22m␛[0m ␛[2m─────────╮␛[0m
+␛[2m│␛[22m ␛[2m│␛[0m 5 of 5 replicas healthy ␛[2m│␛[0m
+␛[2m│␛[22m ␛[2m╰─────────────────────────╯␛[0m
+␛[2m│␛[22m
+␛[2m│␛[22m ␛[1;32m✓␛[22;39m Lint
+␛[2m│␛[22m ␛[1;36m●␛[22;39m A checklist item with a long text that wraps around the width of the rail
+␛[2m│␛[22m
+␛[2m│␛[22m ␛[1;2m○␛[22m No deployments yet
+␛[2m│␛[22m   ␛[2mAn empty state with a long hint that wraps around the width of the rail␛[22m␛[0m
+␛[2m│␛[22m
+␛[2m│␛[22m Disk   ␛[36m▄▄▄▄▄▄▄▄␛[39m␛[2m▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁␛[22m   34%
+␛[2m│␛[22m
+␛[2m│␛[22m ␛[36m▃▅▃▇▆█▄␛[39m
+␛[2m│␛[22m
+␛[2m│␛[22m api      ␛[94m▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄␛[39m  41
+␛[2m│␛[22m worker   ␛[94m▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄␛[39m  67
+␛[2m│␛[22m
+␛[2m│␛[22m ␛[1;7;94m ACME ␛[22;27;39m  ␛[1;94mdeploy␛[22;39m
+␛[2m│␛[22m ␛[2m──────────────────────────────────────────────────────────────────────────────␛[22m
+␛[2m│␛[22m
+␛[2m│␛[22m ␛[1;94mLive␛[22;39m
+␛[1;2m○␛[22m Finished spinner
+␛[1;32m✓␛[22;39m Finished spinner
+␛[1;2m○␛[22m Progress
+␛[1;32m✓␛[22;39m Finished progress  ␛[2m0 of 4␛[22m␛[0m
+␛[2m│␛[22m
+␛[2m│␛[22m ␛[1;94mPrompts␛[22;39m
+␛[1;32m✓␛[22;39m Confirm?  ␛[36myes␛[39m  ␛[2mdefault␛[22m␛[0m
+␛[1;32m✓␛[22;39m Input  ␛[36mmy-app␛[39m  ␛[2mdefault␛[22m␛[0m
+␛[1;32m✓␛[22;39m Number input  ␛[36m5␛[39m  ␛[2mdefault␛[22m␛[0m
+␛[2m│␛[22m
+␛[2m│␛[22m ␛[91m┃␛[39m ␛[0m␛[1m␛[91m✗ Error␛[22;39m␛[0m
+␛[2m│␛[22m ␛[91m┃␛[39m ␛[0mpterm: not interactive: "A prompt without a default" has no default answer,
+␛[2m│␛[22m ␛[91m┃␛[39m ␛[0mset one with WithDefault
+␛[2m│␛[22m
+␛[2m│␛[22m ␛[1;96mINFO ␛[22;39m Server listening  ␛[2maddr=␛[22m:8080
+␛[2m│␛[22m
+␛[2m└␛[22m ␛[0m␛[1m␛[32mComponent tour done␛[22;39m␛[0m
+

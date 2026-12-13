@@ -17,7 +17,9 @@ func TestMain(m *testing.M) {
 
 	// Tests and godoc examples that print on the default output get the
 	// same output on every machine: nothing is detected, and what goes to
-	// stderr lands in the captured stdout of an example.
+	// stderr lands in the captured stdout of an example. Both streams are
+	// the same writer, as stdout and stderr are the same terminal, so that
+	// an error block joins the rail of a flow.
 	SetDefault(Default().
 		WithColorLevel(color.LevelNone).
 		WithTheme(ThemeDark()).
@@ -25,6 +27,7 @@ func TestMain(m *testing.M) {
 		WithEnvLook(false).
 		WithMode(ModeStatic).
 		WithWidth(80).
+		WithStdout(currentStdout{}).
 		WithStderr(currentStdout{}))
 
 	os.Exit(vttest.VerifyNoLeaks(m))

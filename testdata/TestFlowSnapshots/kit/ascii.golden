@@ -1,0 +1,83 @@
+. Component tour  the rail is column 0, content starts at column 2
+|
+* Info status line  hint
++ Success status line  hint
+! Warning status line  hint
+~ Debug status line key=value
+- Skipped step  not needed
+o Pending step
++ A step whose text is too long for one line wraps under its own text, at column
+| 2, and the rail keeps running beside every continuation line  the hint wraps
+| with it
+|
+| Section heading
+| Plain text and paragraphs stand at column 2.
+|
+| Second-level heading
+| | * Note
+| | A callout keeps its own bar next to the rail. Long text wraps inside the
+| | callout, so the bar and the rail both continue down the left side.
+|
+| | x Error
+| | could not reach the registry
+| | -> Check the network or pass --registry
+| | caused by: dial tcp 140.82.121.34:443: i/o timeout
+|
+| NAME     STATUS    REPLICAS
+| ---------------------------
+| api      running          5
+| worker   running          3
+|
+| Version   1.4.2  released 2 hours ago
+| Commit    3f9a2c1
+|
+| api
+| |- cmd
+| |  `- server
+| `- internal
+|    `- http
+|
+| - Build the image
+| - Run the migrations
+|   - schema first
+|     - in batches of 500
+|
+| +- Release 1.4.2 ---------+
+| | 5 of 5 replicas healthy |
+| +-------------------------+
+|
+| + Lint
+| * A checklist item with a long text that wraps around the width of the rail
+|
+| o No deployments yet
+|   An empty state with a long hint that wraps around the width of the rail
+|
+| Disk   ========----------------   34%
+|
+| :=:*+#-
+|
+| api      ========================================  41
+| worker   =================================================================  67
+|
+| ACME  deploy
+| ------------------------------------------------------------------------------
+|
+| Live
+o Finished spinner
++ Finished spinner
+o Progress
++ Finished progress  0 of 4
+|
+| Prompts
++ Confirm?  yes  default
++ Input  my-app  default
++ Number input  5  default
+|
+| | x Error
+| | pterm: not interactive: "A prompt without a default" has no default answer,
+| | set one with WithDefault
+|
+| INFO  Server listening  addr=:8080
+|
+' Component tour done
+

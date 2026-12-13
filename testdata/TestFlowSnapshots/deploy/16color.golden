@@ -1,0 +1,26 @@
+␛[2m┌␛[22m ␛[0m␛[1mDeploy api␛[22m  ␛[2mproduction, eu-central-1␛[22m␛[0m
+␛[2m│␛[22m
+␛[1;2m○␛[22m Building image
+␛[1;32m✓␛[22;39m Building image
+␛[1;32m✓␛[22;39m Pushed ghcr.io/acme/api:1.4.2  ␛[2m12s␛[22m␛[0m
+␛[2m│␛[22m
+␛[2m│␛[22m ␛[1;94mPlan␛[22;39m
+␛[2m│␛[22m ␛[2mCHANGE      FROM      TO␛[22m
+␛[2m│␛[22m ␛[2m────────────────────────␛[22m
+␛[2m│␛[22m version    1.4.1   1.4.2
+␛[2m│␛[22m replicas       3       5
+␛[2m│␛[22m
+␛[2m│␛[22m ␛[33m┃␛[39m ␛[0m␛[1m␛[33m▲␛[22;39m ␛[1mHeads up␛[22m␛[0m
+␛[2m│␛[22m ␛[33m┃␛[39m ␛[0mMigration 0042 rewrites the orders table. Writes to it wait for about 20
+␛[2m│␛[22m ␛[33m┃␛[39m ␛[0mseconds.
+␛[2m│␛[22m
+␛[1;32m✓␛[22;39m Deploy api to production?  ␛[36myes␛[39m  ␛[2mdefault␛[22m␛[0m
+␛[2m│␛[22m
+␛[2m│␛[22m ␛[1;94mRollout␛[22;39m
+␛[1;32m✓␛[22;39m Applied 2 migrations  ␛[2m21.8s␛[22m␛[0m
+␛[1;32m✓␛[22;39m Rolled out 5 replicas  ␛[2m48s␛[22m␛[0m
+␛[2m│␛[22m
+␛[2m│␛[22m ␛[1;36m5␛[22;39m replicas␛[2m · ␛[22m␛[1;36m2␛[22;39m migrations␛[2m · ␛[22m␛[1;36m0␛[22;39m errors
+␛[2m│␛[22m
+␛[2m└␛[22m ␛[0m␛[1m␛[32mDeployed api 1.4.2␛[22;39m␛[0m
+
