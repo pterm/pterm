@@ -37,3 +37,6 @@ vendor/
 
 # Temporary packages of scripts/skillcheck.go
 /_skillcheck*/
+
+# Output of scripts/screenshots.sh
+/.screenshots/

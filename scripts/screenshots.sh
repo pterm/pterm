@@ -1,0 +1,541 @@
+#!/usr/bin/env bash
+# Capture screenshots of the PTerm examples and compose them into comparison sheets.
+set -euo pipefail
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source-path=SCRIPTDIR source=lib.sh
+source "${script_dir}/lib.sh"
+
+repo_root="$(cd "${script_dir}/.." && pwd)"
+
+((BASH_VERSINFO[0] >= 4)) || die "Needs bash 4 or newer, this is ${BASH_VERSION}"
+
+# Fixed rendering inputs, so a capture of one version compares 1:1 with a
+# capture of another.
+cols=100
+live_rows=30
+static_rows=60
+font_family='DejaVu Sans Mono, Noto Sans Mono CJK SC, Noto Color Emoji'
+font_size=14
+png_zoom=2
+gif_theme=dark
+themes=(dark light)
+
+usage() {
+	cat <<-EOF
+		Usage: $(basename "$0") [--capture] [options]
+		       $(basename "$0") --sheet <printer> --before <dir> --after <dir> --out <file>
+		       $(basename "$0") --contact <file> --dir <dir> --printers <a,b,...> [--title <text>]
+
+		Renders the examples in <source>/_examples/<printer>/<example>/ to images and
+		composes them into sheets for review.
+
+		Capture writes <printer>/<example>.dark.png and .light.png for every example,
+		plus <printer>/<example>.gif for live and interactive ones, the captured
+		terminal text with its ANSI styles as <printer>/<example>.ans, and a
+		manifest.json listing every example, its kind, its files and its failures.
+		Each example runs in a ${cols} column terminal. Static examples are rendered in
+		full, live and interactive ones as the last screen of ${live_rows} rows that held
+		something.
+
+		Modes:
+		  --capture                Render examples into the --out directory (default)
+		  --sheet <printer>        Compose a before/after sheet for one printer
+		  --contact <file>         Compose a contact sheet of several printers
+
+		Capture options:
+		  --source <dir>           Tree that holds _examples/ (default: this repo)
+		  --out <dir>              Output directory (default: \$SCREENSHOTS_DIR, or
+		                           .screenshots/ in this repo)
+		  --example <p/e>          Capture only this example; repeatable, or a
+		                           printer name for all of its examples
+		  --env <KEY=VALUE>        Set for every example; repeatable. {theme} in the
+		                           value becomes dark or light, and then each theme
+		                           gets a run of its own
+		  --interactive-env <K=V>  Set for interactive examples only; repeatable
+		                           (default: CI=true, which starts their key automation)
+		  --timeout <seconds>      Kill an example after this long (default: 120)
+		  --no-gif                 Skip the GIF recordings, which are also skipped
+		                           when vhs, ttyd or ffmpeg is missing
+
+		Sheet and contact options:
+		  --before <dir>           Capture directory shown on the left
+		  --after <dir>            Capture directory shown on the right
+		  --dir <dir>              Capture directory for a contact sheet
+		  --printers <a,b,...>     Printers on a contact sheet, in order
+		  --title <text>           Heading of a contact sheet
+		  --out <file>             Image to write
+
+		Options:
+		  -h, --help               Show this help
+		  -v, --verbose            Print what is happening in detail
+		  -n, --dry-run            Show write operations without running them
+	EOF
+}
+
+# --- capture ------------------------------------------------------------------
+
+# kind_of <example dir>: interactive, live or static, read from the source.
+kind_of() {
+	local dir="$1"
+	if [[ -f ${dir}/ci.go || -f ${dir}/keys.tape ]] || grep -qE 'Interactive|\.Show\(' "${dir}"/*.go; then
+		printf 'interactive'
+	elif grep -qE '\.Start\(|time\.Sleep' "${dir}"/*.go; then
+		printf 'live'
+	else
+		printf 'static'
+	fi
+}
+
+# The environment of one example run: a clean base, then --env, then the
+# interactive extras. {theme} is substituted with the theme being captured.
+example_env() {
+	local kind="$1" theme="$2" pair
+	printf '%s\n' "HOME=${HOME}" "PATH=${PATH}" 'LANG=C.UTF-8' 'TERM=xterm-256color' 'COLORTERM=truecolor'
+	for pair in "${env_pairs[@]}"; do
+		printf '%s\n' "${pair//\{theme\}/${theme}}"
+	done
+	if [[ $kind == interactive ]]; then
+		for pair in "${interactive_env_pairs[@]}"; do
+			printf '%s\n' "${pair//\{theme\}/${theme}}"
+		done
+	fi
+}
+
+# True when the example environment differs between themes.
+env_is_themed() {
+	[[ "${env_pairs[*]} ${interactive_env_pairs[*]}" == *'{theme}'* ]]
+}
+
+# record_gif <name> <dir> <bin> <kind> <gif>
+record_gif() {
+	local name="$1" dir="$2" bin="$3" kind="$4" gif="$5" runner tape theme_json
+	local -a envs=()
+
+	runner="${work_dir}/run-${name//\//_}.sh"
+	tape="${work_dir}/tape-${name//\//_}.tape"
+	theme_json="$("${vtcapture}" theme -palette "${gif_theme}")"
+	mapfile -t envs < <(example_env "${kind}" "${gif_theme}")
+
+	{
+		printf '#!/usr/bin/env bash\n'
+		printf 'stty cols %d rows %d\n' "${cols}" "${live_rows}"
+		printf 'cd %q\n' "${dir}"
+		printf 'clear\n'
+		printf 'env -i'
+		printf ' %q' "${envs[@]}" "${bin}"
+		printf '\n'
+	} >"${runner}"
+	chmod +x "${runner}"
+
+	{
+		printf 'Output "%s"\n' "${gif}"
+		printf 'Set Shell bash\n'
+		printf 'Set FontFamily "%s"\n' "${font_family}"
+		printf 'Set FontSize %d\n' "${font_size}"
+		printf 'Set LineHeight 1.2\n'
+		printf 'Set Padding 20\n'
+		printf 'Set Width %d\n' "$((cols * font_size * 6 / 10 + 140))"
+		printf 'Set Height %d\n' "$((live_rows * font_size * 12 / 10 + 60))"
+		printf 'Set Framerate 30\n'
+		printf 'Set CursorBlink false\n'
+		printf 'Set Theme %s\n' "${theme_json}"
+		printf 'Hide\nType "%s"\nEnter\nShow\n' "${runner}"
+		if [[ -f ${dir}/keys.tape ]]; then
+			cat "${dir}/keys.tape"
+			printf '\n'
+		fi
+		printf 'Wait@%ss\nSleep 2s\n' "${timeout}"
+	} >"${tape}"
+
+	debug "vhs ${tape}"
+	(cd "${work_dir}" && run vhs "${tape}") >"${work_dir}/vhs.log" 2>&1 || {
+		tail -n 5 "${work_dir}/vhs.log"
+		return 1
+	}
+}
+
+# capture_one <printer/example> renders one example and appends its manifest
+# entry to the entries file.
+capture_one() {
+	local name="$1" dir kind bin raw err theme status='ok' error_text='' exit_code=0
+	local -a files=() envs=() run_args=()
+
+	dir="${source_dir}/_examples/${name}"
+	kind="$(kind_of "${dir}")"
+	bin="${work_dir}/bin/${name//\//_}"
+	err="${work_dir}/err-${name//\//_}.log"
+	run mkdir -p "${out_dir}/${name%%/*}"
+
+	debug "${name}: kind ${kind}"
+
+	if ! (cd "${source_dir}" && run go build -o "${bin}" "./_examples/${name}") 2>"${err}"; then
+		status='failed'
+		error_text="build: $(tail -n 5 "${err}")"
+	fi
+
+	run_args=(-cols "${cols}" -timeout "${timeout}s")
+	if [[ $kind == static ]]; then
+		run_args+=(-rows "${static_rows}")
+	else
+		run_args+=(-rows "${live_rows}" -screen-only)
+	fi
+	[[ -f ${dir}/keys.tape ]] && run_args+=(-keys "${dir}/keys.tape")
+
+	raw=''
+	for theme in "${themes[@]}"; do
+		[[ $status == ok ]] || break
+
+		# One run serves both themes unless the environment tells them apart.
+		if [[ -z $raw ]] || env_is_themed; then
+			raw="${name}.ans"
+			env_is_themed && raw="${name}.${theme}.ans"
+			mapfile -t envs < <(example_env "${kind}" "${theme}")
+			if ! (cd "${dir}" && run env -i "${envs[@]}" "${vtcapture}" run "${run_args[@]}" \
+				-status "${work_dir}/status" -out "${out_dir}/${raw}" -- "${bin}") 2>"${err}"; then
+				status='failed'
+				error_text="run (${theme}): $(tail -n 5 "${err}")"
+			fi
+			((dry_run)) || exit_code="$(<"${work_dir}/status")"
+			files+=("${raw}")
+		fi
+
+		if ((dry_run)); then
+			files+=("${name}.${theme}.png")
+			continue
+		fi
+
+		# A failed run still leaves its partial screen, which shows what went wrong.
+		if [[ -s ${out_dir}/${raw} ]]; then
+			"${vtcapture}" paint -palette "${theme}" -cols "${cols}" -font "${font_family}" \
+				-font-size "${font_size}" -in "${out_dir}/${raw}" -out "${work_dir}/frame.svg"
+			rsvg-convert -z "${png_zoom}" -o "${out_dir}/${name}.${theme}.png" "${work_dir}/frame.svg"
+			files+=("${name}.${theme}.png")
+		fi
+	done
+
+	if [[ $status == ok && $kind != static && $no_gif -eq 0 ]]; then
+		if record_gif "${name}" "${dir}" "${bin}" "${kind}" "${out_dir}/${name}.gif" >"${err}" 2>&1; then
+			files+=("${name}.gif")
+		else
+			status='failed'
+			error_text="gif: $(tail -n 5 "${err}")"
+		fi
+	fi
+
+	if [[ $status == ok ]]; then
+		flow_line "$(chip "${kind}" muted) ${name}"
+	else
+		flow_line "$(chip failed danger) ${name}" "${error_text%%$'\n'*}"
+	fi
+
+	((dry_run)) && return 0
+	jq -n --arg name "${name}" --arg kind "${kind}" --arg status "${status}" --arg error "${error_text}" \
+		--argjson exit_code "${exit_code}" \
+		'{name: $name, printer: ($name | split("/")[0]), example: ($name | split("/")[1]),
+		  kind: $kind, status: $status, exit_code: $exit_code, files: $ARGS.positional,
+		  error: (if $error == "" then null else $error end)}' \
+		--args "${files[@]}" >>"${work_dir}/entries.jsonl"
+}
+
+# The examples to capture, as printer/example, sorted.
+select_examples() {
+	local sel main rel
+	if ((${#examples[@]} == 0)); then
+		examples=('')
+	fi
+	for sel in "${examples[@]}"; do
+		while IFS= read -r main; do
+			rel="${main#"${source_dir}/_examples/"}"
+			printf '%s\n' "${rel%/main.go}"
+		done < <(find "${source_dir}/_examples/${sel}" -mindepth 0 -name main.go -path '*/_examples/*/*/main.go')
+	done | sort -u
+}
+
+capture() {
+	need go jq rsvg-convert
+	if ((! no_gif)) && ! { have vhs && have ttyd && have ffmpeg; }; then
+		warn 'vhs, ttyd or ffmpeg is missing, so no GIFs this run' 'PNGs of the final screen are still rendered'
+		no_gif=1
+	fi
+	out_dir="${out_dir:-${SCREENSHOTS_DIR:-${repo_root}/.screenshots}}"
+	need_dir "${source_dir}/_examples" 'examples directory'
+	[[ $timeout =~ ^[0-9]+$ ]] || die "Not a number of seconds: ${timeout}"
+	if have fc-list && ! grep -q 'DejaVu Sans Mono' < <(fc-list); then
+		die 'Missing font: DejaVu Sans Mono' 'Install it (fonts-dejavu, or brew install --cask font-dejavu)'
+	fi
+
+	local -a names=()
+	mapfile -t names < <(select_examples)
+	((${#names[@]} > 0)) || die "No examples match: ${examples[*]}"
+
+	work_dir="$(mktemp -d)"
+	trap 'rm -rf "${work_dir}"' EXIT
+	vtcapture="${work_dir}/vtcapture"
+
+	debug "source ${source_dir}"
+	debug "out ${out_dir}"
+	debug "work ${work_dir}"
+
+	flow_start 'screenshots' "${#names[@]} examples from ${source_dir}"
+	((dry_run)) && dry_banner
+	flow_line 'Building the capture helper'
+	(cd "${script_dir}/screenshots" && go build -o "${vtcapture}" .)
+	run mkdir -p "${out_dir}" "${work_dir}/bin"
+	mkdir -p "${work_dir}/bin"
+	: >"${work_dir}/entries.jsonl"
+	flow_gap
+
+	local name
+	for name in "${names[@]}"; do
+		capture_one "${name}"
+	done
+	flow_gap
+
+	((dry_run)) && {
+		flow_end 'Dry run finished'
+		return 0
+	}
+
+	# A run over some examples updates their entries and keeps the others.
+	local manifest="${out_dir}/manifest.json"
+	if [[ -f $manifest ]]; then
+		jq -c '.examples[]' "${manifest}" >"${work_dir}/previous.jsonl"
+	else
+		: >"${work_dir}/previous.jsonl"
+	fi
+
+	jq -s --arg source "${source_dir}" --arg date "$(date -Iseconds)" --argjson cols "${cols}" \
+		--argjson env "$(printf '%s\n' "${env_pairs[@]}" | jq -R . | jq -s 'map(select(. != ""))')" \
+		--slurpfile previous "${work_dir}/previous.jsonl" --argjson gifs "$((no_gif ? 0 : 1))" \
+		'(map(.name)) as $names
+		| ([$previous[] | select(.name as $n | $names | index($n) | not)] + .) | sort_by(.name)
+		| {source: $source, generated: $date, cols: $cols, env: $env, gifs: ($gifs == 1),
+		  summary: {
+		    total: length,
+		    static: map(select(.kind == "static")) | length,
+		    live: map(select(.kind == "live")) | length,
+		    interactive: map(select(.kind == "interactive")) | length,
+		    failed: map(select(.status == "failed")) | length
+		  },
+		  examples: .}' "${work_dir}/entries.jsonl" >"${manifest}.tmp"
+	mv "${manifest}.tmp" "${manifest}"
+
+	local total failed
+	total="$(jq -s 'length' "${work_dir}/entries.jsonl")"
+	failed="$(jq -s 'map(select(.status == "failed")) | length' "${work_dir}/entries.jsonl")"
+	if ((failed > 0)); then
+		flow_end "Captured $((total - failed)) of ${total}, ${failed} failed, see manifest.json"
+	else
+		flow_done "Captured ${total} examples"
+		flow_end "${out_dir}"
+	fi
+}
+
+# --- sheets -------------------------------------------------------------------
+
+label_font() {
+	local file=''
+	have fc-match && file="$(fc-match -f '%{file}' 'DejaVu Sans:bold' 2>/dev/null || true)"
+	printf '%s' "${file:-DejaVu-Sans-Bold}"
+}
+
+# tile <png or empty> <label> <out> draws an image with a caption above it,
+# or a placeholder when the image does not exist.
+tile() {
+	local png="$1" label="$2" out="$3"
+	if [[ -f $png ]]; then
+		magick "${png}" -background '#E6E6E6' -fill '#303030' -font "${font}" -pointsize 28 \
+			-gravity northwest label:"${label}" +swap -append "${out}"
+	else
+		magick -size 600x120 xc:'#E6E6E6' -fill '#808080' -font "${font}" -pointsize 28 \
+			-gravity center -annotate +0+0 "${label}: none" "${out}"
+	fi
+}
+
+sheet() {
+	need magick
+	[[ -n $before_dir && -n $after_dir ]] || die 'A sheet needs --before <dir> and --after <dir>'
+	[[ -n $out_file ]] || die 'Missing --out <file>'
+
+	local tmp example theme
+	local -a names=() rows=()
+	work_dir="$(mktemp -d)"
+	trap 'rm -rf "${work_dir}"' EXIT
+	tmp="${work_dir}"
+	font="$(label_font)"
+
+	mapfile -t names < <(
+		find "${before_dir}/${sheet_printer}" "${after_dir}/${sheet_printer}" -name '*.dark.png' 2>/dev/null |
+			sed 's#.*/##; s#\.dark\.png$##' | sort -u
+	)
+	((${#names[@]} > 0)) || die "No captures of ${sheet_printer} in ${before_dir} or ${after_dir}"
+
+	section 'sheet' "${sheet_printer}, ${#names[@]} examples"
+	for example in "${names[@]}"; do
+		for theme in "${themes[@]}"; do
+			tile "${before_dir}/${sheet_printer}/${example}.${theme}.png" "before, ${theme}" "${tmp}/b.png"
+			tile "${after_dir}/${sheet_printer}/${example}.${theme}.png" "after, ${theme}" "${tmp}/a.png"
+			magick "${tmp}/b.png" "${tmp}/a.png" -background '#E6E6E6' -gravity northwest -splice 24x0 -gravity north +append \
+				"${tmp}/${example}.${theme}.png"
+		done
+		magick -background '#E6E6E6' -fill '#101010' -font "${font}" -pointsize 40 label:"${sheet_printer}/${example}" \
+			"${tmp}/${example}.dark.png" "${tmp}/${example}.light.png" -gravity northwest -splice 0x24 -append \
+			"${tmp}/${example}.png"
+		rows+=("${tmp}/${example}.png")
+		debug "composed ${example}"
+	done
+
+	run mkdir -p "$(dirname "${out_file}")"
+	run magick "${rows[@]}" -background '#E6E6E6' -gravity northwest -append -bordercolor '#E6E6E6' -border 24 +repage -depth 8 "${out_file}"
+	success "Wrote ${out_file}"
+}
+
+contact() {
+	need magick
+	[[ -n $contact_dir ]] || die 'A contact sheet needs --dir <dir>'
+	[[ -n $printers ]] || die 'A contact sheet needs --printers <a,b,...>'
+	need_dir "${contact_dir}" 'capture directory'
+
+	local tmp printer png example i=0
+	local -a cells=() row_files=() list=()
+	work_dir="$(mktemp -d)"
+	trap 'rm -rf "${work_dir}"' EXIT
+	tmp="${work_dir}"
+	font="$(label_font)"
+	IFS=',' read -r -a list <<<"${printers}"
+
+	section 'contact sheet' "${list[*]}"
+	for printer in "${list[@]}"; do
+		for png in "${contact_dir}/${printer}"/*.dark.png; do
+			[[ -f $png ]] || {
+				warn "No captures of ${printer}"
+				break
+			}
+			example="$(basename "${png}" .dark.png)"
+			i=$((i + 1))
+			# Dark and light side by side at half size, captioned with the name.
+			magick \( "${png}" "${png%.dark.png}.light.png" -resize 50% -background '#E6E6E6' -splice 12x0 +append \) \
+				-background '#E6E6E6' -fill '#202020' -font "${font}" -pointsize 22 \
+				label:"${printer}/${example}" +swap -gravity northwest -append "${tmp}/cell-${i}.png"
+			cells+=("${tmp}/cell-${i}.png")
+		done
+	done
+	((${#cells[@]} > 0)) || die "No captures found in ${contact_dir}"
+
+	# Two cells per row, each row as tall as its taller cell.
+	for ((i = 0; i < ${#cells[@]}; i += 2)); do
+		magick "${cells[@]:i:2}" -background '#E6E6E6' -gravity northwest -splice 32x0 -gravity north +append "${tmp}/row-${i}.png"
+		row_files+=("${tmp}/row-${i}.png")
+	done
+
+	run mkdir -p "$(dirname "${out_file}")"
+	run magick -background '#E6E6E6' -fill '#101010' -font "${font}" -pointsize 44 label:"${contact_title:-${list[*]}}" \
+		"${row_files[@]}" -gravity northwest -splice 0x32 -append -bordercolor '#E6E6E6' -border 24 +repage -depth 8 "${out_file}"
+	success "Wrote ${out_file}" "${#cells[@]} examples"
+}
+
+# --- main ---------------------------------------------------------------------
+
+main() {
+	mode=''
+	source_dir="${repo_root}"
+	out_dir=''
+	out_file=''
+	timeout=120
+	no_gif=0
+	examples=()
+	env_pairs=()
+	interactive_env_pairs=()
+	interactive_env_set=0
+	sheet_printer=''
+	before_dir=''
+	after_dir=''
+	contact_dir=''
+	printers=''
+	contact_title=''
+
+	while [[ $# -gt 0 ]]; do
+		case "$1" in
+		-h | --help)
+			usage
+			exit 0
+			;;
+		-v | --verbose) verbose=1 ;;
+		-n | --dry-run) dry_run=1 ;;
+		--capture) mode=capture ;;
+		--sheet)
+			mode=sheet
+			sheet_printer="${2:?--sheet needs a printer}"
+			shift
+			;;
+		--contact)
+			mode=contact
+			out_file="${2:?--contact needs a file}"
+			shift
+			;;
+		--source)
+			source_dir="$(cd "${2:?--source needs a directory}" && pwd)"
+			shift
+			;;
+		--out)
+			out_dir="${2:?--out needs a path}"
+			out_file="$2"
+			shift
+			;;
+		--example)
+			examples+=("${2:?--example needs a name}")
+			shift
+			;;
+		--env)
+			[[ ${2:-} == *=* ]] || die "--env needs KEY=VALUE, got: ${2:-}"
+			env_pairs+=("$2")
+			shift
+			;;
+		--interactive-env)
+			[[ ${2:-} == *=* ]] || die "--interactive-env needs KEY=VALUE, got: ${2:-}"
+			interactive_env_pairs+=("$2")
+			interactive_env_set=1
+			shift
+			;;
+		--timeout)
+			timeout="${2:?--timeout needs seconds}"
+			shift
+			;;
+		--no-gif) no_gif=1 ;;
+		--before)
+			before_dir="${2:?--before needs a directory}"
+			shift
+			;;
+		--after)
+			after_dir="${2:?--after needs a directory}"
+			shift
+			;;
+		--dir)
+			contact_dir="${2:?--dir needs a directory}"
+			shift
+			;;
+		--printers)
+			printers="${2:?--printers needs a list}"
+			shift
+			;;
+		--title)
+			contact_title="${2:?--title needs text}"
+			shift
+			;;
+		*) die "Unknown option: $1" 'See --help' ;;
+		esac
+		shift
+	done
+
+	((interactive_env_set)) || interactive_env_pairs=('CI=true')
+
+	case "${mode}" in
+	capture) capture ;;
+	sheet) sheet ;;
+	contact) contact ;;
+	*) capture ;;
+	esac
+}
+
+main "$@"

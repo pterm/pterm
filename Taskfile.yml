@@ -71,7 +71,7 @@ tasks:
       - go run scripts/skillcheck.go -goimports-version {{.GOIMPORTS_VERSION}}
 
   screenshots:
-    desc: Render screenshots of the examples with scripts/screenshots.sh
+    desc: Render screenshots of the examples into $SCREENSHOTS_DIR or .screenshots/ (flags after --, see -- --help)
     cmds:
       - |
         if [ ! -f scripts/screenshots.sh ] || [ ! -d _examples ]; then
