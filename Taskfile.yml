@@ -1,20 +1,92 @@
-version: 3
+version: "3"
+
+vars:
+  # .golangci-lint-version is the one place for the golangci-lint version:
+  # golangci-lint-action reads the same file in CI.
+  GOLANGCI_LINT_VERSION:
+    sh: cat .golangci-lint-version
+  GOVULNCHECK_VERSION: v1.11.0
+  GOIMPORTS_VERSION: v0.54.0
+
+  BIN_DIR: "{{.ROOT_DIR}}/.bin"
+  GOLANGCI_LINT: "{{.BIN_DIR}}/golangci-lint-{{.GOLANGCI_LINT_VERSION}}{{exeExt}}"
+  # Empty while the module has no packages; the Go tasks then skip.
+  GO_PACKAGES:
+    sh: go list -e ./... 2>/dev/null
 
 tasks:
-  lint:
+  default:
     cmds:
-      - golangci-lint run
-
-  fmt:
-    cmds:
-      - golangci-lint run --fix
+      - task --list
 
   test:
-    desc: Run tests with race detection
+    desc: Run all tests with the race detector
     env:
       CGO_ENABLED: 1
     cmds:
-      - go test -race ./...
+      - '{{if .GO_PACKAGES}}go test -race {{.CLI_ARGS}} ./...{{else}}echo "No Go packages yet, nothing to test."{{end}}'
+
+  update-snapshots:
+    desc: Rewrite the golden files from the current output (review the diff before committing)
+    cmds:
+      - '{{if .GO_PACKAGES}}go test ./... -update{{else}}echo "No Go packages yet, nothing to update."{{end}}'
+
+  lint:
+    desc: Run golangci-lint at the version in .golangci-lint-version
+    deps: [install:golangci-lint]
+    cmds:
+      - '{{if .GO_PACKAGES}}"{{.GOLANGCI_LINT}}" run{{else}}echo "No Go packages yet, nothing to lint."{{end}}'
+
+  fmt:
+    desc: Format the code and apply lint autofixes
+    deps: [install:golangci-lint]
+    cmds:
+      - '{{if .GO_PACKAGES}}"{{.GOLANGCI_LINT}}" fmt && "{{.GOLANGCI_LINT}}" run --fix{{else}}echo "No Go packages yet, nothing to format."{{end}}'
+
+  vuln:
+    desc: Check dependencies and code for known vulnerabilities with govulncheck
+    cmds:
+      - '{{if .GO_PACKAGES}}go run golang.org/x/vuln/cmd/govulncheck@{{.GOVULNCHECK_VERSION}} ./...{{else}}echo "No Go packages yet, nothing to check."{{end}}'
+
+  examples:
+    desc: Build every example and run the non-interactive ones in static mode
+    cmds:
+      - bash scripts/examples.sh
+
+  api-diff:
+    desc: Compare the exported API of the root package with testdata/api/pterm.txt
+    cmds:
+      - bash scripts/api-diff.sh
+
+  api-update:
+    desc: Rewrite the API baseline testdata/api/pterm.txt after an intended API change
+    cmds:
+      - bash scripts/api-diff.sh --update
+
+  skills:
+    desc: Validate skill frontmatter and compile the Go code blocks in skills/
+    cmds:
+      - go run scripts/skillcheck.go -goimports-version {{.GOIMPORTS_VERSION}}
+
+  screenshots:
+    desc: Render screenshots of the examples with scripts/screenshots.sh
+    cmds:
+      - |
+        if [ ! -f scripts/screenshots.sh ] || [ ! -d _examples ]; then
+          echo "scripts/screenshots.sh or _examples/ is missing, no screenshots to render."
+          exit 0
+        fi
+        bash scripts/screenshots.sh {{.CLI_ARGS}}
+
+  install:golangci-lint:
+    internal: true
+    status:
+      - test -x "{{.GOLANGCI_LINT}}"
+    cmds:
+      - go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@{{.GOLANGCI_LINT_VERSION}}
+      - mv "{{.BIN_DIR}}/golangci-lint{{exeExt}}" "{{.GOLANGCI_LINT}}"
+    env:
+      GOBIN: "{{.BIN_DIR}}"
 
   animations:
     desc: Render and publish example animations with VHS
