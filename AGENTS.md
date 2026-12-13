@@ -50,7 +50,7 @@ internal/
   prompt/         generic prompt loop
   fuzzy/          matcher for Select
   chart/          scaling math
-  vttest/         test harness: virtual terminal, fake clock, golden files
+  vttest/         test harness: virtual terminal, golden files (time comes from testing/synctest)
 _examples/        one folder per printer, plus gallery and demo
 skills/           public agent skills, installable by users
 .agents/skills/   internal agent skills for working on this repo

@@ -90,7 +90,7 @@ Every Go file in this repo follows these rules. They distill Effective Go, the G
 47. Table-driven subtests with `t.Run`. No assertion libraries.
 48. Failure messages name the input and put got before want: `t.Errorf("Wrap(%q, %d) = %q; want %q", in, w, got, want)`.
 49. Golden files update with `task update-snapshots` or, for one package, `go test ./some/pkg -update`. Both are ignored when `CI` is set. Read the golden diff before committing it.
-50. Tests never sleep and never read the wall clock. Use the fake clock of the test harness.
+50. Tests never read the wall clock and never sleep outside a `testing/synctest` bubble. Inside one, time is fake, so a sleep there costs nothing and is fine.
 
 ## PTerm deviations
 
@@ -118,4 +118,4 @@ Run every check on every Go diff. The rules in parentheses hold the detail.
 11. Display width computed from bytes or runes instead of through `internal/layout`.
 12. A printer that branches on the output mode (interactive or static, color level, glyph set) itself instead of leaving that to `internal/screen` and the styling layer.
 13. A raw color or glyph literal in a printer instead of a theme tone or the glyph set.
-14. Sleeping or wall-clock time in tests. (R50)
+14. Wall-clock time in tests, or a sleep outside a `testing/synctest` bubble. (R50)
