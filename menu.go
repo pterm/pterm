@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/pterm/pterm/internal/chart"
 	"github.com/pterm/pterm/internal/fuzzy"
 	"github.com/pterm/pterm/internal/input"
 	"github.com/pterm/pterm/internal/layout"
@@ -592,7 +593,7 @@ func (m *menu) count() string {
 
 	matched := ""
 	if m.filtering && !m.query.Empty() {
-		matched = thousands(len(m.matches)) + " of " + thousands(total)
+		matched = chart.Thousands(int64(len(m.matches))) + " of " + chart.Thousands(int64(total))
 	}
 
 	if !m.multi {
@@ -600,10 +601,10 @@ func (m *menu) count() string {
 	}
 
 	if matched == "" {
-		return thousands(m.nticked) + " of " + thousands(total) + " selected"
+		return chart.Thousands(int64(m.nticked)) + " of " + chart.Thousands(int64(total)) + " selected"
 	}
 
-	return joinItems(m.c.WithWidth(0), []string{matched, thousands(m.nticked) + " selected"})
+	return joinItems(m.c.WithWidth(0), []string{matched, chart.Thousands(int64(m.nticked)) + " selected"})
 }
 
 // fit returns the lines the list of options may take and whether the key
@@ -713,7 +714,7 @@ func (m *menu) rows(avail, lines int) []string {
 	var out []string
 
 	if above {
-		out = append(out, indent+c.Sprint(ToneFaint, c.Glyph(GlyphEllipsis)+" "+thousands(from)+" more"))
+		out = append(out, indent+c.Sprint(ToneFaint, c.Glyph(GlyphEllipsis)+" "+chart.Thousands(int64(from))+" more"))
 	}
 
 	query := m.query.Text()
@@ -753,7 +754,7 @@ func (m *menu) rows(avail, lines int) []string {
 	}
 
 	if below {
-		out = append(out, indent+c.Sprint(ToneFaint, c.Glyph(GlyphEllipsis)+" "+thousands(len(m.matches)-to)+" more"))
+		out = append(out, indent+c.Sprint(ToneFaint, c.Glyph(GlyphEllipsis)+" "+chart.Thousands(int64(len(m.matches)-to))+" more"))
 	}
 
 	return out

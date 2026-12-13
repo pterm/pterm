@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/pterm/pterm/internal/chart"
 	"github.com/pterm/pterm/internal/prompt"
 	"github.com/pterm/pterm/internal/screen"
 )
@@ -371,7 +372,7 @@ func tickedAnswer(c Canvas, src *source, question string, ticked []int, hint str
 	if width := c.Width(); width > 0 {
 		used := c.Cells(questionMark(c)) + c.Cells(joinGap(question, answer, hint))
 		if used > width {
-			answer = thousands(len(ticked)) + " of " + thousands(src.n) + " selected"
+			answer = chart.Thousands(int64(len(ticked))) + " of " + chart.Thousands(int64(src.n)) + " selected"
 		}
 	}
 

@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/pterm/pterm/internal/chart"
 )
 
 // Inspect prints v on the default output with the printer that fits its
@@ -559,18 +561,7 @@ func (i *inspector) nodes(entries []entry) []Node {
 
 // moreText says how many entries were left out.
 func (i *inspector) moreText(n int) string {
-	return i.c.Glyph(GlyphEllipsis) + " " + thousands(n) + " more"
-}
-
-// thousands returns n with a comma between groups of three digits.
-func thousands(n int) string {
-	s := strconv.Itoa(n)
-
-	for k := len(s) - 3; k > 0; k -= 3 {
-		s = s[:k] + "," + s[k:]
-	}
-
-	return s
+	return i.c.Glyph(GlyphEllipsis) + " " + chart.Thousands(int64(n)) + " more"
 }
 
 // A mapEntry is a key of a map and its value. A map hands out its entries
