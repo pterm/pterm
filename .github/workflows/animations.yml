@@ -55,6 +55,16 @@ jobs:
         with:
           version: ${{ env.TASK_VERSION }}
 
+      # rsvg-convert turns the SVG screens into PNGs; the fonts are the ones
+      # scripts/screenshots.sh draws with. vhs and ttyd are not installed, so
+      # the script skips the GIFs and renders PNGs of the final screens only.
+      - name: Install renderer
+        if: steps.inputs.outputs.ready == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            librsvg2-bin fonts-dejavu-core fonts-noto-cjk fonts-noto-color-emoji
+
       - name: Render screenshots
         if: steps.inputs.outputs.ready == 'true'
         run: task screenshots
