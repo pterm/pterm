@@ -788,28 +788,6 @@ func TestProgressTaskbar(t *testing.T) {
 			}
 		})
 	}
-
-	for env, want := range map[string]bool{
-		"WT_SESSION=1":           true,
-		"ConEmuANSI=ON":          true,
-		"ConEmuANSI=OFF":         false,
-		"TERM_PROGRAM=ghostty":   true,
-		"TERM_PROGRAM=iTerm.app": false,
-		"":                       false,
-	} {
-		key, value, _ := strings.Cut(env, "=")
-		lookup := func(k string) (string, bool) {
-			if k != key {
-				return "", false
-			}
-
-			return value, true
-		}
-
-		if got := taskbarProgress(lookup); got != want {
-			t.Errorf("taskbarProgress(%s) = %t; want %t", env, got, want)
-		}
-	}
 }
 
 // Every ending leaves no goroutine behind, which the leak check of the

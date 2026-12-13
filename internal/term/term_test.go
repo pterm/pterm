@@ -270,3 +270,20 @@ func TestSameTerminalNonFile(t *testing.T) {
 		t.Errorf("SameTerminal(nil, nil) = true; want false")
 	}
 }
+
+func TestTaskbarProgress(t *testing.T) {
+	for env, want := range map[string]bool{
+		"WT_SESSION=1":           true,
+		"ConEmuANSI=ON":          true,
+		"ConEmuANSI=OFF":         false,
+		"TERM_PROGRAM=ghostty":   true,
+		"TERM_PROGRAM=iTerm.app": false,
+		"":                       false,
+	} {
+		key, value, _ := strings.Cut(env, "=")
+
+		if got := TaskbarProgress(mapEnv(map[string]string{key: value})); got != want {
+			t.Errorf("TaskbarProgress(%s) = %t; want %t", env, got, want)
+		}
+	}
+}

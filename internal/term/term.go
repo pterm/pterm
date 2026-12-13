@@ -102,6 +102,18 @@ func Detect(w io.Writer, in io.Reader, env Env) Capabilities {
 	return decide(inspect(w), isTerminal(in), env)
 }
 
+// TaskbarProgress reports whether the terminal shows OSC 9;4 as progress
+// on its tab or taskbar: Windows Terminal, which sets WT_SESSION, ConEmu,
+// which sets ConEmuANSI, and Ghostty. Other terminals must not get the
+// sequence, because some of them take OSC 9 for a desktop notification.
+func TaskbarProgress(env Env) bool {
+	if env.get("WT_SESSION") != "" || env.get("ConEmuANSI") == "ON" {
+		return true
+	}
+
+	return env.get("TERM_PROGRAM") == "ghostty"
+}
+
 // IsTerminal reports whether v, a writer or a reader, is a terminal.
 func IsTerminal(v any) bool {
 	return isTerminal(v)

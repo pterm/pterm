@@ -511,7 +511,7 @@ func (b *barState) show(l *liveLine) {
 	b.sampled = l.start
 	b.group = &l.t.shared.bars
 
-	if b.taskbar = taskbarProgress(l.t.set.env()); b.taskbar {
+	if b.taskbar = term.TaskbarProgress(l.t.set.env()); b.taskbar {
 		l.region.SetProgress(b.taskbarPercent())
 	}
 }
@@ -1056,22 +1056,4 @@ func (b *barState) taskbarPercent() int {
 	}
 
 	return b.percent()
-}
-
-// taskbarProgress reports whether the terminal shows OSC 9;4 as progress
-// on its tab or taskbar: Windows Terminal, which sets WT_SESSION, ConEmu,
-// which sets ConEmuANSI, and Ghostty. Other terminals do not get the
-// sequence, because some of them take OSC 9 for a desktop notification.
-func taskbarProgress(env term.Env) bool {
-	if v, _ := env("WT_SESSION"); v != "" {
-		return true
-	}
-
-	if v, _ := env("ConEmuANSI"); v == "ON" {
-		return true
-	}
-
-	v, _ := env("TERM_PROGRAM")
-
-	return v == "ghostty"
 }
