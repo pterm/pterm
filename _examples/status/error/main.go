@@ -1,7 +1,8 @@
-// Command error shows the error block of PTerm.
+// Command error shows the error block, with a hint and the errors it wraps.
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
@@ -19,7 +20,7 @@ func main() {
 	pterm.Println()
 
 	// The hint can travel with the error from where the cause is known.
-	err = pterm.ErrorWithHint(fmt.Errorf("port 8080 is already in use"), "Stop the other process or pass --port")
+	err = pterm.ErrorWithHint(errors.New("port 8080 is already in use"), "Stop the other process or pass --port")
 	pterm.Error.WithTitle("Could not start").Println(err)
 
 	pterm.Println()

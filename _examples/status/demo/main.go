@@ -1,4 +1,5 @@
-// Command demo shows the status lines of PTerm.
+// Command demo shows the ready-made status lines: info, success, warning
+// and debug.
 package main
 
 import "github.com/pterm/pterm"
