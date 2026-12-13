@@ -1,0 +1,97 @@
+name: Release
+
+# The owner creates and pushes the vX.Y.Z tag by hand. This workflow only
+# drafts the GitHub release for it; publishing the draft stays manual.
+on:
+  push:
+    tags:
+      - "v*"
+
+concurrency:
+  group: release-${{ github.ref }}
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  draft:
+    name: Draft release
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Resolve the tagged commit
+        id: commit
+        run: |
+          sha="$(gh api "repos/$REPO/commits/$TAG" --jq .sha)"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Tag $TAG points at $sha."
+
+      # The tagged commit must have a successful ci.yml run. A run that is
+      # still going is waited for, up to 50 minutes.
+      - name: Verify CI passed for the tagged commit
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          for attempt in $(seq 1 100); do
+            runs="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA&per_page=100" \
+              --jq '.workflow_runs[] | "\(.status) \(.conclusion)"')"
+
+            if grep -qx 'completed success' <<< "$runs"; then
+              echo "CI passed for $SHA."
+              exit 0
+            fi
+
+            # A run for a commit pushed together with its tag can take a
+            # moment to show up, so an empty list gets two minutes.
+            pending="$(grep -cvE '^(completed |$)' <<< "$runs" || true)"
+            if (( pending == 0 )) && { [[ -n "$runs" ]] || (( attempt > 4 )); }; then
+              echo "::error::No successful CI run for $SHA. Runs found: ${runs:-none}"
+              exit 1
+            fi
+
+            echo "CI is still running for $SHA (check $attempt), waiting."
+            sleep 30
+          done
+
+          echo "::error::CI for $SHA did not finish in time."
+          exit 1
+
+      - name: Create the draft release
+        run: |
+          if gh release view "$TAG" --repo "$REPO" > /dev/null 2>&1; then
+            echo "A release for $TAG exists already, leaving it alone."
+            exit 0
+          fi
+
+          flags=(--draft --generate-notes --verify-tag --title "$TAG")
+          if [[ "$TAG" == *-* ]]; then
+            flags+=(--prerelease)
+          fi
+
+          gh release create "$TAG" --repo "$REPO" "${flags[@]}"
+
+      - name: Summary
+        if: always()
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+          STATUS: ${{ job.status }}
+          SERVER: ${{ github.server_url }}
+        run: |
+          {
+            echo "### Release $TAG"
+            echo
+            echo "Commit \`$SHA\`: $STATUS."
+            if [[ "$STATUS" == "success" ]]; then
+              echo "Review and publish the draft: $SERVER/$REPO/releases"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
