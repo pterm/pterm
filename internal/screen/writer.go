@@ -141,7 +141,7 @@ func (w *Writer) dest() io.Writer {
 func (w *Writer) screen() *screen {
 	w.once.Do(func() {
 		if w.s == nil {
-			w.s = &screen{out: io.Discard}
+			w.s = newScreen(nil, io.Discard)
 		}
 	})
 

@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"testing"
 	"testing/synctest"
+	"time"
 )
 
 // recordRaise replaces the function that sends a signal to the process and
@@ -405,4 +406,116 @@ func TestNoReraiseWithSeveralWriters(t *testing.T) {
 			})
 		})
 	}
+}
+
+// stalled is a terminal that stops taking output while its gate is shut,
+// like one behind a dead connection.
+type stalled struct {
+	*vt
+
+	gate chan struct{}
+}
+
+func (s *stalled) Write(p []byte) (int, error) {
+	<-s.gate
+
+	return s.vt.Write(p)
+}
+
+// A terminal that takes no output must not keep a signal from ending the
+// program. The cleanup gets a limited time and finishes later, when the
+// terminal takes output again.
+func TestInterruptWithStalledTerminal(t *testing.T) {
+	raised := recordRaise(t)
+
+	synctest.Test(t, func(t *testing.T) {
+		v := newVT(40, 10)
+		gate := make(chan struct{})
+		close(gate)
+
+		dest := &stalled{vt: v, gate: gate}
+		w := NewWriter(dest, v.config())
+
+		r := w.Open(Options{})
+		r.Set(Text("spin"))
+
+		// The write stays inside the terminal and keeps the screen busy.
+		dest.gate = make(chan struct{})
+
+		go fmt.Fprintln(w, "log")
+
+		synctest.Wait()
+
+		start := time.Now()
+
+		Interrupt(os.Interrupt)
+
+		if got := time.Since(start); got != interruptGrace {
+			t.Errorf("Interrupt with a stalled terminal returned after %v; want %v", got, interruptGrace)
+		}
+
+		if got, want := raised(), []os.Signal{os.Interrupt}; !slices.Equal(got, want) {
+			t.Errorf("signals passed on = %v; want %v", got, want)
+		}
+
+		close(dest.gate)
+		synctest.Wait()
+
+		if got, want := v.text(), "log\nspin"; got != want {
+			t.Errorf("text after the terminal took output again = %q; want %q", got, want)
+		}
+
+		if v.cursorHidden() {
+			t.Error("cursor is hidden after the terminal took output again; want visible")
+		}
+
+		if watching() || openScreens() != 0 {
+			t.Errorf("after the late cleanup: handler installed = %v, screens with regions = %d; want false, 0", watching(), openScreens())
+		}
+	})
+}
+
+// A callback that does not return must not keep a signal from ending the
+// program either.
+func TestInterruptWithBlockingCallback(t *testing.T) {
+	raised := recordRaise(t)
+
+	synctest.Test(t, func(t *testing.T) {
+		v := newVT(40, 10)
+		w := NewWriter(v, v.config())
+
+		release := make(chan struct{})
+
+		r := w.Open(Options{OnInterrupt: func() { <-release }})
+		r.Set(Text("prompt"))
+
+		start := time.Now()
+
+		Interrupt(syscall.SIGTERM)
+
+		if got := time.Since(start); got != interruptGrace {
+			t.Errorf("Interrupt with a blocking callback returned after %v; want %v", got, interruptGrace)
+		}
+
+		if got, want := raised(), []os.Signal{syscall.SIGTERM}; !slices.Equal(got, want) {
+			t.Errorf("signals passed on = %v; want %v", got, want)
+		}
+
+		// The region is still open, so a handler is still needed.
+		if !watching() {
+			t.Error("no signal handler is installed while the region of the blocking callback is open")
+		}
+
+		close(release)
+		synctest.Wait()
+
+		if got, want := v.text(), "prompt"; got != want {
+			t.Errorf("text after the callback returned = %q; want %q", got, want)
+		}
+
+		if v.cursorHidden() || watching() || openScreens() != 0 {
+			t.Errorf("after the callback returned: cursor hidden = %v, handler installed = %v, screens with regions = %d; want false, false, 0",
+				v.cursorHidden(), watching(), openScreens())
+		}
+	})
 }

@@ -31,8 +31,8 @@ var registry struct {
 // what the engine has drawn below the scrolling output. All writers of one
 // terminal hold the same screen.
 //
-// Every entry point locks mu and defers unlock, also around code that runs
-// caller-supplied views, so a panic in a view leaves the screen usable.
+// Every entry point takes the lock and defers unlock, also around code that
+// runs caller-supplied views, so a panic in a view leaves the screen usable.
 type screen struct {
 	// key and out belong to the writer that created the screen.
 	key any
@@ -42,7 +42,11 @@ type screen struct {
 	// guards it.
 	holds int
 
-	mu sync.Mutex
+	// sem is the lock of the screen: a value in it means locked. It guards
+	// the fields below. It is a channel and no mutex because a goroutine
+	// that waits for a channel counts as blocked for testing/synctest,
+	// which lets the tests of a stalled terminal run on a fake clock.
+	sem chan struct{}
 
 	// regions are the open regions in creation order, nlive of them live.
 	regions []*Region
@@ -136,16 +140,25 @@ func screenFor(out io.Writer, key any, same func(a, b io.Writer) bool) *screen {
 		return found
 	}
 
-	s := &screen{key: key, out: out}
+	s := newScreen(key, out)
 	registry.known = append(registry.known, weak.Make(s))
 
 	return s
 }
 
+func newScreen(key any, out io.Writer) *screen {
+	return &screen{key: key, out: out, sem: make(chan struct{}, 1)}
+}
+
+// lock takes the lock of the screen.
+func (s *screen) lock() {
+	s.sem <- struct{}{}
+}
+
 // enter returns the screen of w, locked. The caller unlocks it.
 func (w *Writer) enter() *screen {
 	s := w.screen()
-	s.mu.Lock()
+	s.lock()
 
 	return s
 }
@@ -179,7 +192,7 @@ func (s *screen) unlock() {
 	after := s.after
 	s.after = nil
 
-	s.mu.Unlock()
+	<-s.sem
 
 	for _, f := range after {
 		f()
@@ -189,8 +202,9 @@ func (s *screen) unlock() {
 // unlocked runs f without the lock. The caller holds the lock before and
 // after, also when f panics.
 func (s *screen) unlocked(f func()) {
-	s.mu.Unlock()
-	defer s.mu.Lock()
+	<-s.sem
+
+	defer s.lock()
 
 	f()
 }
@@ -623,7 +637,7 @@ func (s *screen) schedule(wait time.Duration) {
 
 // tick runs a scheduled content frame.
 func (s *screen) tick(ft *frameTimer) {
-	s.mu.Lock()
+	s.lock()
 	defer s.unlock()
 
 	if s.timer != ft {
@@ -669,7 +683,7 @@ func (s *screen) watchSize(w *Writer) {
 
 // resized reacts to a new terminal size.
 func (s *screen) resized() {
-	s.mu.Lock()
+	s.lock()
 	defer s.unlock()
 
 	if s.lw == nil {

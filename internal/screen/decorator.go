@@ -64,7 +64,7 @@ func (w *Writer) Push(d Decorator) (pop func()) {
 func (s *screen) pop(w *Writer, dec *decoration) {
 	defer s.release()
 
-	s.mu.Lock()
+	s.lock()
 	defer s.unlock()
 
 	if len(s.decos) == 1 && s.lw == nil && len(s.pending) > 0 {
