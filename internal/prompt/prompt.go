@@ -16,7 +16,6 @@ import (
 	"os/signal"
 	"sync"
 	"syscall"
-	"time"
 
 	"github.com/pterm/pterm/internal/input"
 	"github.com/pterm/pterm/internal/screen"
@@ -109,10 +108,6 @@ const (
 	pasteOff = "\x1b[?2004l"
 )
 
-// reraiseGrace is how long Run waits for a signal it passed on to end the
-// process before it returns to a program that survives it.
-const reraiseGrace = 250 * time.Millisecond
-
 // interrupt passes a signal on to the process. Tests replace it.
 var interrupt = screen.Interrupt
 
@@ -143,8 +138,10 @@ type run struct {
 
 	// hangup is set when SIGHUP arrived, and outside when the screen
 	// reported SIGINT or SIGTERM, which it passes on by itself. Both are
-	// set whatever decided the ending.
+	// set whatever decided the ending. handled is closed when the screen
+	// is done with the signal it reported.
 	hangup, outside bool
+	handled         <-chan struct{}
 
 	// queue holds the keys that the listener read and the model has not
 	// handled, oldest first.
@@ -209,8 +206,8 @@ type run struct {
 // and SIGHUP through a handler of Run; the prompt ends as [Interrupted]
 // with its terminal restored, and the signal is passed on as for Ctrl+C,
 // also when a key ended the prompt in the same moment. Run returns only if
-// the process survives the signal, after a grace of a quarter of a second
-// in which the signal ends a process that has no handler for it. A signal
+// the process survives the signal, once the screen has passed it on and
+// given it the time to end a process that has no handler for it. A signal
 // that cannot be caught, such as SIGKILL, leaves the terminal as it is.
 func Run(ctx context.Context, cfg Config, m Model) Ending {
 	return newRun(cfg, m).loop(ctx)
@@ -318,18 +315,24 @@ func (r *run) loop(ctx context.Context) Ending {
 	return ending
 }
 
-// passOn passes the signals on that reached the prompt, with cfg.Reraise.
-// Nobody has seen a signal for Ctrl+C, which arrived as a key, or for
-// SIGHUP, which only Run handled. The screen passes SIGINT and SIGTERM
-// from outside on by itself.
+// passOn passes the signals on that reached the prompt, with cfg.Reraise,
+// and returns when they are delivered. Nobody has seen a signal for
+// Ctrl+C, which arrived as a key, or for SIGHUP, which only Run handled.
+// The screen passes SIGINT and SIGTERM from outside on by itself; Run
+// waits until it has, or a program without a handler for the signal would
+// go on and could exit with status 0 first.
 func (r *run) passOn() {
+	r.mu.Lock()
+	ctrlC, hangup, handled := r.ctrlC, r.hangup, r.handled
+	r.mu.Unlock()
+
+	if handled != nil {
+		<-handled
+	}
+
 	if !r.cfg.Reraise {
 		return
 	}
-
-	r.mu.Lock()
-	ctrlC, hangup, outside := r.ctrlC, r.hangup, r.outside
-	r.mu.Unlock()
 
 	if hangup {
 		interrupt(syscall.SIGHUP)
@@ -337,13 +340,6 @@ func (r *run) passOn() {
 
 	if ctrlC {
 		interrupt(os.Interrupt)
-	}
-
-	if hangup || ctrlC || outside {
-		// The signal ends the process on another thread. Returning at once
-		// would let the program run on and exit with status 0 first.
-		timer := time.NewTimer(reraiseGrace)
-		<-timer.C
 	}
 }
 
@@ -631,7 +627,7 @@ func (r *run) close() {
 // echo off again after the screen switched it on.
 func (r *run) interrupted() {
 	r.mu.Lock()
-	r.outside = true
+	r.outside, r.handled = true, screen.Interrupting()
 	r.decide(Interrupted)
 	r.mu.Unlock()
 

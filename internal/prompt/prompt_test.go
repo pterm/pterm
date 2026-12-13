@@ -438,9 +438,7 @@ func TestRunEndsWhileKeyRuns(t *testing.T) {
 				<-m.checking
 
 				tt.end(r, vt, cancel)
-
-				// Run gives a signal it passed on time to end the process.
-				synctest.Sleep(time.Second)
+				synctest.Wait()
 
 				select {
 				case got := <-done:
@@ -817,5 +815,32 @@ func TestRunModelPanics(t *testing.T) {
 		if got := Run(context.Background(), cfg, next); got != Answered || next.text != "b" {
 			t.Errorf("Run after the panic = %v with %q; want %v with b", got, next.text, Answered)
 		}
+	})
+}
+
+func TestRunWaitsForTheScreenToPassTheSignalOn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRun(Config{Reraise: true}, &field{})
+
+		handled := make(chan struct{})
+		r.outside, r.handled = true, handled
+
+		returned := make(chan struct{})
+
+		go func() {
+			r.passOn()
+			close(returned)
+		}()
+
+		synctest.Wait()
+
+		select {
+		case <-returned:
+			t.Fatal("Run returned before the screen passed SIGINT or SIGTERM on")
+		default:
+		}
+
+		close(handled)
+		<-returned
 	})
 }
