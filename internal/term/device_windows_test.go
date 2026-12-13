@@ -100,6 +100,34 @@ func TestOtherPipesAreNoTerminal(t *testing.T) {
 	}
 }
 
+func TestSameTerminalPty(t *testing.T) {
+	name := msysPipeName("to")
+	first := newPipe(t, name)
+	second := newPipe(t, name)
+	other := newPipe(t, msysPipeName("to"))
+	plainName := "pterm-test-" + randomID()
+	plain := newPipe(t, plainName)
+	plainAgain := newPipe(t, plainName)
+
+	tests := []struct {
+		name string
+		a, b *os.File
+		want bool
+	}{
+		{"pty and itself", first, first, true},
+		{"two handles of one pty", first, second, true},
+		{"two ptys", first, other, false},
+		{"pty and plain pipe", first, plain, false},
+		{"two handles of a plain pipe", plain, plainAgain, false},
+	}
+
+	for _, tt := range tests {
+		if got := SameTerminal(tt.a, tt.b); got != tt.want {
+			t.Errorf("SameTerminal(%s) = %v; want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
 // The test process may run without a console, as it does on most CI runners.
 func TestConsole(t *testing.T) {
 	path := windows.StringToUTF16Ptr("CONOUT$")
@@ -120,6 +148,14 @@ func TestConsole(t *testing.T) {
 
 	if again := Detect(f, f, mapEnv(nil)); again.VT != got.VT {
 		t.Errorf("Detect(CONOUT$).VT = %v, then %v; want the same answer", got.VT, again.VT)
+	}
+
+	// The console size only changes by hand, so this covers starting and
+	// stopping the poll; TestPollSize covers what it reports.
+	WatchSize(f, mapEnv(nil)).Stop()
+
+	if !SameTerminal(f, f) {
+		t.Errorf("SameTerminal(CONOUT$, CONOUT$) = false; want true")
 	}
 
 	if got.Size.Width <= 0 || got.Size.Height <= 0 {

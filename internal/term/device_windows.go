@@ -55,13 +55,49 @@ func isTerminal(v any) bool {
 	return ok
 }
 
+func sameTerminal(a, b io.Writer) bool {
+	idA, ok := terminalID(a)
+	if !ok {
+		return false
+	}
+
+	idB, ok := terminalID(b)
+
+	return ok && idA == idB
+}
+
+// terminalID names the terminal behind v: the pipe name of a Cygwin or MSYS2
+// pty, or "console" for a console, because a process has at most one.
+func terminalID(v any) (string, bool) {
+	var (
+		id string
+		ok bool
+	)
+
+	withFD(v, func(fd uintptr) {
+		h := windows.Handle(fd)
+
+		var mode uint32
+		if windows.GetConsoleMode(h, &mode) == nil {
+			id, ok = "console", true
+
+			return
+		}
+
+		id, ok = ptyName(h)
+	})
+
+	return id, ok
+}
+
 // vtConsoles maps a console handle to a func() bool that enables virtual
 // terminal processing once and reports whether the console has it.
 var vtConsoles sync.Map
 
 // enableVT turns on virtual terminal processing for the console behind h and
-// reports whether it is on. It fails on consoles older than Windows 10 and
-// on consoles set to legacy mode, which cannot interpret escape sequences.
+// reports whether it is on. It reports false for consoles older than
+// Windows 10 and for consoles set to legacy mode, which cannot interpret
+// escape sequences.
 func enableVT(h windows.Handle) bool {
 	enable, _ := vtConsoles.LoadOrStore(h, sync.OnceValue(func() bool {
 		var mode uint32
