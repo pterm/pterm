@@ -62,7 +62,9 @@ func (s Stack) WithGap(gap int) Stack {
 // Each operand keeps its shape and is placed by itself, as one block: a
 // logo and a line under it are both centered, and so is a table under a
 // heading. To move several operands as one block, stack them first:
-// NewStack(NewStack(a, b)).WithAlign(AlignCenter). [Stack.WithEachLine]
+// NewStack(NewStack(a, b)).WithAlign(AlignCenter). An operand that is
+// an aligned stack itself keeps its own alignment inside that block.
+// [Stack.WithEachLine]
 // places every line by itself instead. On an output of unknown width
 // nothing moves.
 //
@@ -238,6 +240,16 @@ func stackedEach(c Canvas, content []any, gap int, fixed bool, place func(text s
 
 	for _, v := range content {
 		text := block(c, v)
+
+		// An operand that aligns its own content would use the whole width
+		// for that, and placing the result would move it a second time. It
+		// is laid out at the width of its content instead, and then placed
+		// as one block.
+		if a, ok := v.(aligner); ok && place != nil {
+			if natural := c.Cells(block(c, a.unaligned())); natural > 0 && natural < c.Width() {
+				text = block(c.WithWidth(natural), v)
+			}
+		}
 
 		if _, viewer := viewerOf(v); viewer && text == "" {
 			continue

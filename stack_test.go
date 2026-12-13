@@ -62,6 +62,16 @@ func TestStackLayout(t *testing.T) {
 		{"each operand right-aligned by itself", NewStack("ab", "abcd").WithAlign(AlignRight), 10, "        ab\n      abcd"},
 		{"an operand keeps its shape", NewStack("ab\nabcd", "x").WithAlign(AlignCenter), 10, "   ab\n   abcd\n    x"},
 		{"a nested stack moves as one block", NewStack(NewStack("ab", "abcd")).WithAlign(AlignCenter), 10, "   ab\n   abcd"},
+		{
+			"a centered stack in a centered stack moves once",
+			NewStack(NewStack("ab", "abcd").WithAlign(AlignCenter)).WithAlign(AlignCenter), 10,
+			"    ab\n   abcd",
+		},
+		{
+			"a right-aligned stack in a centered stack keeps its own alignment",
+			NewStack(NewStack("ab", "abcd").WithAlign(AlignRight), "x").WithAlign(AlignCenter), 10,
+			"     ab\n   abcd\n    x",
+		},
 		{"centered line by line", NewStack("ab\nabcd").WithAlign(AlignCenter).WithEachLine(true), 10, "    ab\n   abcd"},
 		{"right-aligned line by line", NewStack("ab\n\nabcd").WithAlign(AlignRight).WithEachLine(true), 10, "        ab\n\n      abcd"},
 		{"an odd space goes to the right", NewStack("ab").WithAlign(AlignCenter), 5, " ab"},
