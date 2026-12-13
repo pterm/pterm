@@ -3,20 +3,10 @@ package pterm
 import (
 	"context"
 	"fmt"
-	"io"
 	"strings"
 	"sync"
 
 	"github.com/pterm/pterm/internal/screen"
-)
-
-// The sequences that enter and leave the alternate screen of the terminal.
-// Entering saves the cursor and starts with an empty screen, with the
-// cursor at the top; leaving brings back the screen and the cursor as they
-// were.
-const (
-	altScreenEnter = "\x1b[?1049h\x1b[H"
-	altScreenLeave = "\x1b[?1049l"
 )
 
 // An Area is a region of the terminal whose content you replace as often as
@@ -51,8 +41,11 @@ func NewArea() Area {
 // WithFullscreen returns a copy of the area that takes over the whole
 // terminal on the alternate screen when on is true. The previous terminal
 // content comes back when the area stops, and the area leaves nothing.
-// Where nothing can be redrawn there is no alternate screen, and Stop
-// prints the last content like that of any area. The default is false.
+// While it runs, other live printers on the terminal are not drawn, and
+// what is printed meanwhile, the final lines of other live printers
+// included, waits; it appears in order when the area stops. Where nothing
+// can be redrawn there is no alternate screen, and Stop prints the last
+// content like that of any area. The default is false.
 func (a Area) WithFullscreen(on bool) Area {
 	a.fullscreen = on
 
@@ -161,11 +154,8 @@ type liveArea struct {
 	// place is where the area stands in the rhythm of an open flow.
 	place railPlace
 
-	// alt is the terminal while the area is on its alternate screen, nil
-	// otherwise. gone is closed when the goroutine that leaves the
-	// alternate screen has returned.
-	alt  io.Writer
-	gone chan struct{}
+	// fullscreen says that the area is on the alternate screen.
+	fullscreen bool
 
 	mu sync.Mutex
 
@@ -200,32 +190,24 @@ func (a Area) open() *liveArea {
 	}
 
 	la := &liveArea{
-		cfg:  a,
-		t:    t,
-		c:    t.canvas(),
-		done: make(chan struct{}),
+		cfg:        a,
+		t:          t,
+		c:          t.canvas(),
+		fullscreen: a.fullscreen && t.live,
+		done:       make(chan struct{}),
 	}
 
 	t.shared.live.Add(1)
 
-	if t.live && a.fullscreen {
-		la.alt = t.set.writer(live)
-		la.gone = make(chan struct{})
-
-		// The region is drawn where the cursor stands, which is the top
-		// of the alternate screen. The sequence moves no row the screen
-		// counts, so it goes to the terminal directly.
-		la.write(altScreenEnter)
-	}
-
 	// A signal stops the area like Stop does: the last content stays, also
-	// one that no frame showed yet, and the alternate screen goes.
-	opts := screen.Options{OnInterrupt: func() {
+	// one that no frame showed yet, and the alternate screen goes. The
+	// screen enters and leaves the alternate screen with the region.
+	opts := screen.Options{Fullscreen: la.fullscreen, OnInterrupt: func() {
 		la.interrupted()
 		t.shared.interrupted()
 	}}
 
-	if la.alt != nil {
+	if la.fullscreen {
 		la.region = t.sw.Open(opts)
 	} else {
 		// On the rail of a flow the area is a block.
@@ -235,10 +217,6 @@ func (a Area) open() *liveArea {
 
 	if t.live {
 		la.region.SetFunc(la.view)
-	}
-
-	if la.alt != nil {
-		go la.leaveAlt()
 	}
 
 	return la
@@ -264,27 +242,6 @@ func (la *liveArea) watch(ctx context.Context) *liveArea {
 	la.mu.Unlock()
 
 	return la
-}
-
-// leaveAlt waits until the region is closed, by Stop, by an interrupt or
-// by [screen.Restore], and then brings back the screen of the terminal.
-func (la *liveArea) leaveAlt() {
-	defer close(la.gone)
-
-	<-la.region.Done()
-
-	// The screen closes a region under its lock and writes what the region
-	// leaves before it lets go. A call on the closed region waits for that
-	// lock, so the alternate screen stays until the write is through.
-	la.region.Erase()
-	la.write(altScreenLeave)
-}
-
-// write sends seq to the terminal of the alternate screen.
-func (la *liveArea) write(seq string) {
-	// A failed write of the terminal fails for the screen as well, which
-	// reports it.
-	_, _ = io.WriteString(la.alt, seq)
 }
 
 // update replaces the content with the operands a.
@@ -333,7 +290,7 @@ func (la *liveArea) view(size screen.Size) screen.Content {
 
 	text := la.render(content, cols)
 
-	if lines := strings.Count(text, "\n") + 1; la.alt != nil && la.cfg.center && size.Rows > lines {
+	if lines := strings.Count(text, "\n") + 1; la.fullscreen && la.cfg.center && size.Rows > lines {
 		text = strings.Repeat("\n", (size.Rows-lines)/2) + text
 	}
 
@@ -453,10 +410,7 @@ func (la *liveArea) end() {
 	}
 
 	switch {
-	case la.alt != nil:
-		la.region.Erase()
-		<-la.gone
-	case la.cfg.transient:
+	case la.fullscreen, la.cfg.transient:
 		la.region.Erase()
 	default:
 		if cols == 0 {

@@ -29,9 +29,17 @@ var liveSignalChildMode = flag.String("pterm.live-signal-child", "", "run as the
 // ends a child that missed the signal.
 const liveSignalTimeout = 30 * time.Second
 
-// TestLiveSignal sends a real SIGINT to a process that shows a live printer
-// and reads what the process left on its terminal and how it ended: with
-// the signal, or, with WithSignalReraise(false), through its own handler.
+// The sequences that enter and leave the alternate screen, which a
+// signal has to leave.
+const (
+	signalAltEnter = "\x1b[?1049h"
+	signalAltLeave = "\x1b[?1049l"
+)
+
+// TestLiveSignal sends a real signal to a process that shows a live
+// printer and reads what the process left on its terminal and how it
+// ended: with the signal, or, with WithSignalReraise(false), through its
+// own handler.
 func TestLiveSignal(t *testing.T) {
 	if *liveSignalChildMode != "" {
 		liveSignalChild(*liveSignalChildMode)
@@ -41,6 +49,7 @@ func TestLiveSignal(t *testing.T) {
 
 	tests := []struct {
 		mode         string
+		sig          syscall.Signal
 		wantSignaled bool
 
 		// final is the line the printer leaves. With a handler of the
@@ -50,29 +59,38 @@ func TestLiveSignal(t *testing.T) {
 		final, finalOr string
 		want           []string
 	}{
-		{"progress", true, "▲ Uploading  interrupted", "", []string{taskbarClear}},
-		{"progress-handler", false, "▲ Uploading  interrupted", "○ Uploading  stopped at 3 of 10", []string{taskbarClear, "handled interrupt"}},
+		{"spinner", syscall.SIGINT, true, "▲ Working  interrupted", "", nil},
+		{"spinner", syscall.SIGTERM, true, "▲ Working  interrupted", "", nil},
+		{"spinner", syscall.SIGHUP, true, "▲ Working  interrupted", "", nil},
+		{"spinner-handler", syscall.SIGINT, false, "▲ Working  interrupted", "○ Working  stopped", []string{"handled interrupt"}},
+
+		{"progress", syscall.SIGINT, true, "▲ Uploading  interrupted", "", []string{taskbarClear}},
+		{"progress", syscall.SIGTERM, true, "▲ Uploading  interrupted", "", []string{taskbarClear}},
+		{"progress", syscall.SIGHUP, true, "▲ Uploading  interrupted", "", []string{taskbarClear}},
+		{"progress-handler", syscall.SIGINT, false, "▲ Uploading  interrupted", "○ Uploading  stopped at 3 of 10", []string{taskbarClear, "handled interrupt"}},
 
 		// An area keeps its last frame, and a fullscreen area leaves the
 		// alternate screen.
-		{"area", true, "CPU   42%", "", nil},
-		{"area-handler", false, "CPU   42%", "", []string{"handled interrupt"}},
-		{"fullscreen", true, "", "", []string{altScreenEnter, altScreenLeave}},
-		{"fullscreen-handler", false, "", "", []string{altScreenLeave + "handled interrupt"}},
+		{"area", syscall.SIGINT, true, "CPU   42%", "", nil},
+		{"area-handler", syscall.SIGINT, false, "CPU   42%", "", []string{"handled interrupt"}},
+		{"fullscreen", syscall.SIGINT, true, "", "", []string{signalAltEnter, signalAltLeave}},
+		{"fullscreen", syscall.SIGTERM, true, "", "", []string{signalAltEnter, signalAltLeave}},
+		{"fullscreen", syscall.SIGHUP, true, "", "", []string{signalAltEnter, signalAltLeave}},
+		{"fullscreen-handler", syscall.SIGINT, false, "", "", []string{signalAltLeave, "handled interrupt"}},
 
 		// The program stops the printer the moment the signal closed it,
 		// and its main returns: the signal still ends the process.
-		{"spinner-returns", true, "▲ Working  interrupted", "", nil},
-		{"area-returns", true, "CPU   42%", "", nil},
+		{"spinner-returns", syscall.SIGINT, true, "▲ Working  interrupted", "", nil},
+		{"area-returns", syscall.SIGINT, true, "CPU   42%", "", nil},
 
 		// A prompt that SIGTERM ends while its validator runs, and one
 		// whose Show returns to a main that exits with status 0.
-		{"input-checks", true, "▲ Name  canceled", "", nil},
-		{"input-returns", true, "▲ Name  canceled", "", nil},
+		{"input-checks", syscall.SIGTERM, true, "▲ Name  canceled", "", nil},
+		{"input-returns", syscall.SIGTERM, true, "▲ Name  canceled", "", nil},
 	}
 
 	for _, tt := range tests {
-		t.Run(tt.mode, func(t *testing.T) {
+		t.Run(tt.mode+"/"+tt.sig.String(), func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), liveSignalTimeout)
 			defer cancel()
 
@@ -117,12 +135,7 @@ func TestLiveSignal(t *testing.T) {
 				t.Fatalf("first line on the child's stderr = %q, %v; want %q", ready, err, "ready\n")
 			}
 
-			sig := syscall.SIGINT
-			if strings.HasPrefix(tt.mode, "input-") {
-				sig = syscall.SIGTERM
-			}
-
-			if err = cmd.Process.Signal(sig); err != nil {
+			if err = cmd.Process.Signal(tt.sig); err != nil {
 				t.Fatal(err)
 			}
 
@@ -135,9 +148,9 @@ func TestLiveSignal(t *testing.T) {
 
 			var exit *exec.ExitError
 
-			signaled := errors.As(err, &exit) && exit.Sys().(syscall.WaitStatus).Signaled()
+			signaled := errors.As(err, &exit) && exit.Sys().(syscall.WaitStatus).Signal() == tt.sig
 			if signaled != tt.wantSignaled || (!signaled && err != nil) {
-				t.Errorf("child ended with %v; want signaled %t", err, tt.wantSignaled)
+				t.Errorf("child ended with %v; want signaled by %v %t", err, tt.sig, tt.wantSignaled)
 			}
 
 			got := string(output)
@@ -152,9 +165,18 @@ func TestLiveSignal(t *testing.T) {
 				}
 			}
 
-			// The cursor shows again, after the last frame.
+			// The cursor shows again, after the last frame, and the main
+			// screen and the taskbar are back.
 			if i, j := strings.LastIndex(got, "\x1b[?25h"), strings.LastIndex(got, "\x1b[?25l"); i < j {
 				t.Errorf("child output %q leaves the cursor hidden", got)
+			}
+
+			if i, j := strings.LastIndex(got, signalAltLeave), strings.LastIndex(got, signalAltEnter); i < j {
+				t.Errorf("child output %q leaves the alternate screen on", got)
+			}
+
+			if i, j := strings.LastIndex(got, taskbarClear), strings.LastIndex(got, "\x1b]9;4;1;"); i < j {
+				t.Errorf("child output %q leaves a progress on the taskbar", got)
 			}
 		})
 	}
@@ -211,6 +233,11 @@ func liveSignalChild(mode string) {
 		}).WithOutput(out).Show() // the error is the interrupt, which ends the process
 
 		os.Exit(0)
+
+	case "spinner":
+		spinner := NewSpinner("Working").WithTimer(false).WithOutput(out).Start()
+
+		stop = spinner.Stop
 
 	case "progress":
 		bar := NewProgress("Uploading", 10).WithOutput(out).Start()

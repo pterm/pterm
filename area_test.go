@@ -198,7 +198,7 @@ func TestAreaFullscreen(t *testing.T) {
 				area.Stop()
 				screenIs(t, vt, "after Stop", "$ acme top")
 
-				if got := vt.Output(); !strings.Contains(got, altScreenEnter) || !strings.HasSuffix(got, altScreenLeave) {
+				if got := vt.Output(); !strings.Contains(got, "\x1b[?1049h") || strings.LastIndex(got, "\x1b[?1049l") < strings.LastIndex(got, "\x1b[?1049h") {
 					t.Errorf("output %q does not enter and leave the alternate screen", got)
 				}
 
@@ -264,7 +264,7 @@ func TestAreaEndings(t *testing.T) {
 					t.Errorf("cursor after the ending is hidden")
 				}
 
-				if tt.fullscreen && !strings.HasSuffix(vt.Output(), altScreenLeave) && !strings.Contains(vt.Output(), altScreenLeave) {
+				if tt.fullscreen && !strings.Contains(vt.Output(), "\x1b[?1049l") {
 					t.Errorf("output %q never leaves the alternate screen", vt.Output())
 				}
 			})
@@ -309,7 +309,7 @@ func TestAreaStatic(t *testing.T) {
 }
 
 // Every ending leaves no goroutine behind, which the leak check of the
-// package verifies.
+// package verifies, and Stop returns when the region is closed.
 func TestAreaLeavesNoGoroutine(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		out, _ := liveOutput(t, 40, 6)
@@ -321,9 +321,49 @@ func TestAreaLeavesNoGoroutine(t *testing.T) {
 		area.Stop()
 
 		select {
-		case <-area.area.gone:
+		case <-area.area.region.Done():
 		default:
-			t.Errorf("the goroutine of the alternate screen still runs after Stop")
+			t.Errorf("the region of the area is open after Stop")
+		}
+	})
+}
+
+// A fullscreen area beside other live printers and other output: what the
+// main screen gets meanwhile waits until the area stops, and nothing of it
+// is lost, also when it comes from another output on the same terminal.
+func TestAreaFullscreenBesideOthers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		out, vt := liveOutput(t, 40, 8)
+
+		// A second output on the same terminal, as standard error is.
+		other := pinned(vt).WithWidth(0).WithMode(ModeInteractive).WithSignalReraise(false)
+
+		out.Println("before")
+
+		spinner := NewSpinner("Working").WithTimer(false).WithOutput(out).Start()
+
+		synctest.Sleep(300 * time.Millisecond)
+
+		area := NewArea().WithFullscreen(true).WithOutput(out).Start()
+		area.Update("dashboard")
+		synctest.Sleep(screen.DefaultFrameInterval)
+
+		screenIs(t, vt, "with the area open", "dashboard")
+
+		spinner.Success("Worked")
+		Info.WithOutput(other).Println("Cache warmed")
+		out.Println("plain line")
+		synctest.Sleep(300 * time.Millisecond)
+
+		screenIs(t, vt, "after the spinner ended and lines were printed", "dashboard")
+
+		area.Stop()
+		out.Println("after")
+
+		screenIs(t, vt, "after the area stopped", "before\n✓ Worked\n● Cache warmed\nplain line\nafter")
+
+		if c := vt.Cursor(); !c.Visible || c.X != 0 {
+			t.Errorf("cursor after the area stopped = %v; want visible in column 0", c)
 		}
 	})
 }
