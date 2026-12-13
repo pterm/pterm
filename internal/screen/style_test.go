@@ -319,6 +319,59 @@ func TestStyleOfMark(t *testing.T) {
 	})
 }
 
+// Outside of a live phase an entry interrupts the normal output too, and
+// the output goes on in its style afterwards.
+func TestStyleAroundEntry(t *testing.T) {
+	v := newVT(30, 8)
+	w := NewWriter(v, withLayout(v.config()))
+
+	fmt.Fprint(w, "\x1b[4mlined ")
+
+	if err := w.WriteEntry(Text("entry")); err != nil {
+		t.Fatal(err)
+	}
+
+	fmt.Fprint(w, "on\x1b[0m\n")
+
+	if got, want := v.styled(t), "‹underline›lined ‹›\nentry\n‹underline›on‹›"; got != want {
+		t.Errorf("screen with an entry inside styled output = %q; want %q", got, want)
+	}
+}
+
+// An escape sequence that never ends is not kept forever. What follows the
+// part that the screen gave up on is read as new output.
+func TestUnfinishedSequenceIsBounded(t *testing.T) {
+	var out safeBuffer
+
+	w := NewWriter(&out, Config{})
+
+	fmt.Fprint(w, "\x1b]8;;http://example.com/")
+
+	for range 100 {
+		fmt.Fprint(w, strings.Repeat("a", 100))
+	}
+
+	s := w.screen()
+
+	s.lock()
+	carry := len(s.carry)
+	s.unlock()
+
+	if carry > maxCarry {
+		t.Errorf("bytes kept of an unfinished sequence = %d; want at most %d", carry, maxCarry)
+	}
+
+	fmt.Fprint(w, "\x1b[1mbold")
+
+	s.lock()
+	open := s.style.open()
+	s.unlock()
+
+	if want := "\x1b[1m"; open != want {
+		t.Errorf("style after output behind an endless sequence opens with %q; want %q", open, want)
+	}
+}
+
 // Colored lines often end their color behind the newline. That starts no
 // line: what comes next gets no empty line in front of it, and nothing
 // waits for a newline that will not come.

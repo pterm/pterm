@@ -3,7 +3,6 @@ package screen
 import (
 	"fmt"
 	"os"
-	"runtime"
 	"slices"
 	"sync"
 	"syscall"
@@ -207,57 +206,43 @@ func TestInterruptWithoutRegions(t *testing.T) {
 }
 
 // The handler is installed with the first live region and removed with the
-// last, and nothing of the engine keeps running afterwards.
+// last, and nothing of the engine keeps running afterwards: the bubble of
+// the test fails if a goroutine that started in it is left when it ends.
 func TestNoGoroutineLeft(t *testing.T) {
-	before := runtime.NumGoroutine()
+	synctest.Test(t, func(t *testing.T) {
+		v := newVT(40, 10)
+		w := NewWriter(v, v.config())
 
-	v := newVT(40, 10)
-	w := NewWriter(v, v.config())
+		a := w.Open(Options{})
+		b := w.Open(Options{})
 
-	a := w.Open(Options{})
-	b := w.Open(Options{})
-
-	if !watching() {
-		t.Error("no signal handler is installed while regions are open")
-	}
-
-	// Leave a frame timer and a view behind.
-	a.Set(Text("one"))
-	a.Set(Text("two"))
-	b.SetFunc(func(Size) Content { return Text("view") })
-	b.Refresh()
-	v.resize(30, 10)
-
-	a.Erase()
-
-	if !watching() {
-		t.Error("the signal handler went away with a region still open")
-	}
-
-	b.Finish(Text("done"))
-
-	if watching() {
-		t.Error("a signal handler is still installed after the last region closed")
-	}
-
-	// The goroutines of the engine have signaled their end, and may need
-	// a moment to be gone. Goroutines of earlier tests may leave too, so
-	// the count can only be compared in one direction.
-	for range 1000 {
-		if runtime.NumGoroutine() <= before {
-			break
+		if !watching() {
+			t.Error("no signal handler is installed while regions are open")
 		}
 
-		runtime.Gosched()
-	}
+		// Leave a frame timer and a view behind.
+		a.Set(Text("one"))
+		a.Set(Text("two"))
+		b.SetFunc(func(Size) Content { return Text("view") })
+		b.Refresh()
+		v.resize(30, 10)
 
-	if got := runtime.NumGoroutine(); got > before {
-		t.Errorf("goroutines after the last region closed = %d; want at most %d", got, before)
-	}
+		a.Erase()
 
-	if got := openScreens(); got != 0 {
-		t.Errorf("screens with regions or decorators = %d; want 0", got)
-	}
+		if !watching() {
+			t.Error("the signal handler went away with a region still open")
+		}
+
+		b.Finish(Text("done"))
+
+		if watching() {
+			t.Error("a signal handler is still installed after the last region closed")
+		}
+
+		if got := openScreens(); got != 0 {
+			t.Errorf("screens with regions or decorators = %d; want 0", got)
+		}
+	})
 }
 
 // A signal from the operating system that arrives together with a call of
@@ -607,6 +592,35 @@ func TestRegionDone(t *testing.T) {
 
 		if !isDone(static) || !isDone(&Region{}) {
 			t.Errorf("Done of a closed static region and of the zero Region: closed = %v, %v; want true, true", isDone(static), isDone(&Region{}))
+		}
+	})
+}
+
+// A callback may close other regions. A region that is closed when its turn
+// comes is not asked any more.
+func TestOnInterruptClosesOtherRegion(t *testing.T) {
+	raised := recordRaise(t)
+
+	synctest.Test(t, func(t *testing.T) {
+		v := newVT(40, 10)
+		w := NewWriter(v, v.config())
+
+		var second *Region
+
+		first := w.Open(Options{OnInterrupt: func() { second.Finish(Text("closed by the first")) }})
+		first.Set(Text("first"))
+
+		second = w.Open(Options{OnInterrupt: func() { t.Error("OnInterrupt ran for a region that an earlier callback closed") }})
+		second.Set(Text("second"))
+
+		deliver(t, os.Interrupt)
+
+		if got, want := v.text(), "closed by the first\nfirst"; got != want {
+			t.Errorf("text after the signal = %q; want %q", got, want)
+		}
+
+		if got := len(raised()); got != 1 {
+			t.Errorf("signals passed on = %d; want 1", got)
 		}
 	})
 }

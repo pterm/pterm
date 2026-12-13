@@ -370,6 +370,9 @@ func TestResize(t *testing.T) {
 			t.Errorf("text at 20 columns = %q; want %q", got, want)
 		}
 
+		// The next frame is due by now, so only the resize holds it back.
+		synctest.Sleep(2 * DefaultFrameInterval)
+
 		v.resize(10, 12)
 		synctest.Wait()
 
@@ -473,6 +476,36 @@ func TestResizeWithoutRewrap(t *testing.T) {
 			})
 		})
 	}
+}
+
+// A line that took two rows may take one at a wider terminal, or still two:
+// terminals differ in whether they join the rows again. The screen does not
+// guess and starts over below what is drawn.
+func TestResizeThatUnwraps(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		v := newVT(10, 10)
+		w := NewWriter(v, v.config())
+
+		r := w.Open(Options{})
+		r.Set(Text("0123456789abcdef"))
+
+		v.resize(20, 10)
+		synctest.Sleep(resizeSettle)
+
+		r.Set(Text("0123456789abcdefgh"))
+		synctest.Sleep(DefaultFrameInterval)
+
+		// The virtual terminal keeps the rows apart.
+		if got, want := v.text(), "0123456789\nabcdef\n0123456789abcdefgh"; got != want {
+			t.Errorf("text after the terminal got wider = %q; want %q", got, want)
+		}
+
+		r.Erase()
+
+		if got, want := v.text(), "0123456789\nabcdef"; got != want {
+			t.Errorf("text after Erase = %q; want %q", got, want)
+		}
+	})
 }
 
 // Without a watcher, a write is the first to see the new width. The views

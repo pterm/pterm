@@ -265,3 +265,27 @@ func TestCursorOnEmptyLine(t *testing.T) {
 		}
 	})
 }
+
+// A line break of the screen may swallow a space, and the cells behind it
+// then count one less than the text says. The cursor stays in its line: at
+// the end of the text it is behind the last character.
+func TestCursorBehindSwallowedSpace(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		v := newVT(10, 10)
+		w := NewWriter(v, withLayout(v.config()))
+
+		pop := w.Push(Decorator{Prefix: "| "})
+		defer pop()
+
+		r := w.Open(Options{})
+		defer r.Erase()
+
+		r.Set(Content{Text: "aaaa bbbb cc", Cursor: &Cell{Col: 12}})
+
+		if got, want := v.text(), "| aaaa\n| bbbb cc"; got != want {
+			t.Fatalf("text = %q; want %q", got, want)
+		}
+
+		wantCursor(t, v, "at the end of a wrapped line", 9, 1)
+	})
+}

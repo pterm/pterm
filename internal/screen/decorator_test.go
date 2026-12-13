@@ -3,6 +3,7 @@ package screen
 import (
 	"bytes"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -492,6 +493,136 @@ func TestConcurrentOperations(t *testing.T) {
 
 		if got := v.text(); !strings.HasSuffix(got, "\nthe end") {
 			t.Errorf("text ends with %q; want a last row %q", got[max(len(got)-40, 0):], "the end")
+		}
+	})
+}
+
+// Prefixes that are wider than the terminal leave one cell for the text, so
+// that output still gets through.
+func TestPrefixWiderThanTerminal(t *testing.T) {
+	var (
+		buf    bytes.Buffer
+		widths []int
+	)
+
+	w := NewWriter(&buf, Config{
+		Size:  func() (int, int) { return 3, 0 },
+		Width: testWidth,
+		Wrap: func(line string, cols int) string {
+			widths = append(widths, cols)
+
+			return testWrap(line, max(cols, 1))
+		},
+	})
+
+	pop := w.Push(Decorator{Prefix: "#### "})
+
+	if got := w.Width(); got != 1 {
+		t.Errorf("Width with a prefix of five cells on a terminal of three = %d; want 1", got)
+	}
+
+	fmt.Fprintln(w, "ab")
+	pop()
+
+	if got, want := buf.String(), "#### a\n#### b\n"; got != want {
+		t.Errorf("output = %q; want %q", got, want)
+	}
+
+	if want := []int{1}; !slices.Equal(widths, want) {
+		t.Errorf("widths that the lines were wrapped to = %v; want %v", widths, want)
+	}
+}
+
+// An empty line of styled content is as empty as any other: it shows the
+// prefix without the spaces at its end, and no sequence.
+func TestEmptyLineInStyledContent(t *testing.T) {
+	var buf bytes.Buffer
+
+	w := NewWriter(&buf, Config{
+		Size:  func() (int, int) { return 20, 0 },
+		Wrap:  testWrap,
+		Width: testWidth,
+	})
+
+	pop := w.Push(Decorator{Prefix: "| "})
+	defer pop()
+
+	if err := w.WriteEntry(Text("\x1b[1mone\n\nthree")); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := buf.String(), "| \x1b[1mone\x1b[0m\n|\n| \x1b[1mthree\x1b[0m\n"; got != want {
+		t.Errorf("output = %q; want %q", got, want)
+	}
+}
+
+// The unfinished line that a decorator held back comes out when the
+// decorator goes, with its prefix and below whatever the terminal showed
+// last.
+func TestPopReleasesUnfinishedLine(t *testing.T) {
+	var buf bytes.Buffer
+
+	w := NewWriter(&buf, Config{
+		Size:  func() (int, int) { return 20, 0 },
+		Wrap:  testWrap,
+		Width: testWidth,
+	})
+
+	fmt.Fprint(w, "before")
+
+	pop := w.Push(Decorator{Prefix: "| "})
+
+	fmt.Fprint(w, "held")
+	pop()
+	fmt.Fprintln(w, " and more")
+
+	if got, want := buf.String(), "before\n| held and more\n"; got != want {
+		t.Errorf("output = %q; want %q", got, want)
+	}
+
+	// At the start of a line there is nothing to get below.
+	buf.Reset()
+
+	pop = w.Push(Decorator{Prefix: "| "})
+
+	fmt.Fprint(w, "held")
+	pop()
+	fmt.Fprintln(w)
+
+	if got, want := buf.String(), "| held\n"; got != want {
+		t.Errorf("output at the start of a line = %q; want %q", got, want)
+	}
+}
+
+// Calling pop a second time does nothing, and in particular does not make
+// the screen forget that something is open on it.
+func TestPopTwice(t *testing.T) {
+	recordRaise(t)
+
+	synctest.Test(t, func(t *testing.T) {
+		v := newVT(20, 8)
+		w := NewWriter(v, v.config())
+
+		pop := w.Push(Decorator{Prefix: "| "})
+		pop()
+		pop()
+
+		if got := openScreens(); got != 0 {
+			t.Errorf("screens with regions or decorators after pop = %d; want 0", got)
+		}
+
+		r := w.Open(Options{})
+		r.Set(Text("spin"))
+
+		if got := openScreens(); got != 1 {
+			t.Errorf("screens with regions or decorators with a region open = %d; want 1", got)
+		}
+
+		// Restore finds the screen only if it is known to hold something.
+		Restore()
+
+		if !isDone(r) || v.cursorHidden() {
+			t.Errorf("after Restore: region closed = %v, cursor hidden = %v; want true, false", isDone(r), v.cursorHidden())
 		}
 	})
 }
