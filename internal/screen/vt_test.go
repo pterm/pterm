@@ -192,7 +192,9 @@ func trimRows(rows []string) string {
 	return strings.Join(rows, "\n")
 }
 
-var escapes = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
+// escapes matches the sequences that take no cell: control sequences and
+// hyperlinks.
+var escapes = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]|\x1b\]8;[^\x07\x1b]*(?:\x07|\x1b\\)`)
 
 // testWidth stands in for the width function of the layout package. The
 // tests use characters that take one cell each.
@@ -205,9 +207,70 @@ func testRows(line string, cols int) int {
 	return max((testWidth(line)+cols-1)/cols, 1)
 }
 
-// testWrap stands in for the wrap function of the layout package.
+// testWrap stands in for the wrap function of the layout package: it cuts
+// line after every cols cells, and like that function it ends the styles
+// and the hyperlink that a piece leaves open and opens them again in the
+// next piece.
 func testWrap(line string, cols int) string {
-	return strings.Join(wrapPieces(line, cols), "\n")
+	var (
+		b         strings.Builder
+		sgr, link string
+		cells     int
+	)
+
+	for line != "" {
+		if seq := escapes.FindString(line); seq != "" && strings.HasPrefix(line, seq) {
+			switch {
+			case seq == "\x1b[0m" || seq == "\x1b[m":
+				sgr = ""
+			case strings.HasSuffix(seq, "m"):
+				sgr += seq
+			case seq == seqCloseLink:
+				link = ""
+			case strings.HasPrefix(seq, seqLink):
+				link = seq
+			}
+
+			b.WriteString(seq)
+
+			line = line[len(seq):]
+
+			continue
+		}
+
+		if cells == cols {
+			b.WriteString(closing(sgr, link))
+			b.WriteByte('\n')
+			b.WriteString(link + sgr)
+
+			cells = 0
+		}
+
+		_, n := utf8.DecodeRuneInString(line)
+		b.WriteString(line[:n])
+
+		line = line[n:]
+		cells++
+	}
+
+	b.WriteString(closing(sgr, link))
+
+	return b.String()
+}
+
+// closing returns the sequences that end the open attributes sgr and the
+// open hyperlink link.
+func closing(sgr, link string) string {
+	var s string
+	if sgr != "" {
+		s = seqResetStyle
+	}
+
+	if link != "" {
+		s += seqCloseLink
+	}
+
+	return s
 }
 
 // wrapPieces cuts line after every cols cells. It knows nothing about
@@ -251,7 +314,6 @@ func openScreens() int {
 	return len(registry.held)
 }
 
-// safeBuffer is a bytes.Buffer
 // safeBuffer is a bytes.Buffer for writers on several goroutines.
 type safeBuffer struct {
 	mu  sync.Mutex

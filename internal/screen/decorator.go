@@ -159,7 +159,7 @@ func (s *screen) layout(w *Writer, c Content, cols int, st *style) (out []string
 
 	lines := strings.Split(strings.TrimSuffix(c.Text, "\n"), "\n")
 
-	styled := *st != style{} || strings.IndexByte(c.Text, esc) >= 0
+	styled := !st.plain() || strings.IndexByte(c.Text, esc) >= 0
 
 	if c.Cursor != nil {
 		// A cell outside of the text counts as the nearest one inside.
@@ -184,8 +184,9 @@ func (s *screen) layout(w *Writer, c Content, cols int, st *style) (out []string
 
 	for i, line := range lines {
 		if styled && line != "" {
-			line = st.open() + line
+			open := st.open()
 			st.scan(line)
+			line = open + line
 
 			// Lines that Wrap returns close their styles themselves.
 			if width == 0 {
