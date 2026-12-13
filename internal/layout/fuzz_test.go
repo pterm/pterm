@@ -412,6 +412,67 @@ func FuzzSanitize(f *testing.F) {
 	})
 }
 
+// unpictured returns s with every control picture turned back into its
+// control character.
+func unpictured(s string) string {
+	pairs := make([]string, 0, 66)
+	for c := range rune(0x20) {
+		pairs = append(pairs, string(0x2400+c), string(c))
+	}
+
+	pairs = append(pairs, "\u2421", "\x7f")
+
+	return strings.NewReplacer(pairs...).Replace(s)
+}
+
+func FuzzControlPictures(f *testing.F) {
+	addSeeds(f, func(s string) []any { return []any{s, false} })
+	f.Add("typed \x1b[2J\x1b]0;t\a\x7f\x00 input", true)
+	f.Add(red+"kept"+reset+" \x1b]8;;http://x\revil\x1b\\", false)
+
+	f.Fuzz(func(t *testing.T, s string, picture bool) {
+		styles := KeepStyles
+		if picture {
+			styles = PictureStyles
+		}
+
+		out := ControlPictures(s, styles)
+
+		for i := 0; i < len(out); i++ {
+			c := out[i]
+			if c == esc && !picture {
+				// Only the sequences that sanitized text keeps stay.
+				n := escapeLen(out[i:])
+				if !safeStyle(out[i : i+n]) {
+					t.Fatalf("ControlPictures(%q, %d) = %q; keeps sequence %q", s, styles, out, out[i:i+n])
+				}
+
+				i += n - 1
+
+				continue
+			}
+
+			if (c < 0x20 && c != '\n') || c == 0x7f {
+				t.Fatalf("ControlPictures(%q, %d) = %q; contains control %#x at byte %d", s, styles, out, c, i)
+			}
+		}
+
+		// Nothing but the controls changes.
+		if got, want := unpictured(out), unpictured(s); got != want {
+			t.Fatalf("ControlPictures(%q, %d) = %q; text %q, want %q", s, styles, out, got, want)
+		}
+
+		if again := ControlPictures(out, styles); again != out {
+			t.Fatalf("ControlPictures(%q, %d) = %q; a second pass changes it to %q", s, styles, out, again)
+		}
+
+		var r Ruler
+		if clean := r.Sanitize(out, 8); picture && Strip(clean) != clean {
+			t.Fatalf("Sanitize(ControlPictures(%q, PictureStyles)) = %q; contains an escape sequence", s, clean)
+		}
+	})
+}
+
 func FuzzFrame(f *testing.F) {
 	addSeeds(f, func(s string) []any { return []any{s, "Title", uint8(0), uint8(1), uint8(0), false} })
 	f.Add("hello", "a long title", uint8(9), uint8(2), uint8(1), true)
