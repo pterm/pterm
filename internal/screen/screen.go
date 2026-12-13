@@ -294,8 +294,10 @@ func (s *screen) resize() {
 }
 
 // close removes r from the screen. With keep, final is printed as normal
-// output in its place.
+// output in its place, unless there is nothing in it to print.
 func (s *screen) close(r *Region, final Content, keep bool) {
+	keep = keep && !final.empty()
+
 	r.closed = true
 	r.view = nil
 	close(r.done)
