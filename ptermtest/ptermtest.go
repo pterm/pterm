@@ -33,8 +33,9 @@ type Terminal struct {
 
 	mu sync.Mutex
 
-	// pending counts the scripted key presses that nobody has read yet.
-	pending int
+	// keys are the scripted key presses that nobody has read yet, as the
+	// terminal sends them; the first may be read in part.
+	keys []string
 
 	code   int
 	exited bool
@@ -281,10 +282,9 @@ func (term *Terminal) scripts(method string) bool {
 // queue scripts one key press.
 func (term *Terminal) queue(key vttest.Keys) {
 	term.mu.Lock()
-	term.pending++
-	term.mu.Unlock()
+	defer term.mu.Unlock()
 
-	term.vt.Queue(key)
+	term.keys = append(term.keys, string(key))
 }
 
 // checkKeys fails the test for scripted keys that nobody read.
@@ -292,13 +292,15 @@ func (term *Terminal) checkKeys() {
 	term.mu.Lock()
 	defer term.mu.Unlock()
 
-	if term.pending > 0 {
-		term.t.Errorf("ptermtest: %d scripted key presses were never read", term.pending)
+	if n := len(term.keys); n > 0 {
+		term.t.Errorf("ptermtest: %d scripted key presses were never read", n)
 	}
 }
 
 // input is what the output of a terminal reads keys from: the scripted key
-// presses, one for each Read, and the end of the input behind the last one.
+// presses in order, and the end of the input behind the last one. A paste
+// keeps its bracketed paste markers, as on a terminal in the mode that
+// prompts turn on.
 type input struct {
 	term *Terminal
 }
@@ -307,25 +309,30 @@ func (in input) Read(p []byte) (int, error) {
 	term := in.term
 
 	term.mu.Lock()
+	defer term.mu.Unlock()
 
-	if term.pending == 0 {
-		term.mu.Unlock()
-
+	if len(term.keys) == 0 {
 		// A prompt that still waits gets the end of the input, so a test
 		// with too few keys fails and does not hang.
 		return 0, io.EOF
 	}
 
-	term.pending--
-	term.mu.Unlock()
+	n := copy(p, term.keys[0])
+	if n < len(term.keys[0]) {
+		term.keys[0] = term.keys[0][n:]
+	} else {
+		term.keys = term.keys[1:]
+	}
 
-	return term.vt.Read(p)
+	return n, nil
 }
 
 // namedKeys are the keys that have a name, as the terminal sends them.
 var namedKeys = map[string]vttest.Keys{
-	"enter":     vttest.Enter,
-	"esc":       vttest.Escape,
+	"enter": vttest.Enter,
+	// The form of the kitty keyboard protocol: a lone ESC that more keys
+	// follow would read as alt and the next key.
+	"esc":       "\x1b[27u",
 	"space":     vttest.Space,
 	"tab":       vttest.Tab,
 	"shift+tab": vttest.ShiftTab,
@@ -339,7 +346,20 @@ var namedKeys = map[string]vttest.Keys{
 	"end":       vttest.End,
 	"pgup":      vttest.PageUp,
 	"pgdown":    vttest.PageDown,
+
+	"f1": "\x1bOP", "f2": "\x1bOQ", "f3": "\x1bOR", "f4": "\x1bOS",
+	"f5": "\x1b[15~", "f6": "\x1b[17~", "f7": "\x1b[18~", "f8": "\x1b[19~",
+	"f9": "\x1b[20~", "f10": "\x1b[21~", "f11": "\x1b[23~", "f12": "\x1b[24~",
+	"f13": "\x1b[1;2P", "f14": "\x1b[1;2Q", "f15": "\x1b[1;2R", "f16": "\x1b[1;2S",
+	"f17": "\x1b[15;2~", "f18": "\x1b[17;2~", "f19": "\x1b[18;2~", "f20": "\x1b[19;2~",
 }
+
+// arrowModifiers are the parameters that xterm sends for an arrow key
+// pressed with modifiers.
+var arrowModifiers = map[string]string{"shift+": "2", "ctrl+": "5", "ctrl+shift+": "6"}
+
+// arrowFinals are the final bytes of the arrow keys.
+var arrowFinals = map[string]string{"up": "A", "down": "B", "right": "C", "left": "D"}
 
 // keyNamed returns the key press that the name of a key map stands for: a
 // named key, a single character, ctrl+ and a letter, or alt+ and any of
@@ -353,6 +373,12 @@ func keyNamed(name string) (vttest.Keys, bool) {
 		key, ok := keyNamed(rest)
 
 		return vttest.Alt(key), ok
+	}
+
+	for mod, param := range arrowModifiers {
+		if final, ok := arrowFinals[strings.TrimPrefix(name, mod)]; ok && strings.HasPrefix(name, mod) {
+			return vttest.Keys("\x1b[1;" + param + final), true
+		}
 	}
 
 	if rest, ok := strings.CutPrefix(name, "ctrl+"); ok {

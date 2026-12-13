@@ -184,7 +184,9 @@ func TestScriptedKeys(t *testing.T) {
 	term.Paste("pasted\ntext")
 
 	in := input{term}
-	buf := make([]byte, 64)
+
+	// A buffer smaller than the paste reads it in parts.
+	buf := make([]byte, 16)
 
 	var got []string
 
@@ -198,10 +200,16 @@ func TestScriptedKeys(t *testing.T) {
 			t.Fatalf("Read error = %v; want keys, then io.EOF", err)
 		}
 
+		if len(got) > 0 && strings.HasPrefix(got[len(got)-1], "\x1b[200~") && !strings.HasSuffix(got[len(got)-1], "\x1b[201~") {
+			got[len(got)-1] += string(buf[:n])
+
+			continue
+		}
+
 		got = append(got, string(buf[:n]))
 	}
 
-	want := []string{"a", "b", "\r", "\x1b[B", "\x04", "\x1bx", "y", "pasted\ntext"}
+	want := []string{"a", "b", "\r", "\x1b[B", "\x04", "\x1bx", "y", "\x1b[200~pasted\ntext\x1b[201~"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("keys read = %q; want %q", got, want)
 	}
@@ -256,7 +264,14 @@ func TestKeyNamed(t *testing.T) {
 		ok   bool
 	}{
 		{"enter", vttest.Enter, true},
-		{"esc", vttest.Escape, true},
+		{"esc", "\x1b[27u", true},
+		{"f1", "\x1bOP", true},
+		{"f12", "\x1b[24~", true},
+		{"f20", "\x1b[19;2~", true},
+		{"shift+up", "\x1b[1;2A", true},
+		{"ctrl+left", "\x1b[1;5D", true},
+		{"ctrl+shift+right", "\x1b[1;6C", true},
+		{"f21", "", false},
 		{"space", vttest.Space, true},
 		{"shift+tab", vttest.ShiftTab, true},
 		{"pgdown", vttest.PageDown, true},
