@@ -173,6 +173,52 @@ func (v *vt) cursor() (x, y int) {
 	return pos.X, pos.Y
 }
 
+// cursorInText returns the column of the cursor and its row among the rows
+// that text and painted return.
+func (v *vt) cursorInText() (x, y int) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	pos := v.emu.CursorPosition()
+
+	return pos.X, v.emu.ScrollbackLen() + pos.Y
+}
+
+// painted returns everything the terminal holds, like text, in the notation
+// of [painted]: a cell in a style or a hyperlink shows as another rune than
+// the same character without.
+func (v *vt) painted() string {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	scrollback := v.emu.Scrollback()
+	rows := make([]string, 0, scrollback.Len()+v.rows)
+
+	for y := range scrollback.Len() + v.rows {
+		var b strings.Builder
+
+		for x := range v.cols {
+			c := scrollback.CellAt(x, y)
+			if y >= scrollback.Len() {
+				c = v.emu.CellAt(x, y-scrollback.Len())
+			}
+
+			if c == nil || c.Content == "" {
+				b.WriteByte(' ')
+
+				continue
+			}
+
+			r, _ := utf8.DecodeRuneInString(c.Content)
+			b.WriteRune(painted(r, !c.Style.IsZero(), c.Link.URL != ""))
+		}
+
+		rows = append(rows, b.String())
+	}
+
+	return trimRows(rows)
+}
+
 func (v *vt) writeCount() int {
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -271,6 +317,16 @@ func closing(sgr, link string) string {
 	}
 
 	return s
+}
+
+// unsafe matches what testSanitize removes: control sequences other than
+// those for styles, and control characters other than the line feed and the
+// escape character.
+var unsafe = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-ln-z]|[\x00-\x09\x0b-\x1a\x1c-\x1f\x7f]`)
+
+// testSanitize stands in for the sanitizer of the layout package.
+func testSanitize(text string) string {
+	return unsafe.ReplaceAllString(text, "")
 }
 
 // wrapPieces cuts line after every cols cells. It knows nothing about
