@@ -1,0 +1,13 @@
+␛[38;2;209;0;86m┃␛[39m ␛[0m␛[1m␛[38;2;209;0;86m✗ Error␛[22;39m␛[0m
+␛[38;2;209;0;86m┃␛[39m ␛[0mcould not read config.yaml
+␛[38;2;209;0;86m┃␛[39m ␛[38;2;166;43;191m→␛[39m ␛[0mRun acme doctor to see where acme looks for it
+␛[38;2;209;0;86m┃␛[39m ␛[0m␛[38;2;99;102;107mcaused by: open /etc/acme/config.yaml␛[39m␛[0m
+␛[38;2;209;0;86m┃␛[39m ␛[0m␛[38;2;99;102;107mcaused by: permission denied␛[39m␛[0m
+
+␛[1;38;2;90;75;235mStartup␛[22;39m
+  ␛[38;2;209;0;86m┃␛[39m ␛[0m␛[1m␛[38;2;209;0;86m✗ Config␛[22;39m␛[0m
+  ␛[38;2;209;0;86m┃␛[39m ␛[0mcould not read config.yaml
+  ␛[38;2;209;0;86m┃␛[39m ␛[38;2;166;43;191m→␛[39m ␛[0mRun the command again with sudo
+  ␛[38;2;209;0;86m┃␛[39m ␛[0m␛[38;2;99;102;107mcaused by: open /etc/acme/config.yaml␛[39m␛[0m
+  ␛[38;2;209;0;86m┃␛[39m ␛[0m␛[38;2;99;102;107mcaused by: permission denied␛[39m␛[0m
+

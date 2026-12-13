@@ -1,0 +1,8 @@
+┃ ▲ Rollout paused
+┃ Two replicas did not become ready.
+┃ NAME        STATUS
+┃ ──────────────────────
+┃ api-7d9f8   ready
+┃ api-2xk4p   crash loop
+┃ ✓ The previous version still serves traffic
+

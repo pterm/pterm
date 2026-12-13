@@ -81,7 +81,13 @@ func ExampleCallout() {
 	pterm.NewCallout("This removes 3 caches and cannot be undone.").
 		WithTitle("Heads up").
 		WithTone(pterm.ToneWarning).
+		WithHint("Run acme clean --dry-run to see what goes").
 		Render()
+
+	// Output:
+	// ┃ ▲ Heads up
+	// ┃ This removes 3 caches and cannot be undone.
+	// ┃ → Run acme clean --dry-run to see what goes
 }
 
 func ExampleNewCalloutFromError() {
@@ -91,6 +97,13 @@ func ExampleNewCalloutFromError() {
 	pterm.NewSection("Startup",
 		pterm.NewCalloutFromError(err).WithHint("Run the command again with sudo"),
 	).Render()
+
+	// Output:
+	// Startup
+	//   ┃ ✗ Error
+	//   ┃ read config
+	//   ┃ → Run the command again with sudo
+	//   ┃ caused by: permission denied
 }
 
 func ExampleEmptyState() {
