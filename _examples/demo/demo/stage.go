@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/pterm/pterm"
@@ -41,9 +42,6 @@ const (
 	minCols = 60
 	minRows = 16
 )
-
-// bannerCols is the width of the banner that opens a chapter.
-const bannerCols = 58
 
 func newStage(p player) *stage {
 	// Width follows PTERM_WIDTH. With a small PTERM_WIDTH the show plays
@@ -87,8 +85,7 @@ func (st *stage) cover(content ...any) {
 	st.p.wait(5)
 }
 
-// title starts a chapter with a banner in the middle of the screen: a box
-// with the title in spaced capitals and one muted line.
+// title starts a chapter with its banner in the middle of the screen.
 func (st *stage) title(title, note string) {
 	st.chapter++
 
@@ -101,29 +98,14 @@ func (st *stage) title(title, note string) {
 		return
 	}
 
-	// A terminal has one font size. Capitals with spaces between them
-	// make a line look bigger than the text around it.
-	big := strings.Join(strings.Split(strings.ToUpper(title), ""), " ")
-
-	// The box has the same width in every chapter. The centered stack in
-	// it gets the width that the frame and the padding leave.
-	card := pterm.NewStack(
-		pterm.NewBox(
-			pterm.NewStack(
-				pterm.Bold(pterm.Primary(big)),
-				"",
-				pterm.Muted(note),
-			).WithAlign(pterm.AlignCenter),
-		).
-			WithBorder(pterm.BorderDouble).
-			WithTone(pterm.TonePrimary).
-			WithPadding(2, 3).
-			WithWidth(bannerCols),
-	).WithAlign(pterm.AlignCenter)
+	// The title finds the part, so a chapter that plays alone with
+	// --chapter has the right number too.
+	n := slices.IndexFunc(parts, func(p part) bool { return p.title == title })
+	card := banner(max(n, 0), note)
 
 	st.empty(lines(card))
-	card.Render()
-	st.p.wait(5)
+	pterm.Println(card)
+	st.p.wait(6)
 }
 
 // top is a scene for a printer that stands at the top left of the output

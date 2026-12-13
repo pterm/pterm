@@ -1,0 +1,204 @@
+╔══════════════════════════ v0.13 ══════════════════════════╗
+║                                                           ║
+║      ██████   ████████  ███████  ██████   ██▄    ▄██      ║
+║      ██   ██     ██     ██       ██   ██  ████▄▄████      ║
+║      ██████      ██     █████    ██████   ██ ▀██▀ ██      ║
+║      ██          ██     ██       ██ ▀█▄   ██      ██      ║
+║      ██          ██     ███████  ██   ██  ██      ██      ║
+║                                                           ║
+║      Make your Go CLI look good                           ║
+║                                                           ║
+╚══════════════ Recorded on 13 December 2026 ═══════════════╝
+
+Header  ·  The title of a program
+BREWCTL  Coffee as a Service  version 2.0
+────────────────────────────────────────────────────────────────────────────────
+
+Take the order  A script types the answers to five questions
+
+Input  ·  Type a text
+✓ Who is the coffee for?  you  default
+
+Select  ·  Type to filter the list
+✓ Which roast?  Kenya AA  default
+
+MultiSelect  ·  Space selects, Enter confirms
+✓ Anything extra?  Oat milk  default
+
+NumberInput  ·  Accepts only numbers from 1 to 99
+✓ How many cups?  2  default
+
+Confirm  ·  Yes or no
+✓ Brew 2 cups of Kenya AA for you?  yes  default
+
+Brew it  These printers move while the work runs
+
+Spinner  ·  For work with no known end
+○ Grinding Kenya AA
+✓ Ground 36 g of Kenya AA
+
+Spinners  ·  Three run at the same time
+○ Heating water
+○ Warming 2 cups
+○ Finding a clean spoon
+✓ Found a spoon
+✓ Warmed 2 cups
+✓ Water at 94 °C
+
+Progress  ·  For work with a known end
+○ Downloading beans.tar.gz
+✓ Downloaded beans.tar.gz  18.4 MB
+
+Error  ·  Shows the causes and a hint
+○ Frothing oat milk
+✗ Frothing oat milk
+┃ ✗ Error
+┃ frother stopped
+┃ → Let it cool down. brewctl serves the coffee black
+┃ caused by: safety valve opened
+┃ caused by: steam pressure is 3.2 bar, the limit is 2.5 bar
+
+Flow  ·  Shows the steps of one run
+┌ Pour order #4711  2 cups
+│
+○ Pouring espresso
+✓ Pouring espresso
+○ Adding oat milk
+✓ Adding oat milk
+– Latte art  the barista is shy
+│
+└ Poured 2 cups
+
+The receipt  Printers for data
+
+KeyValue  ·  The details of one order
+Order    #4711
+For      you
+Roast    Kenya AA  Kenya
+Extras   [oat milk]
+Cups     2
+Total    0.00 EUR  the demo is free
+
+Table  ·  Orders today
+OFFICE    CUPS   FAVORITE                 AVG WAIT
+──────────────────────────────────────────────────
+Berlin    1284   Flat white                 2m 10s
+Lisbon     906   Galão                      1m 45s
+Nairobi    771   Kenya AA, black               58s
+Remote    2417   Whatever is in the pot         0s
+
+Checklist  ·  Tasks and their status
+✓ Refill the beans
+✓ Empty the grinder
+✗ Clean the frother  still too hot
+– Water the plant  it is plastic
+○ Wash the cups  someone else
+
+Tree  ·  The files of brewctl
+brewctl
+├─ cmd
+│  └─ brew  the chapter before
+├─ kitchen
+│  ├─ grinder.go
+│  └─ frother.go  in review
+└─ go.mod
+
+Definitions  ·  Terms and what they mean
+Ristretto    A short espresso with less water
+Lungo        A long espresso with more water
+Flat white   Espresso with steamed milk in a small cup
+
+Columns, Box  ·  Put printers side by side
+╭─ New in 2.0 ────╮    ╭─ Feedback ──────────╮
+│ 1. Gentle froth │    │ ○ No complaints yet │
+│ 2. Decaf mode   │    │   brewctl feedback  │
+│ 3. Fewer spills │    ╰─────────────────────╯
+╰─────────────────╯
+
+Callout, Badge  ·  Make one message stand out
+┃ ● Tip
+┃ NEW Decaf mode for deploys in the evening: brewctl --decaf
+
+The kitchen  Charts and live numbers
+
+Area, Meter, Sparkline  ·  A dashboard that updates in place
+Beans      ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▁▁▁▁▁▁▁▁▁▁   57%  1.1 of 2 kg
+Oat milk   ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▁▁   92%  3.7 of 4 l
+Orders     ▆▅▅▆▆▇█▅▆▆▇█▅▆▆▇  15/min
+
+ctrl+c quit · refill in 0s
+
+BarChart  ·  Yesterday and today
+█ Yesterday   ▓ Today
+
+                                          2,290 2,417
+                                          █████ ▓▓▓▓▓
+                                          █████ ▓▓▓▓▓
+1,310 1,284                               █████ ▓▓▓▓▓
+█████ ▓▓▓▓▓   1,022                       █████ ▓▓▓▓▓
+█████ ▓▓▓▓▓   █████  906     640   771    █████ ▓▓▓▓▓
+█████ ▓▓▓▓▓   █████ ▓▓▓▓▓   █████ ▓▓▓▓▓   █████ ▓▓▓▓▓
+█████ ▓▓▓▓▓   █████ ▓▓▓▓▓   █████ ▓▓▓▓▓   █████ ▓▓▓▓▓
+█████ ▓▓▓▓▓   █████ ▓▓▓▓▓   █████ ▓▓▓▓▓   █████ ▓▓▓▓▓
+  Berlin        Lisbon        Nairobi       Remote
+
+PieChart  ·  Beans used this week
+Kenya AA      ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄  41%
+Yirgacheffe   ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄  27%
+Santos        ▄▄▄▄▄▄▄▄▄▄▄▄  19%
+Decaf         ▄▄▄▄▄▄▄▄  13%
+
+Monday to Friday
+
+Heatmap  ·  The busy hours
+      8   9   10  11  12  13  14  15  16
+Mon   ▆▆▆ ███ ▄▄▄ ▂▂▂ ▂▂▂ ▆▆▆ ▄▄▄ ▂▂▂ ▁▁▁
+Tue   ▄▄▄ ███ ▄▄▄ ▂▂▂ ▂▂▂ ███ ▆▆▆ ▂▂▂ ▁▁▁
+Wed   ▄▄▄ ███ ▄▄▄ ▂▂▂ ▂▂▂ ███ ▄▄▄ ▂▂▂ ▂▂▂
+Thu   ▄▄▄ ███ ▄▄▄ ▄▄▄ ▂▂▂ ███ ▆▆▆ ▂▂▂ ▁▁▁
+Fri   ▂▂▂ ▆▆▆ ▂▂▂ ▂▂▂ ▁▁▁ ▄▄▄ ▂▂▂ ▁▁▁ ▁▁▁
+
+      0 ▁▁▁▂▂▂▄▄▄▆▆▆███ 15 cups
+
+The logs  Status lines and log/slog
+
+Info, Success, Warning, Debug  ·  One line for each message
+● Kitchen is open  since 06:58
+✓ Served order #4711
+▲ Oat milk is low  0.4 l left
+○ Recipe loaded  ratio=1:16 water=94°C
+
+LogHandler  ·  Works with log/slog
+22:23:06 INFO  Order served  order=4711 cups=2
+22:23:06 DEBUG Grinder idle  after=3s
+22:23:06 ERROR No mug  err="mug \"world's best dev\" is in a meeting"
+
+Inspect  ·  Shows any Go value
+order
+├─ Number   4711
+├─ Name     you
+├─ Roast
+│  ├─ Name     Kenya AA
+│  ├─ Origin   Kenya
+│  └─ Notes    blackcurrant, grapefruit
+├─ Extras   [Oat milk]
+└─ Cups     2
+
+Pick-up  The coffee is ready
+
+Continue  ·  Waits until you press Enter
+✓ Picked up 2 cups, still warm
+
+Summary  ·  The result in one line
+2 cups · 1 error · 0 spills
+
+╔═════════════════ Enjoy your coffee ═════════════════╗
+║                                                     ║
+║    Now it is up to you                              ║
+║    Try PTerm yourself:                              ║
+║                                                     ║
+║    go get github.com/pterm/pterm                    ║
+║                                                     ║
+║    Source of this demo is in _examples/demo/demo    ║
+║                                                     ║
+╚═════════════════════════════════════════════════════╝
