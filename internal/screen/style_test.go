@@ -1,6 +1,7 @@
 package screen
 
 import (
+	"bytes"
 	"fmt"
 	"strings"
 	"testing"
@@ -315,5 +316,149 @@ func TestStyleOfMark(t *testing.T) {
 
 		r.Erase()
 		other.Erase()
+	})
+}
+
+// Colored lines often end their color behind the newline. That starts no
+// line: what comes next gets no empty line in front of it, and nothing
+// waits for a newline that will not come.
+func TestStyleChangeBehindNewline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		v := newVT(30, 10)
+		w := NewWriter(v, withLayout(v.config()))
+
+		fmt.Fprint(w, "\x1b[31mred\n\x1b[0m")
+
+		if err := w.WriteEntry(Text("entry")); err != nil {
+			t.Fatal(err)
+		}
+
+		fmt.Fprint(w, "\x1b[31mred-two\n\x1b[0m")
+
+		r := w.Open(Options{})
+		r.Set(Text("spin"))
+
+		fmt.Fprint(w, "\x1b[31mred-three\n\x1b[0m")
+
+		if err := w.WriteEntry(Text("second entry")); err != nil {
+			t.Fatal(err)
+		}
+
+		// A sequence may arrive in pieces.
+		fmt.Fprint(w, "\x1b[4")
+		fmt.Fprint(w, "m")
+		fmt.Fprint(w, "lined\n\x1b[")
+		fmt.Fprint(w, "m")
+
+		r.Finish(Text("done"))
+		fmt.Fprintln(w, "plain")
+
+		want := "‹fg=red›red‹›\nentry\n‹fg=red›red-two‹›\n‹fg=red›red-three‹›\nsecond entry\n‹underline›lined‹›\ndone\nplain"
+		if got := v.styled(t); got != want {
+			t.Errorf("screen = %q; want %q", got, want)
+		}
+	})
+}
+
+// Under a decorator outside of a live phase, the terminal follows a style
+// change behind a newline at once: nothing else may be written before the
+// program ends.
+func TestStyleChangeBehindNewlineUnderDecorator(t *testing.T) {
+	var buf bytes.Buffer
+
+	w := NewWriter(&buf, Config{
+		Size:  func() (int, int) { return 20, 0 },
+		Wrap:  testWrap,
+		Width: testWidth,
+	})
+
+	pop := w.Push(Decorator{Prefix: "| "})
+	defer pop()
+
+	fmt.Fprint(w, "\x1b[31mred\n\x1b[0m")
+
+	if got, want := buf.String(), "| \x1b[31mred\x1b[0m\n\x1b[31m\x1b[0m"; got != want {
+		t.Errorf("output after a colored line = %q; want %q", got, want)
+	}
+
+	buf.Reset()
+
+	if err := w.WriteEntry(Text("entry")); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := buf.String(), "| entry\n"; got != want {
+		t.Errorf("output of the entry behind it = %q; want %q", got, want)
+	}
+}
+
+// Whether a line has begun is a question of what the terminal shows, and
+// sequences show nothing: not behind text, where the line stays begun, and
+// not in pieces.
+func TestStyleChangeInsideLine(t *testing.T) {
+	tests := []struct {
+		name   string
+		writes []string
+		want   string
+	}{
+		{
+			name:   "behind text",
+			writes: []string{"abc", "\x1b[1m"},
+			want:   "abc\x1b[1m\n\x1b[0mentry\n\x1b[1m",
+		},
+		{
+			name:   "in two writes",
+			writes: []string{"\x1b[3", "1m"},
+			want:   "\x1b[31m\x1b[0mentry\n\x1b[31m",
+		},
+		{
+			name:   "a hyperlink",
+			writes: []string{"\x1b]8;;http://example.com\x1b\\"},
+			want:   "\x1b]8;;http://example.com\x1b\\\x1b]8;;\x1b\\entry\n\x1b]8;;http://example.com\x1b\\",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var out safeBuffer
+
+			w := NewWriter(&out, Config{})
+
+			for _, s := range tt.writes {
+				fmt.Fprint(w, s)
+			}
+
+			if err := w.WriteEntry(Text("entry")); err != nil {
+				t.Fatal(err)
+			}
+
+			if got := out.String(); got != tt.want {
+				t.Errorf("output of %q and an entry = %q; want %q", tt.writes, got, tt.want)
+			}
+		})
+	}
+}
+
+// Only what changes the style is taken out of an unfinished line. Any other
+// sequence is output that the program wants on the terminal.
+func TestOtherSequenceWaitsWithItsLine(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		v := newVT(30, 8)
+		w := NewWriter(v, v.config())
+
+		r := w.Open(Options{})
+		defer r.Erase()
+
+		r.Set(Text("spin"))
+
+		fmt.Fprint(w, "\x1b[2K")
+		fmt.Fprint(w, "text\r\nmore\n")
+		synctest.Sleep(DefaultFrameInterval)
+
+		got := string(bytes.Join(v.writes, nil))
+
+		if want := "\x1b[2Ktext\r\nmore\r\n"; !strings.Contains(got, want) {
+			t.Errorf("bytes written = %q; want them to contain %q", got, want)
+		}
 	})
 }

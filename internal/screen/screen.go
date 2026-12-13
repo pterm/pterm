@@ -346,7 +346,7 @@ func (s *screen) write(w *Writer, p []byte) (int, error) {
 	if s.lw == nil && len(s.decos) == 0 {
 		n, err := s.direct(w.dest(), p)
 		if n > 0 {
-			s.mid = p[n-1] != '\n'
+			s.mid = s.midAfter(p[:n])
 			s.track(p[:n])
 		}
 
@@ -369,7 +369,7 @@ func (s *screen) write(w *Writer, p []byte) (int, error) {
 	case len(s.pending)+len(p) <= maxPending:
 		s.pending = append(s.pending, p...)
 
-		return len(p), nil
+		return len(p), s.result(s.absorb(w))
 
 	default:
 		// This is no line any more. It leaves as if it had ended here.
@@ -384,10 +384,84 @@ func (s *screen) write(w *Writer, p []byte) (int, error) {
 	// them reuses their memory.
 	s.pending = lines[:0]
 	s.pending = append(s.pending, rest...)
+	s.report(err)
+
+	err = s.absorb(w)
 
 	s.pump(false)
 
 	return len(p), s.result(err)
+}
+
+// midAfter reports whether the cursor is inside a line after the normal
+// output p went to the terminal as it is. Escape sequences put nothing on a
+// line, so text that only changes the style behind a newline, as colored
+// lines often end, leaves the cursor at the start of the line.
+func (s *screen) midAfter(p []byte) bool {
+	if end := bytes.LastIndexByte(p, '\n') + 1; end > 0 {
+		return printable(string(p[end:]))
+	}
+
+	return s.mid || printable(s.carry+string(p))
+}
+
+// printable reports whether text holds anything but escape sequences. An
+// unfinished sequence at its end counts as one.
+func printable(text string) bool {
+	for text != "" {
+		if text[0] != esc {
+			return true
+		}
+
+		n, _ := sequence(text)
+		text = text[n:]
+	}
+
+	return false
+}
+
+// absorb takes an unfinished line that only changes the style out of the
+// waiting: it holds nothing that needs a place on the terminal. During a
+// live phase the style becomes the one that the next output opens. Outside
+// of one the terminal is in the style of the normal output, so it gets the
+// sequences at once.
+func (s *screen) absorb(w *Writer) error {
+	if len(s.pending) == 0 || !styleOnly(string(s.pending)) {
+		return nil
+	}
+
+	var err error
+	if s.lw == nil {
+		_, err = s.direct(w.dest(), s.pending)
+	}
+
+	s.track(s.pending)
+	s.pending = s.pending[:0]
+
+	return err
+}
+
+// styleOnly reports whether text consists of complete SGR and OSC 8
+// sequences and nothing else.
+func styleOnly(text string) bool {
+	for text != "" {
+		if text[0] != esc {
+			return false
+		}
+
+		// Neither kind is known before its last byte is there.
+		n, _ := sequence(text)
+
+		if _, sgr := sgrParams(text[:n]); !sgr {
+			if _, link := linkURI(text[:n]); !link {
+				return false
+			}
+		}
+
+		text = text[n:]
+	}
+
+	return true
 }
 
 // maxPending is the longest unfinished line that waits for its newline.
