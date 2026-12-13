@@ -1,0 +1,157 @@
+package screen
+
+import (
+	"bytes"
+	"fmt"
+	"testing"
+	"testing/synctest"
+)
+
+func TestStaticMode(t *testing.T) {
+	tests := []struct {
+		name string
+		run  func(w *Writer)
+		want string
+	}{
+		{
+			name: "writes pass unchanged",
+			run: func(w *Writer) {
+				fmt.Fprint(w, "one\ntwo")
+				fmt.Fprint(w, " and a half\r\n")
+				fmt.Fprint(w, "")
+			},
+			want: "one\ntwo and a half\r\n",
+		},
+		{
+			name: "only the final content of a region",
+			run: func(w *Writer) {
+				r := w.Open(Options{})
+				r.Set("frame 1")
+				r.Set("frame 2")
+				r.SetFunc(func(int) string { return "frame 3" })
+				r.Refresh()
+				r.Finish("done")
+			},
+			want: "done\n",
+		},
+		{
+			name: "announced region",
+			run: func(w *Writer) {
+				r := w.Open(Options{Announce: true})
+				r.Set("")
+				r.Set("Installing\ndetails")
+				r.Set("Installing more")
+				r.Finish("Installed\n")
+			},
+			want: "Installing\nInstalled\n",
+		},
+		{
+			name: "announced view",
+			run: func(w *Writer) {
+				r := w.Open(Options{Announce: true})
+				r.SetFunc(func(cols int) string { return fmt.Sprintf("width %d\nmore", cols) })
+				r.SetFunc(func(int) string { return "never shown" })
+				r.Finish("done")
+			},
+			want: "width 0\ndone\n",
+		},
+		{
+			name: "erased region",
+			run: func(w *Writer) {
+				r := w.Open(Options{Announce: true})
+				r.Erase()
+				r.Set("late")
+				r.Finish("late")
+
+				r = w.Open(Options{})
+				r.Set("silent")
+				r.Erase()
+			},
+			want: "",
+		},
+		{
+			name: "region lines start on a fresh line",
+			run: func(w *Writer) {
+				fmt.Fprint(w, "Loading ")
+
+				r := w.Open(Options{Announce: true})
+				r.Set("spinner")
+				fmt.Fprint(w, "between")
+				r.Finish("final")
+				fmt.Fprintln(w, "after")
+			},
+			want: "Loading \nspinner\nbetween\nfinal\nafter\n",
+		},
+		{
+			name: "several regions and writes",
+			run: func(w *Writer) {
+				a := w.Open(Options{Announce: true})
+				b := w.Open(Options{Announce: true})
+				b.Set("b starts")
+				a.Set("a starts")
+				fmt.Fprintln(w, "log")
+				b.Finish("b done\nwith two lines")
+				a.Finish("")
+			},
+			want: "b starts\na starts\nlog\nb done\nwith two lines\n\n",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+
+			tt.run(NewWriter(&buf, Config{Size: func() (int, int) { return 0, 0 }}))
+
+			if got := buf.String(); got != tt.want {
+				t.Errorf("static output = %q; want %q", got, tt.want)
+			}
+
+			if bytes.ContainsRune(buf.Bytes(), 0x1b) {
+				t.Errorf("static output %q contains an escape byte", buf.String())
+			}
+
+			if got := openScreens(); got != 0 {
+				t.Errorf("screens in the registry = %d; want 0", got)
+			}
+		})
+	}
+}
+
+// A static writer whose terminal has live regions of another writer must not
+// write past them.
+func TestStaticRegionOnLiveScreen(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		v := newVT(40, 10)
+		live := NewWriter(v, v.config())
+
+		cfg := v.config()
+		cfg.Live = false
+		static := NewWriter(alias{v}, cfg)
+
+		spinner := live.Open(Options{})
+		spinner.Set("spinning")
+
+		r := static.Open(Options{Announce: true})
+		r.Set("static start")
+		r.Set("static dropped")
+		fmt.Fprintln(static, "static write")
+		r.Finish("static done")
+
+		if got, want := v.text(), "static start\nstatic write\nstatic done\nspinning"; got != want {
+			t.Errorf("text with a static region on a live screen = %q; want %q", got, want)
+		}
+
+		spinner.Erase()
+
+		// With the live region gone the static writer is on its own again.
+		before := v.writeCount()
+
+		r = static.Open(Options{})
+		r.Finish("plain")
+
+		if got, want := string(v.writes[before]), "plain\n"; got != want {
+			t.Errorf("bytes of a static region on an idle terminal = %q; want %q", got, want)
+		}
+	})
+}

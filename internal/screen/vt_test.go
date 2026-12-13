@@ -1,0 +1,227 @@
+package screen
+
+import (
+	"bytes"
+	"io"
+	"regexp"
+	"strings"
+	"sync"
+	"unicode/utf8"
+
+	"charm.land/cvt"
+)
+
+// vt is a virtual terminal to run the screen against. Tests read the
+// result from the emulated screen and scrollback instead of the byte stream.
+type vt struct {
+	mu     sync.Mutex
+	emu    *cvt.Emulator
+	cols   int
+	rows   int
+	raw    bool     // the terminal is in raw mode: a line feed does not return the carriage
+	writes [][]byte // every Write call, as received
+
+	// resized holds one pending size change for the watcher of the screen.
+	resized chan struct{}
+}
+
+func newVT(cols, rows int) *vt {
+	emu := cvt.NewEmulator(cols, rows)
+	emu.SetScrollbackSize(1 << 20)
+
+	return &vt{emu: emu, cols: cols, rows: rows, resized: make(chan struct{}, 1)}
+}
+
+func (v *vt) Write(p []byte) (int, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	v.writes = append(v.writes, bytes.Clone(p))
+
+	data := p
+	if !v.raw {
+		// What the line discipline of a terminal in cooked mode does.
+		data = bytes.ReplaceAll(p, []byte("\n"), []byte("\r\n"))
+	}
+
+	if _, err := v.emu.Write(data); err != nil {
+		return 0, err
+	}
+
+	return len(p), nil
+}
+
+// config returns a live Config for the terminal.
+func (v *vt) config() Config {
+	return Config{
+		Live: true,
+		Same: sameVT,
+		Size: v.size,
+		Rows: testRows,
+		WatchSize: func() (func(<-chan struct{}) bool, func()) {
+			wait := func(quit <-chan struct{}) bool {
+				select {
+				case <-v.resized:
+					return true
+				case <-quit:
+					return false
+				}
+			}
+
+			return wait, func() {}
+		},
+	}
+}
+
+// alias is a second writer value for the terminal, like standard error next
+// to standard output.
+type alias struct{ *vt }
+
+// gated is a second writer value for the terminal whose first write waits
+// until the test opens the gate.
+type gated struct {
+	*vt
+
+	once    sync.Once
+	entered chan struct{} // closed when the first write has started
+	gate    chan struct{}
+}
+
+func (g *gated) Write(p []byte) (int, error) {
+	g.once.Do(func() {
+		close(g.entered)
+		<-g.gate
+	})
+
+	return g.vt.Write(p)
+}
+
+// sameVT stands in for the terminal comparison of the term package.
+func sameVT(a, b io.Writer) bool {
+	base := func(w io.Writer) *vt {
+		switch w := w.(type) {
+		case *vt:
+			return w
+		case alias:
+			return w.vt
+		case *gated:
+			return w.vt
+		}
+
+		return nil
+	}
+
+	return base(a) != nil && base(a) == base(b)
+}
+
+func (v *vt) size() (cols, rows int) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	return v.cols, v.rows
+}
+
+// resize changes the size of the terminal and wakes the watcher.
+func (v *vt) resize(cols, rows int) {
+	v.mu.Lock()
+	v.cols, v.rows = cols, rows
+	v.emu.Resize(cols, rows)
+	v.mu.Unlock()
+
+	select {
+	case v.resized <- struct{}{}:
+	default:
+	}
+}
+
+// text returns everything the terminal holds: scrollback, then the screen.
+func (v *vt) text() string {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	scrollback := v.emu.Scrollback().Lines()
+	rows := make([]string, 0, len(scrollback)+v.rows)
+
+	for _, line := range scrollback {
+		rows = append(rows, line.String())
+	}
+
+	rows = append(rows, strings.Split(v.emu.String(), "\n")...)
+
+	return trimRows(rows)
+}
+
+func (v *vt) cursorHidden() bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	return v.emu.CursorHidden()
+}
+
+// cursor returns the column and row of the cursor on the screen.
+func (v *vt) cursor() (x, y int) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	pos := v.emu.CursorPosition()
+
+	return pos.X, pos.Y
+}
+
+func (v *vt) writeCount() int {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	return len(v.writes)
+}
+
+func trimRows(rows []string) string {
+	for i, row := range rows {
+		rows[i] = strings.TrimRight(row, " ")
+	}
+
+	for len(rows) > 0 && rows[len(rows)-1] == "" {
+		rows = rows[:len(rows)-1]
+	}
+
+	return strings.Join(rows, "\n")
+}
+
+var escapes = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
+
+// testWidth stands in for the width function of the layout package. The
+// tests use characters that take one cell each.
+func testWidth(s string) int {
+	return utf8.RuneCountInString(escapes.ReplaceAllString(s, ""))
+}
+
+// testRows stands in for the row count of the layout package.
+func testRows(line string, cols int) int {
+	return max((testWidth(line)+cols-1)/cols, 1)
+}
+
+// wrapRows returns the rows a terminal of the given width shows for lines,
+// without trailing spaces like the rows that vt reports.
+func wrapRows(cols int, lines ...string) []string {
+	var rows []string
+
+	for _, line := range lines {
+		r := []rune(line)
+		for len(r) > cols {
+			rows = append(rows, strings.TrimRight(string(r[:cols]), " "))
+			r = r[cols:]
+		}
+
+		rows = append(rows, strings.TrimRight(string(r), " "))
+	}
+
+	return rows
+}
+
+// openScreens returns the number of screens the registry holds.
+func openScreens() int {
+	registry.Lock()
+	defer registry.Unlock()
+
+	return len(registry.screens)
+}
