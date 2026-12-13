@@ -24,6 +24,8 @@ func termConfig(out io.Writer, env term.Env) Config {
 	return withLayout(Config{
 		Live: caps.Mode == term.Interactive && caps.VT,
 		Same: term.SameTerminal,
+		// Typed characters come in through standard input.
+		DisableEcho: func() func() { return term.DisableEcho(nil) },
 		Size: func() (cols, rows int) {
 			size := term.SizeOf(out, physical)
 

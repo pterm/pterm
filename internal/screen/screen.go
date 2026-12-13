@@ -5,6 +5,7 @@ import (
 	"io"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 	"weak"
 )
@@ -118,6 +119,11 @@ type screen struct {
 	// of that frame is unknown: nothing, a part, or all but the count. The
 	// next write that gets through repairs what it can.
 	broken bool
+
+	// echo restores the echo of the terminal, which is off during a live
+	// phase. It is atomic because a signal that cannot wait for the lock
+	// restores the echo without it.
+	echo atomic.Pointer[func()]
 
 	// after is run by unlock once the lock is released. It holds cleanup
 	// that must not run under the lock.
@@ -265,6 +271,12 @@ func (s *screen) open(r *Region) {
 		s.lead = append(s.lead, s.style.close()...)
 
 		s.watchSize(w)
+
+		if w.cfg.DisableEcho != nil {
+			if restore := w.cfg.DisableEcho(); restore != nil {
+				s.echo.Store(&restore)
+			}
+		}
 	}
 
 	// The frame hides the cursor.
@@ -1165,10 +1177,19 @@ func (s *screen) stopLive() {
 	s.dirty = false
 
 	s.cancelTimer()
+	s.restoreEcho()
 
 	if stop := s.stopWatch; stop != nil {
 		s.stopWatch = nil
 		s.after = append(s.after, stop)
+	}
+}
+
+// restoreEcho lets the terminal echo again if the screen turned that off.
+// It needs no lock.
+func (s *screen) restoreEcho() {
+	if restore := s.echo.Swap(nil); restore != nil {
+		(*restore)()
 	}
 }
 

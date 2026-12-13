@@ -266,6 +266,10 @@ func onScreens(clean func(*screen)) {
 	select {
 	case <-done:
 	case <-timer.C:
+		// What needs no write to the terminal can still be put back.
+		for _, s := range screens {
+			s.restoreEcho()
+		}
 	}
 }
 
