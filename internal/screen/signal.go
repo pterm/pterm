@@ -15,8 +15,9 @@ import (
 var watch struct {
 	sync.Mutex
 
-	live int // open live regions of all screens
-	w    *watcher
+	live  int // open live regions of all screens
+	quiet int // those of them whose writer sets Config.NoReraise
+	w     *watcher
 }
 
 // watcher is one installed handler. Its goroutine handles one signal or
@@ -35,8 +36,9 @@ type watcher struct {
 	// Closing the last region then leaves the watcher alone.
 	handling bool
 
-	// quiet is set when a region of a writer with Config.NoReraise was open
-	// under this handler: a received signal is then not sent again.
+	// quiet says that a received signal is not sent again: a region of a
+	// writer with Config.NoReraise was open when the signal arrived, or
+	// when the handler was removed.
 	quiet bool
 }
 
@@ -94,18 +96,19 @@ func watchRegion(quiet bool) {
 
 	watch.live++
 
-	if watch.w == nil {
-		startWatcher()
+	if quiet {
+		watch.quiet++
 	}
 
-	if quiet {
-		watch.w.quiet = true
+	if watch.w == nil {
+		startWatcher()
 	}
 }
 
 // unwatchRegion counts one live region less and removes the handler with
-// the last. It returns when the goroutine of the handler has ended.
-func unwatchRegion() {
+// the last. It returns when the goroutine of the handler has ended. quiet
+// is the Config.NoReraise of the region's writer.
+func unwatchRegion(quiet bool) {
 	watch.Lock()
 
 	watch.live--
@@ -113,7 +116,12 @@ func unwatchRegion() {
 	var w *watcher
 	if watch.live == 0 && watch.w != nil && !watch.w.handling {
 		w = watch.w
+		w.quiet = watch.quiet > 0
 		watch.w = nil
+	}
+
+	if quiet {
+		watch.quiet--
 	}
 
 	watch.Unlock()
@@ -178,8 +186,8 @@ func notIgnored(sigs ...os.Signal) []os.Signal {
 	return slices.DeleteFunc(sigs, signal.Ignored)
 }
 
-// pass sends a received signal to the process again, unless the program
-// said that it handles signals itself.
+// pass sends a received signal to the process again, unless a writer said
+// that the program handles signals itself.
 func (w *watcher) pass(sig os.Signal) {
 	watch.Lock()
 	quiet := w.quiet
@@ -194,6 +202,7 @@ func (w *watcher) pass(sig os.Signal) {
 func (w *watcher) interrupt() {
 	watch.Lock()
 	w.handling = true
+	w.quiet = watch.quiet > 0
 	watch.Unlock()
 
 	registry.Lock()

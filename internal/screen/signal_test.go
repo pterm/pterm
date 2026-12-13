@@ -319,3 +319,90 @@ func TestSignalDuringHandlerRemoval(t *testing.T) {
 		t.Errorf("signals passed on by %d handlers that were removed with a signal waiting = %d; want %d", rounds, got, rounds)
 	}
 }
+
+// deliver hands sig to the handler the way the os/signal package does and
+// waits until the handler is done with it.
+func deliver(t *testing.T, sig os.Signal) {
+	t.Helper()
+
+	watch.Lock()
+	w := watch.w
+	watch.Unlock()
+
+	if w == nil {
+		t.Fatal("no signal handler is installed")
+	}
+
+	w.ch <- sig
+
+	<-w.done
+}
+
+// The handler belongs to the process. The writers that hold live regions
+// when a signal arrives decide together what happens to it: one with
+// NoReraise among them keeps it from being sent again.
+func TestNoReraiseWithSeveralWriters(t *testing.T) {
+	tests := []struct {
+		name string
+
+		// loud and quiet say whether a region of the writer without and of
+		// the writer with NoReraise is open when the signal arrives.
+		loud, quiet bool
+		wantRaised  bool
+	}{
+		{name: "only a writer that passes signals on", loud: true, wantRaised: true},
+		{name: "only a writer with NoReraise", quiet: true},
+		{name: "both", loud: true, quiet: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			raised := recordRaise(t)
+
+			synctest.Test(t, func(t *testing.T) {
+				a, b := newVT(40, 10), newVT(40, 10)
+
+				loud := NewWriter(a, a.config())
+
+				cfg := b.config()
+				cfg.NoReraise = true
+				quiet := NewWriter(b, cfg)
+
+				// A region with NoReraise that is closed again has no say.
+				keep := loud.Open(Options{})
+				quiet.Open(Options{}).Erase()
+
+				var regions []*Region
+
+				if tt.loud {
+					regions = append(regions, loud.Open(Options{}))
+				}
+
+				if tt.quiet {
+					regions = append(regions, quiet.Open(Options{}))
+				}
+
+				keep.Erase()
+
+				deliver(t, syscall.SIGTERM)
+
+				want := []os.Signal(nil)
+				if tt.wantRaised {
+					want = []os.Signal{syscall.SIGTERM}
+				}
+
+				if got := raised(); !slices.Equal(got, want) {
+					t.Errorf("signals passed on = %v; want %v", got, want)
+				}
+
+				if a.cursorHidden() || b.cursorHidden() {
+					t.Error("a cursor is hidden after the signal; want both visible")
+				}
+
+				for _, r := range regions {
+					r.Erase()
+				}
+			})
+		})
+	}
+}
