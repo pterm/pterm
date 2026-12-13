@@ -1,10 +1,6 @@
-//nolint:revive // stub bodies leave their parameters unused; remove with the implementation
 package pterm
 
-import (
-	"fmt"
-	"io"
-)
+import "fmt"
 
 // A Status prints status lines in the style of the fmt package: a mark in
 // the status color, the text, and an optional faint hint behind it.
@@ -215,50 +211,4 @@ func (s Status) Sprint(a ...any) string {
 // without a trailing newline. See [Status.Sprint].
 func (s Status) Sprintf(format string, a ...any) string {
 	return s.sprint(func(operands []any) string { return fmt.Sprintf(format, operands...) }, a)
-}
-
-// A Summary is the closing line of a run, a footer with the counts: a few
-// figures, each with what it counts, joined by separators.
-//
-//	3 removed · 1 skipped · 12.4 MB freed
-//
-// The zero Summary has no facts and prints nothing.
-type Summary struct {
-	facts []Pair
-}
-
-// NewSummary returns a summary of facts, in order. In each [Pair], Value is
-// the figure, printed bold in [ToneAccent], and Key says what it counts. A
-// pair with only one of the two set is plain text. The Hint field is not
-// shown.
-//
-//	pterm.NewSummary([]pterm.Pair{
-//		{Value: 3, Key: "removed"},
-//		{Value: "12.4 MB", Key: "freed"},
-//	}).Render()
-func NewSummary(facts []Pair) Summary {
-	return Summary{facts: facts}
-}
-
-// WithTone returns a copy of the summary whose figures use tone.
-func (s Summary) WithTone(tone Tone) Summary {
-	return s
-}
-
-// Render prints the summary on the default output. See "Printing" in the package doc.
-func (s Summary) Render() {}
-
-// String returns what Render would print. See "Printing" in the package doc.
-func (s Summary) String() string {
-	return ""
-}
-
-// View returns the summary laid out for c. It makes Summary a [Viewer].
-func (s Summary) View(c Canvas) string {
-	return ""
-}
-
-// WriteTo writes the summary to w. See "Printing" in the package doc.
-func (s Summary) WriteTo(w io.Writer) (int64, error) {
-	return 0, nil
 }

@@ -156,6 +156,9 @@ func ExampleSummary() {
 		{Value: 1, Key: "skipped"},
 		{Value: "12.4 MB", Key: "freed"},
 	}).Render()
+
+	// Output:
+	// 3 removed · 1 skipped · 12.4 MB freed
 }
 
 func ExampleStatus_WithTitle() {
