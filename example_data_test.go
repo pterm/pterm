@@ -54,6 +54,9 @@ func ExampleDefinitions() {
 		{Key: "--log <format>", Value: "How to report progress: pretty, json or off"},
 		{Key: "-y, --yes", Value: "Answer every confirmation with yes"},
 	}).Render()
+	// Output:
+	// --log <format>   How to report progress: pretty, json or off
+	// -y, --yes        Answer every confirmation with yes
 }
 
 func ExampleTree() {

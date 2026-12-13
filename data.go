@@ -446,51 +446,6 @@ func (col columns) view(c Canvas, pairs []Pair) string {
 	return finish(c, strings.Join(out, "\n"), col.width)
 }
 
-// Definitions prints terms with their descriptions in two columns, the
-// layout of help output for flags and of a glossary. A description wraps
-// inside its own column, at 80 columns at most.
-//
-//	--env <name>   Environment to deploy to. Defaults to the one named in
-//	               acme.toml.
-//	-y, --yes      Answer every confirmation with yes.
-//
-// When the terms leave fewer than 24 columns for the descriptions, each
-// description starts on the line below its term, four columns in.
-//
-// The zero Definitions has no terms and prints nothing.
-type Definitions struct {
-	terms []Pair
-}
-
-// NewDefinitions returns a definition list. In each [Pair], Key is the term
-// and Value its description. The Hint field is not shown.
-//
-//	pterm.NewDefinitions([]pterm.Pair{
-//		{Key: "--env <name>", Value: "Environment to deploy to."},
-//		{Key: "-y, --yes", Value: "Answer every confirmation with yes."},
-//	}).Render()
-func NewDefinitions(terms []Pair) Definitions {
-	return Definitions{terms: terms}
-}
-
-// Render prints the definition list on the default output. See "Printing" in the package doc.
-func (d Definitions) Render() {}
-
-// String returns what Render would print. See "Printing" in the package doc.
-func (d Definitions) String() string {
-	return ""
-}
-
-// View returns the definition list laid out for c. It makes Definitions a [Viewer].
-func (d Definitions) View(c Canvas) string {
-	return ""
-}
-
-// WriteTo writes the definition list to w. See "Printing" in the package doc.
-func (d Definitions) WriteTo(w io.Writer) (int64, error) {
-	return 0, nil
-}
-
 // A Tree prints hierarchical data with branch lines, such as a directory
 // tree.
 //
