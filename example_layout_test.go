@@ -4,6 +4,7 @@ import "github.com/pterm/pterm"
 
 func ExampleBox() {
 	pterm.NewBox("3 files changed, 1 skipped").WithTitle("Result").Render()
+
 	// Output:
 	// ╭─ Result ───────────────────╮
 	// │ 3 files changed, 1 skipped │
@@ -23,6 +24,7 @@ func ExampleBox_table() {
 		WithTitle("Services").
 		WithPadding(1, 2).
 		Render()
+
 	// Output:
 	// ╭─ Services ───────────╮
 	// │                      │
@@ -41,6 +43,7 @@ func ExampleBox_WithFooter() {
 		WithFooter("2m 9s").
 		WithTitleAlign(pterm.AlignRight).
 		Render()
+
 	// Output:
 	// ╭─────────────────── api 1.4.2 ─╮
 	// │ Rolled out to 5 of 5 replicas │
@@ -53,6 +56,7 @@ func ExampleColumns() {
 	after := pterm.NewBox("replicas: 3\nimage: api:1.5").WithTitle("After").WithExpand(true).WithTone(pterm.ToneSuccess)
 
 	pterm.NewColumns(before, after).WithEqualWidth(true).Render()
+
 	// Output:
 	// ╭─ Before ───────────────────────────╮    ╭─ After ────────────────────────────╮
 	// │ replicas: 2                        │    │ replicas: 3                        │
@@ -66,6 +70,7 @@ func ExampleColumns_widths() {
 	body := "Deployments roll out one replica at a time and stop at the first failed health check, so a broken image never reaches every replica."
 
 	pterm.NewColumns(sidebar, body).WithWidths(24).Render()
+
 	// Output:
 	// Overview                    Deployments roll out one replica at a time and stop
 	// Deployments                 at the first failed health check, so a broken image
@@ -80,6 +85,7 @@ func ExampleStack() {
 	).WithGap(1)
 
 	report.Render()
+
 	// Output:
 	// ✓ Deployed api 1.4.2
 	//
@@ -99,6 +105,7 @@ func ExampleStack_WithAlign() {
 	).WithAlign(pterm.AlignCenter).WithEachLine(true)
 
 	pterm.NewBox(banner).WithExpand(true).WithWidth(40).Render()
+
 	// Output:
 	// ╭──────────────────────────────────────╮
 	// │        █▀█ ▀█▀ █▀▀ █▀█ █▀▄▀█         │

@@ -11,7 +11,7 @@ import (
 
 func ExampleConfirm() {
 	// With a default the prompt also answers where nobody can: in a pipe,
-	// in CI and under an agent Show returns false at once.
+	// in CI and under a coding agent Show returns false at once.
 	ok, err := pterm.NewConfirm("Delete 3 files?").WithDefault(false).Show()
 	switch {
 	case errors.Is(err, pterm.ErrCanceled), errors.Is(err, pterm.ErrInterrupted):
@@ -38,10 +38,17 @@ func ExampleConfirm_WithAnswers() {
 		return
 	}
 
-	_ = overwrite
+	if !overwrite {
+		pterm.Info.Println("Kept the existing acme.toml")
+
+		return
+	}
+
+	pterm.Success.Println("Wrote a fresh acme.toml")
 
 	// Output:
 	// ✓ acme.toml exists  keep  default
+	// ● Kept the existing acme.toml
 }
 
 func ExampleConfirm_ShowContext() {
@@ -59,10 +66,13 @@ func ExampleConfirm_ShowContext() {
 		return
 	}
 
-	_ = ok
+	if ok {
+		pterm.Info.Println("Continuing")
+	}
 
 	// Output:
 	// ✓ Continue?  yes  default
+	// ● Continuing
 }
 
 func ExampleContinue() {
@@ -81,10 +91,18 @@ func ExampleContinue() {
 }
 
 func ExampleContinue_WithAnyKey() {
-	// "Press any key to continue".
+	pterm.Info.Println("The release notes are in your browser")
+
+	// "Press any key to continue". Esc and Ctrl+C still cancel.
 	if err := pterm.NewContinue().WithAnyKey(true).Show(); err != nil {
 		return
 	}
+
+	pterm.Success.Println("Upgraded to 1.4.2")
+
+	// Output:
+	// ● The release notes are in your browser
+	// ✓ Upgraded to 1.4.2
 }
 
 func ExampleInput() {
@@ -113,12 +131,18 @@ func ExampleInput_secret() {
 		return
 	}
 
-	_ = token
+	if token == "" {
+		pterm.Warning.Println("No token given, requests stay anonymous")
+
+		return
+	}
+
+	pterm.Success.Println("Saved the token to the keychain")
 }
 
 func ExampleInput_WithDefault() {
 	// With a default the prompt also answers where nobody can type: in a
-	// pipe, in CI and under an agent it prints its line and goes on.
+	// pipe, in CI and under a coding agent it prints its line and goes on.
 	name, err := pterm.NewInput("Project name").WithDefault("acme-api").Show()
 	if err != nil {
 		return
@@ -138,7 +162,7 @@ func ExampleInput_multiline() {
 		return
 	}
 
-	_ = notes
+	pterm.Info.Println("Wrote", strings.Count(notes, "\n")+1, "lines to CHANGELOG.md")
 }
 
 func ExampleInput_WithInitial() {
@@ -148,7 +172,7 @@ func ExampleInput_WithInitial() {
 		return
 	}
 
-	_ = name
+	pterm.Success.Println("Renamed the project to", name)
 }
 
 func ExampleNumberInput() {
@@ -171,6 +195,9 @@ func ExampleNumberInput() {
 }
 
 func ExampleKeyMap() {
+	old := pterm.Default()
+	defer pterm.SetDefault(old)
+
 	vim := pterm.NewKeyMap().
 		WithBinding(pterm.ActionUp, "up", "k").
 		WithBinding(pterm.ActionDown, "down", "j")

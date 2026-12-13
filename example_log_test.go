@@ -14,13 +14,14 @@ func ExampleLogHandler() {
 	// is off here so that the output is the same on every run.
 	logger := slog.New(pterm.NewLogHandler().WithMinLevel(slog.LevelDebug).WithTime(false))
 
-	logger.Info("server started", "port", 8080, slog.Group("tls", "enabled", true))
-	logger.Debug("cache warmed", "entries", 1284, "took", 1240*time.Millisecond)
-	logger.Error("connection lost", "err", errors.New("dial tcp: i/o timeout"), "retry", 3)
+	logger.Info("Server started", "port", 8080, slog.Group("tls", "enabled", true))
+	logger.Debug("Cache warmed", "entries", 1284, "took", 1240*time.Millisecond)
+	logger.Error("Connection lost", "err", errors.New("dial tcp: i/o timeout"), "retry", 3)
+
 	// Output:
-	// INFO  server started  port=8080 tls.enabled=true
-	// DEBUG cache warmed  entries=1284 took=1.2s
-	// ERROR connection lost  err="dial tcp: i/o timeout" retry=3
+	// INFO  Server started  port=8080 tls.enabled=true
+	// DEBUG Cache warmed  entries=1284 took=1.2s
+	// ERROR Connection lost  err="dial tcp: i/o timeout" retry=3
 }
 
 func ExampleLogHandler_WithLevelName() {
@@ -31,11 +32,12 @@ func ExampleLogHandler_WithLevelName() {
 		WithLevelName(levelTrace, "TRACE").
 		WithTime(false))
 
-	logger.Log(context.Background(), levelTrace, "entering handler", "route", "/health")
-	logger.Log(context.Background(), slog.LevelInfo+2, "between the levels")
+	logger.Log(context.Background(), levelTrace, "Entering handler", "route", "/health")
+	logger.Log(context.Background(), slog.LevelInfo+2, "Quota at 80 percent", "team", "build")
+
 	// Output:
-	// TRACE entering handler  route=/health
-	// INFO+2 between the levels
+	// TRACE Entering handler  route=/health
+	// INFO+2 Quota at 80 percent  team=build
 }
 
 func ExampleLogHandler_WithMinLevel() {
@@ -43,12 +45,13 @@ func ExampleLogHandler_WithMinLevel() {
 
 	logger := slog.New(pterm.NewLogHandler().WithMinLevel(&level).WithTime(false))
 
-	logger.Debug("not printed")
+	logger.Debug("Not printed at the level Info")
 
 	level.Set(slog.LevelDebug)
-	logger.Debug("printed", "verbose", true)
+	logger.Debug("Cache hit", "key", "user:42")
+
 	// Output:
-	// DEBUG printed  verbose=true
+	// DEBUG Cache hit  key=user:42
 }
 
 func ExampleLogHandler_WithGroup() {
@@ -56,7 +59,8 @@ func ExampleLogHandler_WithGroup() {
 		WithGroup("request").
 		With("method", "GET", "path", "/api/orders")
 
-	logger.Info("served", "status", 200)
+	logger.Info("Request served", "status", 200)
+
 	// Output:
-	// INFO  served  request.method=GET request.path=/api/orders request.status=200
+	// INFO  Request served  request.method=GET request.path=/api/orders request.status=200
 }

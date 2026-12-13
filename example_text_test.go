@@ -109,6 +109,12 @@ func ExampleStatus_Sprint() {
 		pterm.Success.Sprint("5 of 5 replicas healthy"),
 		pterm.Warning.Sprint("Certificate expires in 6 days"),
 	).WithTitle("api").Render()
+
+	// Output:
+	// ╭─ api ───────────────────────────╮
+	// │ ✓ 5 of 5 replicas healthy       │
+	// │ ▲ Certificate expires in 6 days │
+	// ╰─────────────────────────────────╯
 }
 
 func ExampleParagraph() {

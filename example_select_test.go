@@ -9,7 +9,7 @@ import (
 
 func ExampleSelect() {
 	// With a default the prompt also answers where nobody can: in a pipe,
-	// in CI and under an agent Show returns staging at once.
+	// in CI and under a coding agent Show returns staging at once.
 	env, err := pterm.NewSelect("Deploy to", []string{"staging", "production"}).
 		WithDefault("staging").
 		Show()
@@ -70,10 +70,11 @@ func ExampleSelect_WithOptionFilterText() {
 		return
 	}
 
-	_ = file
+	pterm.Info.Println("Opening", file)
 
 	// Output:
 	// ✓ Open note  oncall.md  default
+	// ● Opening oncall.md
 }
 
 func ExampleSelect_WithKeyMap() {
@@ -91,10 +92,11 @@ func ExampleSelect_WithKeyMap() {
 		return
 	}
 
-	_ = branch
+	pterm.Success.Println("Switched to", branch)
 
 	// Output:
 	// ✓ Branch  main  default
+	// ✓ Switched to main
 }
 
 func ExampleMultiSelect() {

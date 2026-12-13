@@ -49,18 +49,18 @@ func ExampleStack_WriteTo() {
 		pterm.NewTable([][]string{{"name", "state"}, {"api", "ready"}}).WithHeader(true),
 	)
 
-	f, err := os.Create("report.txt")
-	if err != nil {
-		pterm.Error.Println(err)
-		return
-	}
-	defer f.Close()
-
 	// Plain text at 80 columns, never with colors, whatever the terminal
-	// and the environment of the program are.
-	if _, err := pterm.NewStack(report).WithWidth(80).WriteTo(f); err != nil {
+	// and the environment of the program are. Pass the *os.File of a
+	// report instead of os.Stdout to write one.
+	if _, err := pterm.NewStack(report).WithWidth(80).WriteTo(os.Stdout); err != nil {
 		pterm.Error.Println(err)
 	}
+
+	// Output:
+	// Services
+	//   NAME   STATE
+	//   ────────────
+	//   api    ready
 }
 
 func ExampleOutput_WithQuiet() {
@@ -116,11 +116,19 @@ func ExampleOutput_WithColorLevel() {
 }
 
 func ExampleTheme() {
-	// Keep the built-in palette and swap the brand color.
+	old := pterm.Default()
+	defer pterm.SetDefault(old)
+
+	// Keep the built-in palette and swap the brand color. Without colors,
+	// as here, the header looks the same with any theme.
 	brand := pterm.ThemeAuto().WithColor(pterm.TonePrimary, color.Hex(0xFF5C8A))
 	pterm.SetDefault(pterm.Default().WithTheme(brand))
 
 	pterm.NewHeader("release").WithBadge("ACME").Render()
+
+	// Output:
+	// ACME  release
+	// ────────────────────────────────────────────────────────────────────────────────
 }
 
 func ExampleTone() {
@@ -155,9 +163,13 @@ func ExampleTone_compare() {
 }
 
 func ExampleFixedTone() {
-	// A color that must not follow the theme.
+	// A color that must not follow the theme. Without colors, as here, a
+	// badge is its label in capitals.
 	orange := pterm.FixedTone(color.Hex(0xFF8C00))
-	pterm.NewBadge("HOT").WithTone(orange).Render()
+	pterm.NewBadge("hot").WithTone(orange).Render()
+
+	// Output:
+	// HOT
 }
 
 func ExampleStyle() {
@@ -214,6 +226,13 @@ func ExampleViewer() {
 		quota{team: "build", used: 412, limit: 500},
 		quota{team: "deploy", used: 96, limit: 90},
 	).WithTitle("Quotas").Render()
+
+	// Output:
+	// ✓ build  ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▁▁▁▁   82%
+	// ╭─ Quotas ─────────────────────────────────╮
+	// │ ✓ build  ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▁▁▁▁   82%  │
+	// │ ✗ deploy  ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄  100% │
+	// ╰──────────────────────────────────────────╯
 }
 
 func ExampleOutput_Canvas() {
@@ -222,6 +241,9 @@ func ExampleOutput_Canvas() {
 	text := quota{team: "build", used: 412, limit: 500}.View(c)
 
 	pterm.Println(text)
+
+	// Output:
+	// ✓ build  ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▁▁▁▁   82%
 }
 
 func ExampleOutput() {

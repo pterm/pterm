@@ -12,6 +12,7 @@ func ExampleKeyValue() {
 		{Key: "Path", Value: "~/.config/app"},
 		{Key: "Uptime", Value: 94 * time.Second, Hint: "since last boot"},
 	}).Render()
+
 	// Output:
 	// Version   0.13.0
 	// Path      ~/.config/app
@@ -26,10 +27,16 @@ func ExampleKeyValue_viewers() {
 		{Key: "Replicas", Value: 5},
 		{Key: "Disk", Value: pterm.NewMeter(2.1, 6.2)},
 	}).Render()
+
+	// Output:
+	// Status     [healthy]
+	// Replicas   5
+	// Disk       ▄▄▄▄▄▄▄▄▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁   34%
 }
 
 func ExampleNewKeyValueFromMap() {
 	pterm.NewKeyValueFromMap(map[string]int{"warnings": 3, "errors": 0}).Render()
+
 	// Output:
 	// errors     0
 	// warnings   3
@@ -43,6 +50,7 @@ func ExampleNewKeyValueFromStruct() {
 	}
 
 	pterm.NewKeyValueFromStruct(build{Version: "0.13.0", Commit: "5aeb6e1", GOOS: "linux"}).Render()
+
 	// Output:
 	// Version      0.13.0
 	// Git commit   5aeb6e1
@@ -54,6 +62,7 @@ func ExampleDefinitions() {
 		{Key: "--log <format>", Value: "How to report progress: pretty, json or off"},
 		{Key: "-y, --yes", Value: "Answer every confirmation with yes"},
 	}).Render()
+
 	// Output:
 	// --log <format>   How to report progress: pretty, json or off
 	// -y, --yes        Answer every confirmation with yes
@@ -67,6 +76,7 @@ func ExampleTree() {
 			{Text: "stop"},
 		}},
 	}).Render()
+
 	// Output:
 	// doctor  diagnostics
 	// server  manage servers
@@ -82,6 +92,7 @@ src
   internal
 README.md
 `).Render()
+
 	// Output:
 	// src
 	// ├─ cmd
@@ -92,6 +103,7 @@ README.md
 
 func ExampleList() {
 	pterm.NewList([]string{"Install the CLI", "Sign in", "Deploy"}).WithOrdered(true).Render()
+
 	// Output:
 	// 1. Install the CLI
 	// 2. Sign in
@@ -103,6 +115,7 @@ func ExampleNewListFromNodes() {
 		{Text: "Fruit", Children: []pterm.Node{{Text: "Apple"}, {Text: "Pear"}}},
 		{Text: "Bread"},
 	}).Render()
+
 	// Output:
 	// • Fruit
 	//   – Apple
@@ -119,6 +132,7 @@ Deploy
 	staging
 	production
 `).Render()
+
 	// Output:
 	// • Build
 	//   – compile
@@ -130,6 +144,7 @@ Deploy
 
 func ExampleList_WithBullet() {
 	pterm.NewList([]string{"Pull the image", "Restart the service"}).WithBullet("→", "->").Render()
+
 	// Output:
 	// → Pull the image
 	// → Restart the service
@@ -143,6 +158,7 @@ func ExampleChecklist() {
 		{Text: "Deploy", Hint: "waiting for approval"}, // pending
 		{Text: "Smoke tests", State: pterm.CheckSkipped},
 	}).Render()
+
 	// Output:
 	// ✓ Lint  2.1s
 	// ✗ Test  2 of 86 failed
@@ -160,6 +176,7 @@ func ExampleInspect() {
 	pterm.Inspect(user{Name: "ada", Admin: true})              // key-value list
 	pterm.Inspect([]user{{Name: "ada"}, {Name: "grace"}})      // table
 	pterm.Inspect(map[string]int{"retries": 3, "timeout": 30}) // key-value list
+
 	// Output:
 	// Name    ada
 	// Admin   true
@@ -184,6 +201,7 @@ func ExampleInspect_nested() {
 	}
 
 	pterm.Inspect(service{Name: "api", Limits: limits{CPU: "2", Memory: "512 MB"}, Tags: []string{"web", "public"}})
+
 	// Output:
 	// service
 	// ├─ Name   api
