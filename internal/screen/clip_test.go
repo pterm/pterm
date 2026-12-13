@@ -218,3 +218,87 @@ func TestRegionsFillTerminal(t *testing.T) {
 		r.Erase()
 	})
 }
+
+// A view is told how many rows its region can get: the height of the
+// terminal less a row for every other open region. It runs again when that
+// changes.
+func TestViewSize(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		v := newVT(20, 6)
+		w := NewWriter(v, v.config())
+
+		r := w.Open(Options{})
+		r.SetFunc(func(size Size) Content { return Text(fmt.Sprintf("%dx%d", size.Cols, size.Rows)) })
+
+		if got, want := v.text(), "20x6"; got != want {
+			t.Errorf("size seen by the view of the only region = %q; want %q", got, want)
+		}
+
+		other := w.Open(Options{})
+
+		synctest.Sleep(DefaultFrameInterval)
+
+		if got, want := v.text(), "20x5"; got != want {
+			t.Errorf("size seen with a second region open = %q; want %q", got, want)
+		}
+
+		pop := w.Push(Decorator{Prefix: "| "})
+
+		synctest.Sleep(DefaultFrameInterval)
+
+		if got, want := v.text(), "| 18x5"; got != want {
+			t.Errorf("size seen under a decorator = %q; want %q", got, want)
+		}
+
+		v.resize(20, 9)
+		synctest.Sleep(resizeSettle)
+
+		if got, want := v.text(), "| 18x8"; got != want {
+			t.Errorf("size seen after the terminal grew = %q; want %q", got, want)
+		}
+
+		other.Erase()
+		synctest.Sleep(DefaultFrameInterval)
+
+		if got, want := v.text(), "| 18x9"; got != want {
+			t.Errorf("size seen after the second region closed = %q; want %q", got, want)
+		}
+
+		// More regions than rows still leave one row to ask for.
+		v.resize(20, 2)
+
+		others := []*Region{w.Open(Options{}), w.Open(Options{}), w.Open(Options{})}
+
+		synctest.Sleep(resizeSettle)
+
+		if got, want := v.text(), "| 18x1"; got != want {
+			t.Errorf("size seen with more regions than rows = %q; want %q", got, want)
+		}
+
+		for _, o := range others {
+			o.Erase()
+		}
+
+		r.Erase()
+		pop()
+
+		// A height that is unknown is zero.
+		cfg := v.config()
+		cfg.Size = func() (int, int) { return 20, 0 }
+		w = NewWriter(newVT(20, 6), cfg)
+
+		var seen Size
+
+		r = w.Open(Options{})
+		r.SetFunc(func(size Size) Content {
+			seen = size
+
+			return Content{}
+		})
+		r.Erase()
+
+		if want := (Size{Cols: 20}); seen != want {
+			t.Errorf("size seen with an unknown height = %+v; want %+v", seen, want)
+		}
+	})
+}

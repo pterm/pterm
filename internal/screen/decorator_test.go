@@ -173,13 +173,13 @@ func TestPushAndPopWithOpenRegion(t *testing.T) {
 		fixed.Set(Content{Mark: "⠋ ", Text: "spinner\nsecond line"})
 
 		view := w.Open(Options{})
-		view.SetFunc(func(cols int) Content {
+		view.SetFunc(func(size Size) Content {
 			mu.Lock()
 			defer mu.Unlock()
 
-			widths = append(widths, cols)
+			widths = append(widths, size.Cols)
 
-			return Text(strings.Repeat("=", cols))
+			return Text(strings.Repeat("=", size.Cols))
 		})
 		synctest.Sleep(DefaultFrameInterval)
 
@@ -359,7 +359,7 @@ func TestDecoratedStaticMode(t *testing.T) {
 				r.Finish(Content{Mark: "✔ ", Text: "Captured"})
 
 				silent := w.Open(Options{Announce: true})
-				silent.SetFunc(func(cols int) Content { return Text(fmt.Sprintf("width %d", cols)) })
+				silent.SetFunc(func(size Size) Content { return Text(fmt.Sprintf("width %d", size.Cols)) })
 				silent.Erase()
 			},
 			want: "⠋  Capturing\n│  log\n✔  Captured\n│  width 0\n",
@@ -459,7 +459,7 @@ func TestConcurrentOperations(t *testing.T) {
 					case 4:
 						r := w.Open(Options{OnInterrupt: func() {}})
 						r.Set(Content{Mark: "⠋ ", Text: "working"})
-						r.SetFunc(func(cols int) Content { return Text(strings.Repeat("=", cols)) })
+						r.SetFunc(func(size Size) Content { return Text(strings.Repeat("=", size.Cols)) })
 						r.Refresh()
 
 						if i%2 == 0 {

@@ -28,7 +28,7 @@ func TestStaticMode(t *testing.T) {
 				r := w.Open(Options{})
 				r.Set(Text("frame 1"))
 				r.Set(Text("frame 2"))
-				r.SetFunc(func(int) Content { return Text("frame 3") })
+				r.SetFunc(func(Size) Content { return Text("frame 3") })
 				r.Refresh()
 				r.Finish(Text("done"))
 			},
@@ -49,8 +49,8 @@ func TestStaticMode(t *testing.T) {
 			name: "announced view",
 			run: func(w *Writer) {
 				r := w.Open(Options{Announce: true})
-				r.SetFunc(func(cols int) Content { return Text(fmt.Sprintf("width %d\nmore", cols)) })
-				r.SetFunc(func(int) Content { return Text("never shown") })
+				r.SetFunc(func(size Size) Content { return Text(fmt.Sprintf("width %d\nmore", size.Cols)) })
+				r.SetFunc(func(Size) Content { return Text("never shown") })
 				r.Finish(Text("done"))
 			},
 			want: "width 0\ndone\n",

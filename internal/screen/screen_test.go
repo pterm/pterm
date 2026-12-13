@@ -357,13 +357,13 @@ func TestResize(t *testing.T) {
 		fmt.Fprintln(w, "sb two")
 
 		r := w.Open(Options{})
-		r.SetFunc(func(cols int) Content {
+		r.SetFunc(func(size Size) Content {
 			mu.Lock()
 			defer mu.Unlock()
 
-			widths = append(widths, cols)
+			widths = append(widths, size.Cols)
 
-			return Text(strings.Repeat("=", cols-2) + "\nrow two")
+			return Text(strings.Repeat("=", size.Cols-2) + "\nrow two")
 		})
 
 		if got, want := v.text(), "sb one\nsb two\n==================\nrow two"; got != want {
@@ -485,7 +485,7 @@ func TestWriteAtNewWidthRunsViews(t *testing.T) {
 		w := NewWriter(v, cfg)
 
 		r := w.Open(Options{})
-		r.SetFunc(func(cols int) Content { return Text(fmt.Sprintf("width %d", cols)) })
+		r.SetFunc(func(size Size) Content { return Text(fmt.Sprintf("width %d", size.Cols)) })
 		v.resize(12, 12)
 		fmt.Fprintln(w, "log")
 		synctest.Sleep(DefaultFrameInterval)
@@ -861,13 +861,13 @@ func TestViews(t *testing.T) {
 		)
 
 		r := w.Open(Options{})
-		r.SetFunc(func(cols int) Content {
+		r.SetFunc(func(size Size) Content {
 			mu.Lock()
 			defer mu.Unlock()
 
 			calls++
 
-			return Text(fmt.Sprintf("%s at %d", state, cols))
+			return Text(fmt.Sprintf("%s at %d", state, size.Cols))
 		})
 
 		if got, want := v.text(), "idle at 30"; got != want {
@@ -927,7 +927,7 @@ func TestViewPrintsThroughScreen(t *testing.T) {
 		w := NewWriter(v, v.config())
 
 		r := w.Open(Options{})
-		r.SetFunc(func(int) Content {
+		r.SetFunc(func(Size) Content {
 			fmt.Fprintln(w, "printed by the view")
 
 			return Text("content")
@@ -952,7 +952,7 @@ func TestViewPanic(t *testing.T) {
 		broken := w.Open(Options{})
 		fail := false
 
-		broken.SetFunc(func(int) Content {
+		broken.SetFunc(func(Size) Content {
 			if fail {
 				panic("view failed")
 			}
@@ -1041,7 +1041,7 @@ func TestConcurrentOutput(t *testing.T) {
 					if i%2 == 0 {
 						r.Set(Text(fmt.Sprintf("region %d update %d\nsecond row", g, i)))
 					} else {
-						r.SetFunc(func(int) Content { return Text(fmt.Sprintf("region %d view %d", g, i)) })
+						r.SetFunc(func(Size) Content { return Text(fmt.Sprintf("region %d view %d", g, i)) })
 						r.Refresh()
 					}
 				}
@@ -1256,7 +1256,7 @@ func TestZeroValues(t *testing.T) {
 	var zero Region
 
 	zero.Set(Text("content"))
-	zero.SetFunc(func(int) Content { return Text("content") })
+	zero.SetFunc(func(Size) Content { return Text("content") })
 	zero.Refresh()
 	zero.Finish(Text("final"))
 	zero.Erase()
