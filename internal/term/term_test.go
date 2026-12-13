@@ -50,7 +50,7 @@ func TestDecideMode(t *testing.T) {
 		{"AI_AGENT=0", tty, true, map[string]string{"AI_AGENT": "0"}, Interactive, "output and input are terminals"},
 		{"AI_AGENT with control characters", tty, true, map[string]string{"AI_AGENT": "x\x1b[2J"}, Static, `AI_AGENT="x\x1b[2J"`},
 		{"AGENT", tty, true, map[string]string{"AGENT": "goose"}, Static, `AGENT="goose"`},
-		{"CLAUDECODE", tty, true, map[string]string{"CLAUDECODE": "1"}, Static, `CLAUDECODE="1"`},
+		{"CLAUDECODE alone", tty, true, map[string]string{"CLAUDECODE": "1"}, Interactive, "output and input are terminals"},
 		{"CURSOR_AGENT", tty, true, map[string]string{"CURSOR_AGENT": "1"}, Static, `CURSOR_AGENT="1"`},
 
 		{"PTERM_MODE=static", tty, true, map[string]string{"PTERM_MODE": "static"}, Static, `PTERM_MODE="static"`},
@@ -79,8 +79,8 @@ func TestDecideMode(t *testing.T) {
 		},
 		{
 			"agent is named before the input", tty, false,
-			map[string]string{"CLAUDECODE": "1"},
-			Static, `CLAUDECODE="1"`,
+			map[string]string{"CURSOR_AGENT": "1"},
+			Static, `CURSOR_AGENT="1"`,
 		},
 		{
 			"no terminal is named before everything else", pipe, false,
