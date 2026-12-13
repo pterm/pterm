@@ -15,6 +15,14 @@ type Options struct {
 	// stay and the marker follows them.
 	Tail bool
 
+	// Fullscreen shows the region on the alternate screen of the terminal,
+	// which it has to itself. While it is open, the other regions are not
+	// drawn, and normal output and the final content of other regions wait
+	// until it closes. Then the main screen comes back as it was, and what
+	// waited is printed on it in order. Content and final content of the
+	// region itself stay on the alternate screen. Static regions ignore it.
+	Fullscreen bool
+
 	// OnInterrupt is called when the process receives a signal that ends
 	// programs, such as SIGINT or SIGTERM, while the region is open, or
 	// when [Interrupt] is called. It runs on another goroutine than the
@@ -116,6 +124,7 @@ type Region struct {
 	live        bool
 	announce    bool
 	tail        bool
+	fullscreen  bool
 	onInterrupt func()
 
 	// done is closed when the region is.

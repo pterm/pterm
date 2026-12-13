@@ -49,9 +49,14 @@ type screen struct {
 	// which lets the tests of a stalled terminal run on a fake clock.
 	sem chan struct{}
 
-	// regions are the open regions in creation order, nlive of them live.
+	// regions are the open regions in creation order, nlive of them live
+	// and nfull of those fullscreen.
 	regions []*Region
 	nlive   int
+	nfull   int
+
+	// alt says that the terminal shows the alternate screen.
+	alt bool
 
 	// decos are the pushed decorators, the outermost first. decoGen changes
 	// with every push and pop.
@@ -264,6 +269,10 @@ func (s *screen) open(r *Region) {
 
 	s.nlive++
 
+	if r.fullscreen {
+		s.nfull++
+	}
+
 	watchRegion(r.w.cfg.NoReraise)
 
 	if s.lw == nil {
@@ -297,9 +306,10 @@ func (s *screen) resize() {
 }
 
 // close removes r from the screen. With keep, final is printed as normal
-// output in its place, unless there is nothing in it to print.
+// output in its place, unless there is nothing in it to print or r is a
+// fullscreen region, whose content goes with the alternate screen.
 func (s *screen) close(r *Region, final Content, keep bool) {
-	keep = keep && !final.empty()
+	keep = keep && !final.empty() && !r.fullscreen
 
 	r.closed = true
 	r.view = nil
@@ -310,6 +320,10 @@ func (s *screen) close(r *Region, final Content, keep bool) {
 	if r.live {
 		s.nlive--
 		quiet := r.w.cfg.NoReraise
+
+		if r.fullscreen {
+			s.nfull--
+		}
 
 		s.after = append(s.after, func() { unwatchRegion(quiet) })
 	}
@@ -617,8 +631,14 @@ func (s *screen) viewSize() Size {
 	size := Size{Cols: s.usable(cols)}
 
 	if height > 0 {
-		// Every other region keeps a row, whatever this one returns.
-		size.Rows = max(height-(s.nlive-1), 1)
+		// Every other region that shows keeps a row, whatever this one
+		// returns.
+		shown := s.nlive
+		if s.altScreen() {
+			shown = s.nfull
+		}
+
+		size.Rows = max(height-(shown-1), 1)
 	}
 
 	return size
@@ -633,7 +653,14 @@ func (s *screen) frame() {
 	lw := s.lw
 	cols, height := lw.size()
 	lines, counts, cursor := s.compose(cols, height)
+
+	// Normal output waits while the alternate screen shows.
+	alt := s.altScreen()
+
 	scroll := s.scroll
+	if alt {
+		scroll = nil
+	}
 
 	b := s.buf[:0]
 	b = append(b, seqSyncBegin...)
@@ -684,6 +711,10 @@ func (s *screen) frame() {
 	}
 
 	s.cols, s.rows = cols, height
+
+	if alt != s.alt {
+		b = s.switchScreen(b, alt)
+	}
 
 	// Lines at the top that stay as they are do not get redrawn, unless
 	// scroll output has to go above them.
@@ -808,6 +839,46 @@ func (s *screen) frame() {
 	s.report(err)
 }
 
+// altScreen reports whether the terminal is to show the alternate screen:
+// while a fullscreen region is open, unless the process is about to stop.
+func (s *screen) altScreen() bool {
+	return s.nfull > 0 && !s.paused
+}
+
+// switchScreen appends to b the change to the alternate screen if alt is
+// set, and back to the main screen otherwise. The regions drawn on the main
+// screen are erased before it goes, and the alternate screen takes what is
+// drawn on it along. Either screen starts with nothing drawn, the cursor
+// resting where the next frame starts.
+func (s *screen) switchScreen(b []byte, alt bool) []byte {
+	if p := s.placed; p != nil {
+		b = append(b, seqHideCursor...)
+		b = appendCursorDown(b, p.up)
+		s.hidden, s.placed = true, nil
+	}
+
+	if alt {
+		if len(s.lines) > 0 {
+			up := -1
+			for _, n := range s.counts {
+				up += n
+			}
+
+			b = append(b, seqReturn...)
+			b = appendCursorUp(b, up)
+			b = append(b, seqEraseDown...)
+		}
+
+		b = append(b, seqAltEnter...)
+	} else {
+		b = append(b, seqAltLeave...)
+	}
+
+	s.lines, s.counts, s.alt = nil, nil, alt
+
+	return b
+}
+
 // maxBuffer is the largest buffer that the screen keeps for reuse.
 const maxBuffer = 64 << 10
 
@@ -872,8 +943,10 @@ func (s *screen) compose(cols, height int) (lines []string, counts []int, cursor
 		total int
 	)
 
+	alt := s.altScreen()
+
 	for _, r := range s.regions {
-		if !r.live {
+		if !r.live || (alt && !r.fullscreen) {
 			continue
 		}
 
@@ -1071,13 +1144,17 @@ func (s *screen) pump(views bool) {
 
 		output := s.lastScroll.Add(interval)
 
+		// Normal output that waits for the alternate screen to go is not
+		// due before that.
+		scroll := len(s.scroll) > 0 && !s.altScreen()
+
 		if s.dirty && views && !now.Before(content) {
 			s.refresh()
 
 			continue
 		}
 
-		if len(s.scroll) > 0 && !now.Before(output) {
+		if scroll && !now.Before(output) {
 			s.frame()
 
 			// The frame used the content the views produced last. If it
@@ -1093,7 +1170,7 @@ func (s *screen) pump(views bool) {
 			next = content
 		}
 
-		if len(s.scroll) > 0 && (next.IsZero() || output.Before(next)) {
+		if scroll && (next.IsZero() || output.Before(next)) {
 			next = output
 		}
 

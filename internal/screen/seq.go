@@ -32,6 +32,12 @@ const (
 	seqST        = "\x1b\\"
 	seqCloseLink = seqLink + ";" + seqST
 
+	// The alternate screen, private mode 1049. Entering saves the cursor
+	// and clears the alternate screen, and the cursor goes to its top
+	// left. Leaving brings back the main screen and the saved cursor.
+	seqAltEnter = "\x1b[?1049h\x1b[H"
+	seqAltLeave = "\x1b[?1049l"
+
 	seqReturn = "\r"
 
 	// seqNewline carries its own carriage return, because a terminal in raw

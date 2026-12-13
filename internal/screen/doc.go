@@ -28,6 +28,13 @@
 // with [Options.Tail] its last, and a marker line for the others. The
 // lines come back when there is room, and final content is never cut.
 //
+// A region opened with [Options.Fullscreen] has the alternate screen of the
+// terminal to itself. The screen switches to it when the region opens and
+// back when it closes, also for a signal and for [Restore]. In between the
+// main screen stays as it was: the other regions are not drawn on it, and
+// normal output and the final content of other regions wait. Nothing of
+// that is lost; it is printed in order once the main screen is back.
+//
 // The cursor of the terminal is hidden while live regions are open, unless
 // the content of a region asks for it with [Content.Cursor]. The frame then
 // leaves the cursor in that cell and shows it, which is how a prompt marks

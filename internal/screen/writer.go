@@ -229,6 +229,7 @@ func (w *Writer) Open(o Options) *Region {
 		live:        w.cfg.Live,
 		announce:    o.Announce,
 		tail:        o.Tail,
+		fullscreen:  o.Fullscreen && w.cfg.Live,
 		onInterrupt: o.OnInterrupt,
 		done:        make(chan struct{}),
 	}
