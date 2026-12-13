@@ -24,6 +24,9 @@ func ExampleConfirm() {
 	if ok {
 		pterm.Success.Println("Deleted")
 	}
+
+	// Output:
+	// ✓ Delete 3 files?  no  default
 }
 
 func ExampleConfirm_WithAnswers() {
@@ -36,6 +39,9 @@ func ExampleConfirm_WithAnswers() {
 	}
 
 	_ = overwrite
+
+	// Output:
+	// ✓ acme.toml exists  keep  default
 }
 
 func ExampleConfirm_ShowContext() {
@@ -54,6 +60,9 @@ func ExampleConfirm_ShowContext() {
 	}
 
 	_ = ok
+
+	// Output:
+	// ✓ Continue?  yes  default
 }
 
 func ExampleContinue() {
