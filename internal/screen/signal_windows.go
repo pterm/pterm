@@ -7,6 +7,11 @@ import "os"
 // 32 bits as a signed number, which fits an int of any size.
 const statusControlCExit = -1073741510
 
+// Windows has no job control that stops and continues a process.
+var suspendSignals, resumeSignals []os.Signal
+
+func stopProcess() {}
+
 // raiseSignal passes an interrupt on by ending the process, with the status
 // that the default handler of the console uses after Ctrl+C and Ctrl+Break.
 // Windows cannot signal a single process: GenerateConsoleCtrlEvent reaches
