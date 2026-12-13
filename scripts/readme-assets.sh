@@ -203,7 +203,9 @@ record_hero() {
 		printf '#!/usr/bin/env bash\n'
 		printf 'stty cols 100 rows 30\n'
 		printf 'clear\n'
-		printf 'env -i HOME=%q PATH=/usr/bin:/bin LANG=C.UTF-8 TERM=xterm-256color COLORTERM=truecolor PTERM_THEME=%q ./demo\n' "${HOME}" "${theme}"
+		# The demo takes three minutes at its own pace, too long for a
+		# README, so the recording plays it faster.
+		printf 'env -i HOME=%q PATH=/usr/bin:/bin LANG=C.UTF-8 TERM=xterm-256color COLORTERM=truecolor PTERM_THEME=%q ./demo --speed 1.85\n' "${HOME}" "${theme}"
 		printf 'printf %q\n' '\033[?25l'
 	} >"${work}/run.sh"
 	chmod +x "${work}/run.sh"

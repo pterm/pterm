@@ -79,12 +79,12 @@ func (p player) answer(keys ...string) {
 	}
 
 	go func() {
-		p.wait(1.2) // time to read the question
+		p.wait(2) // time to read the question
 
 		for _, key := range keys {
 			if seq, ok := keySequences[key]; ok {
 				p.press(seq)
-				p.wait(0.5)
+				p.wait(0.7)
 
 				continue
 			}
@@ -94,7 +94,7 @@ func (p player) answer(keys ...string) {
 				p.wait(0.12)
 			}
 
-			p.wait(0.5)
+			p.wait(0.7)
 		}
 	}()
 }

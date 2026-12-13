@@ -55,14 +55,14 @@ func (st *stage) cover(content ...any) {
 		}
 
 		card.Render()
-		st.p.wait(1.6)
+		st.p.wait(2.5)
 
 		return
 	}
 
 	st.empty(lines(card))
 	card.Render()
-	st.p.wait(2)
+	st.p.wait(3)
 }
 
 // title opens a chapter: its number, its title and one muted line.
@@ -73,7 +73,7 @@ func (st *stage) title(title, note string) {
 		// Top to bottom, a section is the heading of each chapter. A section
 		// brings its own blank line, so the log needs none by hand.
 		pterm.NewSection(title).WithHint(note).Render()
-		st.p.wait(1)
+		st.p.wait(1.5)
 
 		return
 	}
@@ -89,11 +89,11 @@ func (st *stage) title(title, note string) {
 
 	st.empty(lines(card))
 	card.Render()
-	st.p.wait(1.5)
+	st.p.wait(2.5)
 }
 
 // show is a scene with one static printer. It stays on the screen as long
-// as a first-time reader needs: 1.2 seconds and a quarter second for each
+// as a first-time reader needs: 2.5 seconds and 0.4 seconds for each
 // line.
 func (st *stage) show(name, note string, v pterm.Viewer) {
 	// The view is measured at the width it gets, so that the column of
@@ -114,7 +114,7 @@ func (st *stage) show(name, note string, v pterm.Viewer) {
 		return nil
 	})
 
-	st.p.wait(1.2 + 0.25*float64(height))
+	st.p.wait(2.5 + 0.4*float64(height))
 }
 
 // play is a scene with a live printer or a prompt, run by fn in a column
@@ -123,7 +123,7 @@ func (st *stage) show(name, note string, v pterm.Viewer) {
 // stay on the screen for a moment.
 func (st *stage) play(name, note string, width, height int, fn func() error) error {
 	err := st.scene(name, note, width, height, fn)
-	st.p.wait(1.2)
+	st.p.wait(2.5)
 
 	return err
 }
@@ -148,6 +148,9 @@ func (st *stage) scene(name, note string, width, height int, fn func() error) er
 	st.empty(height + 2)
 	pterm.NewStack(caption).WithAlign(pterm.AlignCenter).Render()
 	pterm.Println()
+
+	// A beat to read the caption before anything moves.
+	st.p.wait(1)
 
 	// Width is the content width; the inset never makes it wider than the
 	// terminal, and it moves to the new middle when the terminal is

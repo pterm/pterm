@@ -15,11 +15,11 @@ func logs(st *stage, o *order) error {
 
 	_ = st.play("Info, Success, Warning, Debug", "one line each", 52, 4, func() error {
 		pterm.Info.WithHint("since 06:58").Println("Kitchen is open")
-		st.p.wait(0.4)
+		st.p.wait(0.8)
 		pterm.Success.Printf("Served order #%d\n", o.Number)
-		st.p.wait(0.4)
+		st.p.wait(0.8)
 		pterm.Warning.WithHint("0.4 l left").Println("Oat milk running low")
-		st.p.wait(0.4)
+		st.p.wait(0.8)
 		// Debug lines show because main switched them on, the way a
 		// --verbose flag would.
 		pterm.Debug.WithHint("ratio=1:16 water=94°C").Println("Recipe loaded")
@@ -34,9 +34,9 @@ func logs(st *stage, o *order) error {
 		log := slog.New(pterm.NewLogHandler().WithMinLevel(slog.LevelDebug))
 
 		log.Info("Order served", "order", o.Number, "cups", o.Cups)
-		st.p.wait(0.4)
+		st.p.wait(0.8)
 		log.Debug("Grinder idle", "after", 3*time.Second)
-		st.p.wait(0.4)
+		st.p.wait(0.8)
 		log.Error("Mug not found", "err", errors.New("mug \"world's best dev\" is in a meeting"))
 
 		return nil
