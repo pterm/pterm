@@ -193,6 +193,10 @@ func TestSignal(t *testing.T) {
 				t.Errorf("cursor of the child's terminal is hidden after %v; want visible", tt.sig)
 			}
 
+			if states := v.taskbarStates(); len(states) == 0 || states[len(states)-1] != "0;0" {
+				t.Errorf("taskbar states of the child after %v = %v; want them to end with 0;0", tt.sig, states)
+			}
+
 			if x, _ := v.cursor(); x != 0 {
 				t.Errorf("cursor column of the child's terminal after %v = %d; want 0", tt.sig, x)
 			}
@@ -260,6 +264,7 @@ func signalHelper(mode string) {
 
 	spinner := w.Open(Options{})
 	spinner.Set(Text("spinner frame"))
+	spinner.SetProgress(40)
 
 	var prompt *Region
 

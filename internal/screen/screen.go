@@ -99,6 +99,10 @@ type screen struct {
 	lead   []byte // written at the start of the next frame
 	buf    []byte // frame buffer, reused
 
+	// taskbar is the sequence of the progress that the tab or taskbar of
+	// the terminal shows, "" for none. See Region.SetProgress.
+	taskbar string
+
 	// pending is an unfinished line of normal output that waits for its
 	// newline, holder the writer it came from.
 	pending []byte
@@ -826,6 +830,16 @@ func (s *screen) frame() {
 		s.stopLive()
 	}
 
+	if seq := s.progress(); seq != s.taskbar {
+		if seq == "" {
+			b = append(b, seqProgressClear...)
+		} else {
+			b = append(b, seq...)
+		}
+
+		s.taskbar = seq
+	}
+
 	s.buf = shrink(b)
 
 	if len(b) == len(seqSyncBegin) {
@@ -837,6 +851,23 @@ func (s *screen) frame() {
 	err := writeAll(lw.dest(), b)
 	s.broken = err != nil
 	s.report(err)
+}
+
+// progress returns the sequence of the progress that the taskbar is to
+// show: that of the youngest region that set one, and none while the
+// process is about to stop.
+func (s *screen) progress() string {
+	if s.paused {
+		return ""
+	}
+
+	for _, r := range slices.Backward(s.regions) {
+		if r.live && r.progress != "" {
+			return r.progress
+		}
+	}
+
+	return ""
 }
 
 // altScreen reports whether the terminal is to show the alternate screen:

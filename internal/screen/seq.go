@@ -38,12 +38,27 @@ const (
 	seqAltEnter = "\x1b[?1049h\x1b[H"
 	seqAltLeave = "\x1b[?1049l"
 
+	// The progress on the tab or the taskbar of the terminal, OSC 9;4: a
+	// state, a percentage and seqST. seqProgressClear takes it away.
+	seqProgress      = "\x1b]9;4;"
+	seqProgressClear = seqProgress + "0;0" + seqST
+
 	seqReturn = "\r"
 
 	// seqNewline carries its own carriage return, because a terminal in raw
 	// mode does not add one to a line feed.
 	seqNewline = "\r\n"
 )
+
+// progressSeq returns the sequence that shows percent on the taskbar, a
+// negative percent as work of unknown length.
+func progressSeq(percent int) string {
+	if percent < 0 {
+		return seqProgress + "3;0" + seqST
+	}
+
+	return seqProgress + "1;" + strconv.Itoa(min(percent, 100)) + seqST
+}
 
 // appendCursorUp appends the sequence that moves the cursor up n rows.
 func appendCursorUp(b []byte, n int) []byte {

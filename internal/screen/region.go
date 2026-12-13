@@ -135,6 +135,9 @@ type Region struct {
 	closed    bool
 	announced bool
 
+	// progress is the sequence of SetProgress, "" for none.
+	progress string
+
 	// content is the current content. lines is its laid out form for
 	// laidCols columns and the decorators of generation laidGen, valid if
 	// laid is set, and counts the rows each line takes. cursor is where
@@ -271,6 +274,35 @@ func (r *Region) Refresh() {
 	}
 
 	r.version++
+
+	s.request()
+}
+
+// SetProgress shows percent, from 0 to 100, as the progress of the work of
+// the region on the tab or the taskbar of the terminal, with the sequence
+// OSC 9;4 of Windows Terminal, ConEmu and Ghostty. A negative percent shows
+// work of unknown length. Call it only for a terminal that understands the
+// sequence: others take OSC 9 for a desktop notification.
+//
+// Of the regions that set a progress, the one opened last shows. The
+// screen takes the progress away when the last of them closes, also for a
+// signal and for [Restore], and while the process is stopped. Static
+// regions ignore the call.
+func (r *Region) SetProgress(percent int) {
+	s := r.s
+	if s == nil {
+		return
+	}
+
+	s.lock()
+	defer s.unlock()
+
+	seq := progressSeq(percent)
+	if r.closed || !r.live || r.progress == seq {
+		return
+	}
+
+	r.progress = seq
 
 	s.request()
 }
