@@ -1,0 +1,9 @@
+go test fuzz v1
+string("0")
+string("0000\x1a\x0e00\x000000000000\x000\u0600")
+float64(1284)
+float64(-842)
+int(40)
+int(123)
+bool(false)
+bool(true)

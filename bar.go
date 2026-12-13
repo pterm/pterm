@@ -44,6 +44,11 @@ type blockSet struct {
 
 	// shades tell the series of a grouped chart apart where colors cannot.
 	shades [4]string
+
+	// parts says whether the set draws parts of a cell, the eighths of
+	// ramp and the half blocks, which the top of a column and a pie disc
+	// need. ASCII draws a cell whole or not at all.
+	parts bool
 }
 
 // blockSets are the Unicode and the ASCII blocks. ASCII has no half block,
@@ -54,6 +59,7 @@ var blockSets = [2]blockSet{
 		ramp:    [8]string{"▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"},
 		heights: [5]string{"▁", "▂", "▄", "▆", "█"},
 		shades:  [4]string{"█", "▓", "▒", "░"},
+		parts:   true,
 	},
 	{
 		fill: "=", track: "-", full: "#", upper: "#",

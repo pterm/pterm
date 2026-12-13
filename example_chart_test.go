@@ -8,6 +8,42 @@ func ExampleBarChart() {
 		{Label: "us-east-1", Value: 842},
 		{Label: "ap-south-1", Value: 311, Tone: pterm.ToneWarning},
 	}).Render()
+
+	// Output:
+	// eu-central-1   ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄  1,284
+	// us-east-1      ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄  842
+	// ap-south-1     ▄▄▄▄▄▄▄▄▄▄▄▄▄▄  311
+}
+
+func ExampleBarChart_negative() {
+	// Negative values grow from the zero line to the left.
+	pterm.NewBarChart([]pterm.DataPoint{
+		{Label: "Jan", Value: 12},
+		{Label: "Feb", Value: -7},
+		{Label: "Mar", Value: 4.5},
+	}).WithWidth(40).Render()
+
+	// Output:
+	// Jan              ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄  12
+	// Feb   ▄▄▄▄▄▄▄▄▄▄▄  -7
+	// Mar              ▄▄▄▄▄▄▄  4.5
+}
+
+func ExampleBarChart_grouped() {
+	// Without colors the series differ by the shade of their bars.
+	pterm.NewBarChartFromSeries([]string{"Q1", "Q2"}, []pterm.Series{
+		{Label: "2025", Values: []float64{3.1, 4.0}},
+		{Label: "2026", Values: []float64{4.2, 4.8}},
+	}).WithWidth(40).Render()
+
+	// Output:
+	//      █ 2025   ▓ 2026
+	//
+	// Q1   ███████████████████  3.1
+	//      ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓  4.2
+	//
+	// Q2   █████████████████████████  4
+	//      ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓  4.8
 }
 
 func ExampleBarChart_vertical() {
@@ -16,6 +52,16 @@ func ExampleBarChart_vertical() {
 		{Label: "Tue", Value: 7},
 		{Label: "Wed", Value: 9},
 	}).WithVertical(true).WithHeight(6).Render()
+
+	// Output:
+	//   12
+	// █████           9
+	// █████    7    ▄▄▄▄▄
+	// █████  ▄▄▄▄▄  █████
+	// █████  █████  █████
+	// █████  █████  █████
+	// █████  █████  █████
+	//  Mon    Tue    Wed
 }
 
 func ExampleNewBarChartFromSeries() {

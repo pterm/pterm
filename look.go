@@ -68,6 +68,36 @@ func (l *look) ink(t Tone) (color.Color, color.Attr) {
 	return c, 0
 }
 
+// distinct reports whether this look shows each of tones in a color of its
+// own. It does not without colors, at 16 colors where two roles share a
+// basic color, and wherever tones repeat. A chart then tells its series
+// apart by shape instead.
+func (l *look) distinct(tones []Tone) bool {
+	if l.level == color.LevelNone {
+		return false
+	}
+
+	type ink struct {
+		c color.Color
+		a color.Attr
+	}
+
+	seen := make(map[ink]bool, len(tones))
+
+	for _, t := range tones {
+		col, attr := l.ink(t)
+
+		key := ink{col, attr}
+		if seen[key] {
+			return false
+		}
+
+		seen[key] = true
+	}
+
+	return true
+}
+
 // apply returns text in style s as this look draws it.
 func (l *look) apply(s Style, text string) string {
 	if l.level == color.LevelNone || text == "" {
