@@ -222,7 +222,7 @@ func (h LogHandler) Handle(_ context.Context, r slog.Record) error {
 		width = ownWidth(c, h.width)
 	}
 
-	err := t.sw.WriteEntry(screen.Text(h.compose(c, width, r)))
+	err := t.entryAs(pieceText, screen.Text(h.compose(c, width, r)))
 	t.shared.fail(err)
 
 	return err

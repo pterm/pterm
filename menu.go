@@ -498,7 +498,7 @@ func (m *menu) View(size screen.Size) screen.Content {
 	cols := viewCols(m.s.t, size)
 
 	headLine, cursorCol := m.head(cols)
-	_, _, avail := head(c, cols, m.question)
+	_, _, avail := head(m.s.t.markCanvas(c), cols, m.question)
 
 	// A short terminal shows the head first, then the row of the cursor
 	// and then the message: one row is the head alone, and the message
@@ -538,7 +538,7 @@ func (m *menu) View(size screen.Size) screen.Content {
 // count behind it, and returns the column of the cursor in it.
 func (m *menu) head(cols int) (line string, cursorCol int) {
 	c := m.c
-	line, room, _ := head(c, cols, m.question)
+	line, room, _ := head(m.s.t.markCanvas(c), cols, m.question)
 
 	count := m.count()
 

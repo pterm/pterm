@@ -61,10 +61,21 @@ func writeTo(v Viewer, w io.Writer) (int64, error) {
 			return 0, nil
 		}
 
-		text := v.View(t.canvas()) + "\n"
+		a := []any{v}
+		text := v.View(t.operandCanvas(a)) + "\n"
 
-		n, err := io.WriteString(t.sw, text)
+		var n int
+
+		err := t.railed(pieceOf(a), false, text, func(text string) (err error) {
+			n, err = io.WriteString(t.sw, text)
+
+			return err
+		})
 		t.shared.fail(err)
+
+		if err == nil {
+			n = len(text)
+		}
 
 		return int64(n), err
 	}
@@ -82,9 +93,47 @@ func (o *Output) print(format func(operands []any) string, a []any) {
 		return
 	}
 
+	c := t.operandCanvas(a)
+
+	t.writeAs(pieceOf(a), reduce(format(operands(c, a)), c.lk().level))
+}
+
+// operandCanvas returns the canvas that the operands a are rendered on. A
+// section that is printed alone stands on the rail of an open flow, which
+// is its structure; everything else is a block behind the rail.
+func (t *target) operandCanvas(a []any) Canvas {
 	c := t.canvas()
 
-	t.write(reduce(format(operands(c, a)), c.lk().level))
+	if len(a) == 1 {
+		if _, ok := a[0].(Section); ok {
+			c.flat = t.onRail()
+		}
+	}
+
+	return c
+}
+
+// pieceOf returns what printing the operands a adds to the rail of an open
+// flow: a heading for a section without content, a section for one with
+// content, a block for any other [Viewer], and text for the rest.
+func pieceOf(a []any) piece {
+	if len(a) == 1 {
+		if s, ok := a[0].(Section); ok {
+			if len(s.content) == 0 {
+				return pieceHeading
+			}
+
+			return pieceSection
+		}
+	}
+
+	for _, v := range a {
+		if _, ok := v.(Viewer); ok {
+			return pieceBlock
+		}
+	}
+
+	return pieceText
 }
 
 // operands returns a with every [Viewer] replaced by its rendering for c,

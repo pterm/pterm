@@ -281,7 +281,7 @@ func (m *numberModel[N]) Key(k input.Key) prompt.Step {
 }
 
 func (m *numberModel[N]) View(size screen.Size) screen.Content {
-	return m.field.view(viewCols(m.s.t, size), size.Rows, m.question, "")
+	return m.field.view(m.s.t.onRail(), viewCols(m.s.t, size), size.Rows, m.question, "")
 }
 
 // answerText returns answer as the answered line shows it: a float with

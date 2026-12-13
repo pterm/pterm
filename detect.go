@@ -107,6 +107,9 @@ type target struct {
 
 	sw *screen.Writer
 
+	// dest is the writer of the stream.
+	dest io.Writer
+
 	look *look
 
 	// live says that regions are drawn in place on this stream.
@@ -308,6 +311,7 @@ func (o *Output) target(s stream) target {
 	}
 
 	t.look = lk
+	t.dest = w
 	t.sw = sh.screenWriter(s, w, t.config(w, in, env))
 
 	return t
@@ -553,29 +557,75 @@ func (t *target) canvas() Canvas {
 	width := t.width
 
 	// The screen knows what its decorators cost only as a share of the
-	// physical width.
-	if width > 0 && t.cols > 0 {
+	// physical width. Where that is unknown, the rails of the open flows
+	// are all there is to take off.
+	switch {
+	case width > 0 && t.cols > 0:
 		if left := t.sw.Width(); left > 0 && left < t.cols {
 			width = max(width-(t.cols-left), 1)
+		}
+
+	case width > 0:
+		if depth := openRails.depth(t.dest); depth > 0 {
+			width = max(width-depth*railWidth, 1)
 		}
 	}
 
 	return Canvas{width: width, look: t.look}
 }
 
+// markCanvas returns c for a line that leads with a mark, which on the rail
+// of an open flow takes the place of the rail. Only such a line gets a
+// canvas that is on the rail: the views of printers are blocks behind it.
+func (t *target) markCanvas(c Canvas) Canvas {
+	c.rail = t.onRail()
+
+	return c
+}
+
+// onRail reports whether a flow is open on the destination of t.
+func (t *target) onRail() bool {
+	return openRails.depth(t.dest) > 0
+}
+
 // write prints text as normal output and keeps the first error.
 func (t *target) write(text string) {
+	t.writeAs(pieceText, text)
+}
+
+// writeAs is [target.write] for a piece of kind p, which the rhythm of an
+// open flow needs to know.
+func (t *target) writeAs(p piece, text string) {
 	if text == "" {
 		return
 	}
 
-	_, err := io.WriteString(t.sw, text)
-	t.shared.fail(err)
+	t.shared.fail(t.railed(p, false, text, func(text string) error {
+		_, err := io.WriteString(t.sw, text)
+
+		return err
+	}))
 }
 
-// entry prints c on lines of its own and keeps the first error.
+// entry prints c on lines of its own and keeps the first error. An entry
+// with a mark is a line that leads with it; one without is a block.
 func (t *target) entry(c screen.Content) {
-	t.shared.fail(t.sw.WriteEntry(c))
+	p := pieceBlock
+	if c.Mark != "" {
+		p = pieceMark
+	}
+
+	t.shared.fail(t.entryAs(p, c))
+}
+
+// entryAs prints c on lines of its own as a piece of kind p and returns the
+// error of the write.
+func (t *target) entryAs(p piece, c screen.Content) error {
+	return t.railed(p, true, c.Text, func(text string) error {
+		c.Text = text
+
+		return t.sw.WriteEntry(c)
+	})
 }
 
 // fail keeps err if it is the first error of the output.

@@ -47,6 +47,9 @@ type liveLine struct {
 	region *screen.Region
 	start  time.Time
 
+	// place is where the line stands in the rhythm of an open flow.
+	place railPlace
+
 	// quit is closed when the line ends, and gone when the animation
 	// goroutine has returned.
 	quit, gone chan struct{}
@@ -115,11 +118,16 @@ func (s Spinner) openLine(bar *barState) *liveLine {
 		bar.show(l, t.set.writer(live))
 	}
 
-	l.region = t.sw.Open(screen.Options{
-		// A reader of piped output sees that the work started, unless the
-		// spinner is meant to leave nothing.
-		Announce:    !s.transient,
-		OnInterrupt: l.interrupted,
+	l.place = t.settle(pieceMark, func() {
+		l.region = t.sw.Open(screen.Options{
+			// A reader of piped output sees that the work started, unless
+			// the spinner is meant to leave nothing.
+			Announce: !s.transient,
+			OnInterrupt: func() {
+				l.interrupted()
+				t.shared.interrupted()
+			},
+		})
 	})
 
 	if t.live {
@@ -209,19 +217,23 @@ func (l *liveLine) view(size screen.Size) screen.Content {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	c := l.c
+	// The flow the line opened in may have closed since.
+	c := l.t.markCanvas(l.c)
 
 	cols := viewCols(l.t, size)
 
 	frames := l.frameSet().frames
 	mark := c.SprintStyle(Style{fg: l.tone(), bold: true}, frames[l.frame%len(frames)]) + " "
 
+	// On the rail of a flow the mark takes the place of the rail.
 	room := 0
-	if cols > 0 {
+	if cols > 0 && c.rail {
+		room = cols
+	} else if cols > 0 {
 		room = max(cols-c.Cells(mark), 1)
 	}
 
-	if cols > 0 && cols <= c.Cells(mark) {
+	if cols > 0 && !c.rail && cols <= c.Cells(mark) {
 		// Not even the space behind the mark fits, and a cut text would
 		// wrap onto a row of its own.
 		return screen.Content{Mark: strings.TrimSuffix(mark, " ")}
@@ -418,7 +430,7 @@ func (l *liveLine) end(end ending, a []any) {
 	case l.t.live:
 		// The log stays where it stood, under the line.
 		final.Text += tailLines(l.c, tail, 0)
-		l.region.Finish(final)
+		l.t.settled(pieceMark, l.place, func() { l.region.Finish(final) })
 	default:
 		// Static output is a transcript: the log of the work comes before
 		// the line that says how it ended.
@@ -426,7 +438,7 @@ func (l *liveLine) end(end ending, a []any) {
 			l.t.write(strings.TrimPrefix(tailLines(l.c, tail, 0), "\n") + "\n")
 		}
 
-		l.region.Finish(final)
+		l.t.settled(pieceMark, l.place, func() { l.region.Finish(final) })
 	}
 
 	<-l.gone

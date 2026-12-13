@@ -108,11 +108,18 @@ func (s Section) View(c Canvas) string {
 	}
 
 	width := c.Width()
+
+	// On the rail of a flow the rail is the structure, and nested sections
+	// stay on it.
 	indent := c.Space(SpaceIndent)
+	if c.flat {
+		indent = 0
+	}
 
 	inner := c.WithLevel(level + 1)
 	if width > 0 {
 		inner = inner.WithWidth(max(width-indent, 1))
+		inner.flat = c.flat
 	}
 
 	out := fitText(c, head, width)

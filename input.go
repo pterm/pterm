@@ -376,7 +376,7 @@ func (m *inputModel) View(size screen.Size) screen.Content {
 		}
 	}
 
-	return m.field.view(viewCols(m.s.t, size), size.Rows, m.question, hint)
+	return m.field.view(m.s.t.onRail(), viewCols(m.s.t, size), size.Rows, m.question, hint)
 }
 
 // A field is the text field of an open Input or NumberInput: the editor,
@@ -404,10 +404,13 @@ func newField(c Canvas, multiline bool) *field {
 }
 
 // view lays out the open prompt with the field for cols columns and rows
-// rows. hint stands in the head of a multiline field.
-func (f *field) view(cols, rows int, question, hint string) screen.Content {
+// rows. hint stands in the head of a multiline field. rail says that the
+// question is on the rail of an open flow.
+func (f *field) view(rail bool, cols, rows int, question, hint string) screen.Content {
 	c := f.c
-	line, room, avail := head(c, cols, question)
+	hc := c
+	hc.rail = rail
+	line, room, avail := head(hc, cols, question)
 
 	var (
 		text      = line

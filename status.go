@@ -119,11 +119,20 @@ func (s Status) print(format func(operands []any) string, a []any) {
 		return
 	}
 
+	if s.kind == statusFatal {
+		// What runs in the open flows ends first, as failed, so that the
+		// error stands below it.
+		openRails.endLive(nil)
+	}
+
 	c := t.canvas()
 
-	t.entry(s.compose(c, format(operands(c, a)), a))
+	t.entry(s.compose(t.markCanvas(c), format(operands(c, a)), a))
 
 	if s.kind == statusFatal {
+		// The open flows end with their failure lines, so that the program
+		// does not end in the middle of a rail.
+		openRails.endAll(railFailed)
 		t.exit(1)
 	}
 }
@@ -132,6 +141,7 @@ func (s Status) print(format func(operands []any) string, a []any) {
 // output of the status.
 func (s Status) sprint(format func(operands []any) string, a []any) string {
 	t := s.out.target(s.stream())
+
 	c := t.canvas()
 	content := s.compose(c, format(operands(c, a)), a)
 
@@ -199,8 +209,14 @@ func markLine(c Canvas, mark string, tone Tone, muted bool, text, hint string) s
 	}
 
 	// The hint wraps with its text and never moves to a line of its own.
+	// On the rail of a flow the mark takes the place of the rail, and the
+	// text has the whole width.
 	if width := c.Width(); width > 0 {
-		text = c.lk().ruler.Wrap(text, max(width-c.Cells(mark), 1), layout.KeepSpaces)
+		if !c.rail {
+			width -= c.Cells(mark)
+		}
+
+		text = c.lk().ruler.Wrap(text, max(width, 1), layout.KeepSpaces)
 	}
 
 	return screen.Content{Mark: mark, Text: text}

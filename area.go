@@ -158,6 +158,9 @@ type liveArea struct {
 	c      Canvas
 	region *screen.Region
 
+	// place is where the area stands in the rhythm of an open flow.
+	place railPlace
+
 	// alt is the terminal while the area is on its alternate screen, nil
 	// otherwise. gone is closed when the goroutine that leaves the
 	// alternate screen has returned.
@@ -217,7 +220,18 @@ func (a Area) open() *liveArea {
 
 	// A signal stops the area like Stop does: the last content stays, also
 	// one that no frame showed yet, and the alternate screen goes.
-	la.region = t.sw.Open(screen.Options{OnInterrupt: la.interrupted})
+	opts := screen.Options{OnInterrupt: func() {
+		la.interrupted()
+		t.shared.interrupted()
+	}}
+
+	if la.alt != nil {
+		la.region = t.sw.Open(opts)
+	} else {
+		// On the rail of a flow the area is a block.
+		la.place = t.settle(pieceBlock, func() { la.region = t.sw.Open(opts) })
+		t.track(la.place, la.end)
+	}
 
 	if t.live {
 		la.region.SetFunc(la.view)
@@ -451,7 +465,8 @@ func (la *liveArea) end() {
 
 		// The last content goes into the normal output whole, however
 		// tall it is.
-		la.region.Finish(screen.Text(la.render(content, cols)))
+		final := screen.Text(la.render(content, cols))
+		la.t.settled(pieceBlock, la.place, func() { la.region.Finish(final) })
 	}
 
 	la.t.shared.live.Add(-1)

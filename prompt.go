@@ -300,6 +300,23 @@ func (s session) run(ctx context.Context, m prompt.Model, final func(c Canvas, e
 	t.shared.live.Add(1)
 	defer t.shared.live.Add(-1)
 
+	// A flow that closes for a panic or for Fatal cancels the prompt and
+	// waits for the line it leaves.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	ended := make(chan struct{})
+	defer close(ended)
+
+	// The question sits on the rail of an open flow, in the rhythm of the
+	// flow.
+	place := t.settle(pieceMark, func() {})
+
+	t.track(place, func() {
+		cancel()
+		<-ended
+	})
+
 	cfg := prompt.Config{
 		Writer:   t.sw,
 		Terminal: t.set.writer(s.stream),
@@ -310,7 +327,15 @@ func (s session) run(ctx context.Context, m prompt.Model, final func(c Canvas, e
 				return screen.Content{}
 			}
 
-			return final(t.canvas(), e)
+			line := final(t.markCanvas(t.canvas()), e)
+
+			// Output printed while the prompt was open may ask for a bare
+			// piece of rail above the line the prompt leaves.
+			if line.Mark != "" || line.Text != "" {
+				t.settled(pieceMark, place, func() {})
+			}
+
+			return line
 		},
 	}
 
@@ -432,7 +457,10 @@ func viewCols(t target, size screen.Size) int {
 // of the line behind the mark. A long question is cut so that the field
 // keeps some room.
 func head(c Canvas, cols int, question string) (line string, room, avail int) {
-	if cols > 0 {
+	// On the rail of a flow the mark takes the place of the rail.
+	if cols > 0 && c.rail {
+		avail = cols
+	} else if cols > 0 {
 		avail = max(cols-c.Cells(questionMark(c)), 1)
 	}
 

@@ -276,7 +276,7 @@ func picks(word, typed string) bool {
 
 func (m *confirmModel) View(size screen.Size) screen.Content {
 	c := m.c
-	line, _, avail := head(c, viewCols(m.s.t, size), m.question)
+	line, _, avail := head(m.s.t.markCanvas(c), viewCols(m.s.t, size), m.question)
 
 	// The cursor stands at the field, as in an Input: before the hint of
 	// the keys, which is faint like a placeholder, or behind the chosen

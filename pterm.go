@@ -79,6 +79,17 @@ type Canvas struct {
 
 	// look is the look of the output, or nil for the plain one.
 	look *look
+
+	// rail says that a line with a mark is printed straight onto the rail
+	// of an open flow, where the mark takes the place of the rail. Only
+	// the lines of status, live printers and prompts get it.
+	rail bool
+
+	// flat says that a section is printed straight onto the rail of an
+	// open flow, which is the structure: it does not indent its content,
+	// and the sections in it are flat as well. A container hands its
+	// content a narrower canvas, which is neither.
+	flat bool
 }
 
 // lk returns the look of the canvas.
@@ -126,6 +137,8 @@ func (c Canvas) Width() int {
 // or less means an unknown width.
 func (c Canvas) WithWidth(columns int) Canvas {
 	c.width = max(columns, 0)
+	c.rail, c.flat = false, false
+
 	return c
 }
 
@@ -151,7 +164,7 @@ func (c Canvas) Glyph(name Glyph) string {
 }
 
 // Space returns the distance s in terminal cells as the theme of this
-// canvas defines it. On the rail of a [Flow], [SpaceIndent] is 0.
+// canvas defines it.
 func (c Canvas) Space(s Space) int {
 	return c.lk().theme.space(s)
 }
@@ -584,8 +597,18 @@ func (o *Output) Write(p []byte) (n int, err error) {
 		return len(p), nil
 	}
 
-	n, err = t.sw.Write(p)
+	err = t.railed(pieceText, false, string(p), func(text string) error {
+		n, err = t.sw.Write([]byte(text))
+
+		return err
+	})
 	t.shared.fail(err)
+
+	// Under the rail of a flow, empty lines around the text are the
+	// flow's to set: they count as written.
+	if err == nil {
+		n = len(p)
+	}
 
 	return n, err
 }
