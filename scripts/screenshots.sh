@@ -12,7 +12,7 @@ repo_root="$(cd "${script_dir}/.." && pwd)"
 
 # Fixed rendering inputs, so a capture of one version compares 1:1 with a
 # capture of another.
-cols=100
+default_cols=100
 live_rows=30
 static_rows=60
 font_family='DejaVu Sans Mono, Noto Sans Mono CJK SC, Noto Color Emoji'
@@ -35,7 +35,7 @@ usage() {
 		terminal text with its ANSI styles as <printer>/<example>.<theme>.ans, and a
 		manifest.json listing every example, its kind, its files and its failures.
 		A run over some examples merges into the manifest that is there.
-		Each example runs once per theme in a ${cols} column terminal that reports the
+		Each example runs once per theme in a ${default_cols} column terminal that reports the
 		background of that theme, as a real terminal answers PTerm's background
 		query, and sets COLORFGBG to match. Static examples are rendered in
 		full, live and interactive ones as the last screen of ${live_rows} rows that held
@@ -72,6 +72,16 @@ usage() {
 		  --env <KEY=VALUE>        Set for every example; repeatable. {theme} in the
 		                           value becomes dark or light
 		  --interactive-env <K=V>  Set for interactive examples only; repeatable
+		  --color <level>          Color level the examples detect: truecolor, 256, 16
+		                           or none (default: truecolor)
+		  --glyphs <set>           Glyphs the examples draw: unicode or ascii
+		                           (default: detected, which is unicode)
+		  --cols <n>               Terminal width in columns (default: ${default_cols})
+		  --variant <name>         Capture a variant of the snapshot matrix into
+		                           <out>/<name>/, with the color, glyphs and width
+		                           of that variant; repeatable. Names: truecolor,
+		                           256color, 16color, nocolor, ascii (no color and
+		                           ASCII glyphs), narrow (40 columns), or all
 		  --timeout <seconds>      Kill an example after this long (default: 120)
 		  --no-gif                 Skip the GIF recordings, which are also skipped
 		                           when vhs, ttyd or ffmpeg is missing
@@ -88,6 +98,15 @@ usage() {
 		  -h, --help               Show this help
 		  -v, --verbose            Print what is happening in detail
 		  -n, --dry-run            Show write operations without running them
+
+		Exit status:
+		  0                        Every example was captured
+		  1                        A capture failed, or the run stopped on an
+		                           error. The manifest still lists every example
+		                           that was captured, and the failures
+		  An example that exits non-zero by itself, as one that calls Fatal does,
+		  is captured as usual: its manifest entry records the code in exit_code
+		  and keeps status ok.
 	EOF
 }
 
@@ -119,8 +138,16 @@ colorfgbg() {
 # interactive extras. {theme} is substituted with the theme being captured.
 example_env() {
 	local kind="$1" theme="$2" pair
-	printf '%s\n' "HOME=${HOME}" "PATH=${PATH}" 'LANG=C.UTF-8' 'TERM=xterm-256color' 'COLORTERM=truecolor' \
-		"COLORFGBG=$(colorfgbg "${theme}")"
+	printf '%s\n' "HOME=${HOME}" "PATH=${PATH}" 'LANG=C.UTF-8' "COLORFGBG=$(colorfgbg "${theme}")"
+	# The variables of a real terminal with that many colors, which is what
+	# the detection reads. FORCE_COLOR only sets a floor.
+	case "${color}" in
+	truecolor) printf '%s\n' 'TERM=xterm-256color' 'COLORTERM=truecolor' ;;
+	256) printf '%s\n' 'TERM=xterm-256color' ;;
+	16) printf '%s\n' 'TERM=xterm' ;;
+	none) printf '%s\n' 'TERM=xterm-256color' 'NO_COLOR=1' ;;
+	esac
+	[[ -z ${glyphs} ]] || printf '%s\n' "PTERM_GLYPHS=${glyphs}"
 	for pair in "${env_pairs[@]}"; do
 		printf '%s\n' "${pair//\{theme\}/${theme}}"
 	done
@@ -305,9 +332,13 @@ capture() {
 		die 'Missing font: DejaVu Sans Mono' 'Install it (fonts-dejavu, or brew install --cask font-dejavu)'
 	fi
 
-	local -a names=()
+	local -a names=() runs=()
 	mapfile -t names < <(select_examples)
 	((${#names[@]} > 0)) || die "No examples match: ${examples[*]}"
+
+	# Without --variant one run captures with the flags as given.
+	runs=("${variants[@]}")
+	((${#runs[@]} > 0)) || runs=('')
 
 	work_dir="$(mktemp -d)"
 	trap 'rm -rf "${work_dir}"; unlock_manifest' EXIT
@@ -321,22 +352,60 @@ capture() {
 	((dry_run)) && dry_banner
 	flow_line 'Building the capture helper'
 	(cd "${script_dir}/screenshots" && go build -o "${vtcapture}" .)
-	run mkdir -p "${out_dir}" "${work_dir}/bin"
 	mkdir -p "${work_dir}/bin"
-	: >"${work_dir}/entries.jsonl"
 	flow_gap
+
+	local variant base="${out_dir}" total=0 failed=0
+	for variant in "${runs[@]}"; do
+		if [[ -n $variant ]]; then
+			apply_variant "${variant}"
+			out_dir="${base}/${variant}"
+			flow_line "$(chip "${variant}" accent) color ${color}, glyphs ${glyphs:-detected}, ${cols} columns"
+		fi
+		capture_set "${names[@]}"
+		flow_gap
+	done
+
+	if ((dry_run)); then
+		flow_end 'Dry run finished'
+	elif ((failed > 0)); then
+		flow_end "Captured $((total - failed)) of ${total}, ${failed} failed, see manifest.json"
+		exit 1
+	else
+		flow_done "Captured ${total} examples"
+		flow_end "${base}"
+	fi
+}
+
+# apply_variant <name> sets the color level, glyphs and width of one variant
+# of the snapshot matrix (internal/vttest). Dark and light are captured in
+# every variant.
+apply_variant() {
+	glyphs=''
+	cols="${default_cols}"
+	case "$1" in
+	truecolor) color=truecolor ;;
+	256color) color=256 ;;
+	16color) color=16 ;;
+	nocolor) color=none ;;
+	ascii) color=none glyphs=ascii ;;
+	narrow) color=truecolor cols=40 ;;
+	*) die "Unknown variant: $1" "Use ${all_variants[*]} or all" ;;
+	esac
+}
+
+# capture_set <names...> captures the examples into out_dir with the current
+# settings, merges them into its manifest and adds to the totals.
+capture_set() {
+	run mkdir -p "${out_dir}"
+	: >"${work_dir}/entries.jsonl"
 
 	local name
-	for name in "${names[@]}"; do
+	for name in "$@"; do
 		capture_one "${name}"
 	done
-	flow_gap
 
-	((dry_run)) && {
-		flow_end 'Dry run finished'
-		return 0
-	}
-
+	((dry_run)) && return 0
 	# A run over some examples updates their entries and keeps the others.
 	# Runs into the same directory take turns, or the later one would write
 	# its merge over the other's.
@@ -353,10 +422,11 @@ capture() {
 	jq -s --arg source "${source_dir}" --arg date "$(date -Iseconds)" --argjson cols "${cols}" \
 		--argjson env "$(printf '%s\n' "${env_pairs[@]}" | jq -R . | jq -s 'map(select(. != ""))')" \
 		--slurpfile previous "${work_dir}/previous.jsonl" \
-		'map(. + {generated: $date, source: $source, cols: $cols, env: $env}) as $current
+		--arg color "${color}" --arg glyphs "${glyphs}" \
+		'map(. + {generated: $date, source: $source, cols: $cols, color: $color, glyphs: $glyphs, env: $env}) as $current
 		| ($current | map(.name)) as $names
 		| ([$previous[] | select(.name as $n | $names | index($n) | not)] + $current) | sort_by(.name)
-		| {source: $source, generated: $date, cols: $cols, env: $env,
+		| {source: $source, generated: $date, cols: $cols, color: $color, glyphs: $glyphs, env: $env,
 		  gifs: any(.[].files[]; endswith(".gif")),
 		  summary: {
 		    total: length,
@@ -369,15 +439,8 @@ capture() {
 	mv "${manifest}.tmp" "${manifest}"
 	unlock_manifest
 
-	local total failed
-	total="$(jq -s 'length' "${work_dir}/entries.jsonl")"
-	failed="$(jq -s 'map(select(.status == "failed")) | length' "${work_dir}/entries.jsonl")"
-	if ((failed > 0)); then
-		flow_end "Captured $((total - failed)) of ${total}, ${failed} failed, see manifest.json"
-	else
-		flow_done "Captured ${total} examples"
-		flow_end "${out_dir}"
-	fi
+	total=$((total + $(jq -s 'length' "${work_dir}/entries.jsonl")))
+	failed=$((failed + $(jq -s 'map(select(.status == "failed")) | length' "${work_dir}/entries.jsonl")))
 }
 
 # --- sheets -------------------------------------------------------------------
@@ -494,6 +557,11 @@ main() {
 	no_gif=0
 	examples=()
 	manifest_lock=''
+	cols="${default_cols}"
+	color=truecolor
+	glyphs=''
+	variants=()
+	all_variants=(truecolor 256color 16color nocolor ascii narrow)
 	env_pairs=()
 	interactive_env_pairs=()
 	sheet_printer=''
@@ -543,6 +611,30 @@ main() {
 		--interactive-env)
 			[[ ${2:-} == *=* ]] || die "--interactive-env needs KEY=VALUE, got: ${2:-}"
 			interactive_env_pairs+=("$2")
+			shift
+			;;
+		--color)
+			color="${2:?--color needs a level}"
+			[[ $color =~ ^(truecolor|256|16|none)$ ]] || die "Unknown color level: ${color}" 'Use truecolor, 256, 16 or none'
+			shift
+			;;
+		--glyphs)
+			glyphs="${2:?--glyphs needs a set}"
+			[[ $glyphs =~ ^(unicode|ascii)$ ]] || die "Unknown glyph set: ${glyphs}" 'Use unicode or ascii'
+			shift
+			;;
+		--cols)
+			cols="${2:?--cols needs a number}"
+			[[ $cols =~ ^[1-9][0-9]*$ ]] || die "Not a number of columns: ${cols}"
+			default_cols="${cols}"
+			shift
+			;;
+		--variant)
+			if [[ ${2:?--variant needs a name} == all ]]; then
+				variants+=("${all_variants[@]}")
+			else
+				variants+=("$2")
+			fi
 			shift
 			;;
 		--timeout)
