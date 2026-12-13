@@ -242,6 +242,28 @@ func TestZeroValues(t *testing.T) {
 		t.Errorf("zero Spinner.RunContext(ctx, nil) = %v; want nil", err)
 	}
 
+	// A zero prompt has no default, so a static output cannot answer it;
+	// a zero pause goes on at once.
+	if _, err := (Confirm{}).WithOutput(out).Show(); !errors.Is(err, ErrNotInteractive) {
+		t.Errorf("zero Confirm.Show() error = %v; want ErrNotInteractive", err)
+	}
+
+	if err := (Continue{}).WithOutput(nil).WithOutput(out).Show(); err != nil {
+		t.Errorf("zero Continue.Show() = %v; want nil", err)
+	}
+
+	if _, err := (Input{}).WithOutput(out).Show(); !errors.Is(err, ErrNotInteractive) {
+		t.Errorf("zero Input.Show() error = %v; want ErrNotInteractive", err)
+	}
+
+	if _, err := (NumberInput[float64]{}).WithOutput(out).Show(); !errors.Is(err, ErrNotInteractive) {
+		t.Errorf("zero NumberInput.Show() error = %v; want ErrNotInteractive", err)
+	}
+
+	if (KeyMap{}).check() != nil || NewKeyMap().keys(ActionSubmit)[0] != "enter" {
+		t.Errorf("zero KeyMap is not the default bindings")
+	}
+
 	var c Canvas
 
 	if got := c.Sprint(ToneAccent, "x") + c.SprintStyle(Style{}, "y") + c.Truncate("z", 0); got != "xyz" {
