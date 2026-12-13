@@ -145,6 +145,9 @@ func ExampleKeyHints() {
 		{Key: "q", Value: "quit"},
 		{Value: "updated 14:03:12"},
 	}).Render()
+
+	// Output:
+	// ↑↓ move · enter select · q quit · updated 14:03:12
 }
 
 func ExampleSummary() {

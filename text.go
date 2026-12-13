@@ -217,54 +217,6 @@ func (s Status) Sprintf(format string, a ...any) string {
 	return s.sprint(func(operands []any) string { return fmt.Sprintf(format, operands...) }, a)
 }
 
-// KeyHints is the line that tells the user which keys a waiting program
-// answers to:
-//
-//	↑↓ move · enter select · q quit · every 5s
-//
-// Prompts print their own key hints. This printer is for programs that
-// read keys themselves and for the footer of an [Area].
-//
-// The zero KeyHints has no hints and prints nothing.
-type KeyHints struct {
-	hints []Pair
-}
-
-// NewKeyHints returns key hints for hints. In each [Pair], Key is the key
-// to press and Value says what it does. A pair with only one of the two
-// set is a plain note, such as "every 5s". The Hint field is not shown.
-//
-//	pterm.NewKeyHints([]pterm.Pair{
-//		{Key: "up down", Value: "move"},
-//		{Key: "enter", Value: "select"},
-//		{Value: "every 5s"},
-//	}).Render()
-//
-// Key takes the key names of a [KeyMap], separated by spaces, and draws
-// them as a person reads them: "up down" as ↑↓, and as the words where
-// the output draws ASCII glyphs. Any other text shows as it is.
-func NewKeyHints(hints []Pair) KeyHints {
-	return KeyHints{hints: hints}
-}
-
-// Render prints the key hints on the default output. See "Printing" in the package doc.
-func (k KeyHints) Render() {}
-
-// String returns what Render would print. See "Printing" in the package doc.
-func (k KeyHints) String() string {
-	return ""
-}
-
-// View returns the key hints laid out for c. It makes KeyHints a [Viewer].
-func (k KeyHints) View(c Canvas) string {
-	return ""
-}
-
-// WriteTo writes the key hints to w. See "Printing" in the package doc.
-func (k KeyHints) WriteTo(w io.Writer) (int64, error) {
-	return 0, nil
-}
-
 // A Summary is the closing line of a run, a footer with the counts: a few
 // figures, each with what it counts, joined by separators.
 //
