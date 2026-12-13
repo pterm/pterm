@@ -137,62 +137,6 @@ func (s Section) WriteTo(w io.Writer) (int64, error) {
 	return 0, nil
 }
 
-// A Rule is a horizontal line across the width, optionally with a bold
-// title set into it.
-//
-//	── Results ───────────────────────────
-//
-// The zero Rule is a plain rule, the same as [NewRule] returns.
-type Rule struct {
-	title string
-}
-
-// NewRule returns a rule in [ToneBorder] that spans the width: a divider.
-// [Rule.WithTitle] sets a title into it.
-//
-//	pterm.NewRule().WithTitle("Results").Render()
-func NewRule() Rule {
-	return Rule{}
-}
-
-// WithTitle returns a copy of the rule with title set into the line near
-// its left end.
-func (r Rule) WithTitle(title string) Rule {
-	r.title = title
-
-	return r
-}
-
-// WithTone returns a copy of the rule drawn in the color tone.
-func (r Rule) WithTone(tone Tone) Rule {
-	return r
-}
-
-// WithWidth returns a copy of the rule that is columns terminal columns
-// wide at most. The default of 0 spans the width it is given, or 80
-// columns when that is unknown.
-func (r Rule) WithWidth(columns int) Rule {
-	return r
-}
-
-// Render prints the rule on the default output. See "Printing" in the package doc.
-func (r Rule) Render() {}
-
-// String returns what Render would print. See "Printing" in the package doc.
-func (r Rule) String() string {
-	return ""
-}
-
-// View returns the rule laid out for c. It makes Rule a [Viewer].
-func (r Rule) View(c Canvas) string {
-	return ""
-}
-
-// WriteTo writes the rule to w. See "Printing" in the package doc.
-func (r Rule) WriteTo(w io.Writer) (int64, error) {
-	return 0, nil
-}
-
 // A Callout sets content apart with a colored bar down its left side: a
 // note, a warning, an outcome. It has a tone, a title and a body.
 //

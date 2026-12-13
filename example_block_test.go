@@ -33,7 +33,10 @@ func ExampleSection_nested() {
 }
 
 func ExampleRule() {
-	pterm.NewRule().WithTitle("Results").Render()
+	pterm.NewRule().WithTitle("Results").WithWidth(40).Render()
+
+	// Output:
+	// ── Results ─────────────────────────────
 }
 
 func ExampleCallout() {
