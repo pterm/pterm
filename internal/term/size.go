@@ -2,6 +2,8 @@ package term
 
 import (
 	"io"
+	"sync"
+	"time"
 
 	"golang.org/x/term"
 )
@@ -59,4 +61,87 @@ func sizeOfFD(fd uintptr) Size {
 	}
 
 	return Size{Width: width, Height: height}
+}
+
+// SizeWatcher delivers the size of a terminal each time it changes. Create
+// one with [WatchSize] and release it with [SizeWatcher.Stop].
+type SizeWatcher struct {
+	// C receives the size after each change, as [SizeOf] reports it. It holds
+	// one size; a newer size replaces one nobody received yet.
+	C <-chan Size
+
+	stop chan struct{}
+	done chan struct{}
+	once sync.Once
+}
+
+// WatchSize starts watching the size of w's terminal. On Unix the watcher
+// wakes on SIGWINCH, on Windows it polls the console four times a second.
+// When w is no terminal the watcher never fires and runs no goroutine.
+//
+// The watcher holds on to w until Stop returns.
+func WatchSize(w io.Writer, env Env) *SizeWatcher {
+	if !isTerminal(w) {
+		return &SizeWatcher{C: make(chan Size)}
+	}
+
+	return watchResize(func() Size { return SizeOf(w, env) })
+}
+
+// Stop ends the watch and waits until its goroutine has exited. It may be
+// called more than once. C stays open.
+func (w *SizeWatcher) Stop() {
+	if w.stop == nil {
+		return
+	}
+
+	w.once.Do(func() { close(w.stop) })
+	<-w.done
+}
+
+// newWatcher starts a goroutine that calls size each time wake fires and sends
+// the result to C when it differs from the last size. release runs when the
+// goroutine exits.
+func newWatcher[T any](wake <-chan T, release func(), size func() Size) *SizeWatcher {
+	c := make(chan Size, 1)
+	w := &SizeWatcher{C: c, stop: make(chan struct{}), done: make(chan struct{})}
+	last := size()
+
+	go func() {
+		defer close(w.done)
+		defer release()
+
+		for {
+			select {
+			case <-w.stop:
+				return
+			case <-wake:
+			}
+
+			current := size()
+			if current == last {
+				continue
+			}
+
+			last = current
+
+			// This goroutine is the only sender, so after the drain the send
+			// cannot block.
+			select {
+			case <-c:
+			default:
+			}
+
+			c <- current
+		}
+	}()
+
+	return w
+}
+
+// pollSize returns a watcher that calls size every interval.
+func pollSize(size func() Size, interval time.Duration) *SizeWatcher {
+	ticker := time.NewTicker(interval)
+
+	return newWatcher(ticker.C, ticker.Stop, size)
 }

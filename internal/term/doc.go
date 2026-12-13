@@ -5,5 +5,6 @@
 //
 // Every decision takes the environment as an [Env], so tests can describe any
 // setup without touching the process environment. The package never keeps a
-// writer beyond the call it was passed to.
+// writer beyond the call it was passed to, except for a running
+// [SizeWatcher].
 package term
