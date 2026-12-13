@@ -1,0 +1,97 @@
+package pterm_test
+
+import (
+	"runtime"
+
+	"github.com/pterm/pterm"
+)
+
+func ExampleKeyValue() {
+	pterm.NewKeyValue([]pterm.Pair{
+		{Key: "Version", Value: "0.13.0"},
+		{Key: "Path", Value: "~/.config/app"},
+		{Key: "Uptime", Value: "1m 34s", Hint: "since last boot"},
+	}).Render()
+}
+
+func ExampleKeyValue_viewers() {
+	// A value is a content operand: a chip, a meter or any other Viewer
+	// renders in the value column, and other values print like fmt.Sprint.
+	pterm.NewKeyValue([]pterm.Pair{
+		{Key: "Status", Value: pterm.NewChip("healthy").WithTone(pterm.ToneSuccess)},
+		{Key: "Replicas", Value: 5},
+		{Key: "Disk", Value: pterm.NewMeter(2.1, 6.2)},
+	}).Render()
+}
+
+func ExampleNewKeyValueFromMap() {
+	pterm.NewKeyValueFromMap(map[string]int{"errors": 0, "warnings": 3}).Render()
+}
+
+func ExampleNewKeyValueFromStruct() {
+	type build struct {
+		Version string
+		Commit  string `pterm:"Git commit"`
+		GOOS    string `pterm:"OS"`
+	}
+
+	pterm.NewKeyValueFromStruct(build{Version: "0.13.0", Commit: "5aeb6e1", GOOS: runtime.GOOS}).Render()
+}
+
+func ExampleDefinitions() {
+	pterm.NewDefinitions([]pterm.Pair{
+		{Key: "--log <format>", Value: "How to report progress: pretty, json or off"},
+		{Key: "-y, --yes", Value: "Answer every confirmation with yes"},
+	}).Render()
+}
+
+func ExampleTree() {
+	pterm.NewTree([]pterm.Node{
+		{Text: "doctor", Hint: "diagnostics"},
+		{Text: "server", Hint: "manage servers", Children: []pterm.Node{
+			{Text: "start"},
+			{Text: "stop"},
+		}},
+	}).Render()
+}
+
+func ExampleNewTreeFromIndented() {
+	pterm.NewTreeFromIndented(`
+src
+  cmd
+    main.go
+  internal
+README.md
+`).Render()
+}
+
+func ExampleList() {
+	pterm.NewList([]string{"Install the CLI", "Sign in", "Deploy"}).WithOrdered(true).Render()
+}
+
+func ExampleNewListFromNodes() {
+	pterm.NewListFromNodes([]pterm.Node{
+		{Text: "Fruit", Children: []pterm.Node{{Text: "Apple"}, {Text: "Pear"}}},
+		{Text: "Bread"},
+	}).Render()
+}
+
+func ExampleChecklist() {
+	pterm.NewChecklist([]pterm.CheckItem{
+		{Text: "Lint", State: pterm.CheckDone, Hint: "2.1s"},
+		{Text: "Test", State: pterm.CheckFailed, Hint: "2 of 86 failed"},
+		{Text: "Publish", State: pterm.CheckRunning},
+		{Text: "Deploy", Hint: "waiting for approval"}, // pending
+	}).Render()
+}
+
+func ExampleInspect() {
+	type user struct {
+		Name  string
+		Admin bool
+	}
+
+	pterm.Inspect(user{Name: "ada", Admin: true})              // key-value list
+	pterm.Inspect([]user{{Name: "ada"}, {Name: "grace"}})      // table
+	pterm.Inspect(map[string]int{"retries": 3, "timeout": 30}) // key-value list
+}

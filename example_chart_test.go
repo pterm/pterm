@@ -1,0 +1,98 @@
+package pterm_test
+
+import "github.com/pterm/pterm"
+
+func ExampleBarChart() {
+	pterm.NewBarChart([]pterm.DataPoint{
+		{Label: "eu-central-1", Value: 1284},
+		{Label: "us-east-1", Value: 842},
+		{Label: "ap-south-1", Value: 311, Tone: pterm.ToneWarning},
+	}).Render()
+}
+
+func ExampleBarChart_vertical() {
+	pterm.NewBarChart([]pterm.DataPoint{
+		{Label: "Mon", Value: 12},
+		{Label: "Tue", Value: 7},
+		{Label: "Wed", Value: 9},
+	}).WithVertical(true).WithHeight(6).Render()
+}
+
+func ExampleNewBarChartFromSeries() {
+	quarters := []string{"Q1", "Q2", "Q3", "Q4"}
+
+	chart := pterm.NewBarChartFromSeries(quarters, []pterm.Series{
+		{Label: "2025", Values: []float64{3.1, 4.0, 4.4, 5.2}},
+		{Label: "2026", Values: []float64{4.2, 4.8, 6.1, 7.5}},
+	})
+
+	pterm.NewSection("Revenue", chart).WithHint("million EUR").Render()
+}
+
+func ExamplePieChart() {
+	pterm.NewPieChart([]pterm.DataPoint{
+		{Label: "Go", Value: 62},
+		{Label: "Shell", Value: 23},
+		{Label: "Other", Value: 15},
+	}).Render()
+}
+
+func ExampleMeter() {
+	used, total := 2.1, 6.2
+
+	// The fill turns to the warning tone at 75 percent and to the danger
+	// tone at 90.
+	pterm.NewMeter(used, total).
+		WithLabel("Disk").
+		WithWarningAt(0.75).
+		WithDangerAt(0.9).
+		WithHint("2.1 of 6.2 GB").
+		Render()
+}
+
+func ExampleMeter_aligned() {
+	// Meters as the values of a key-value list line up under each other.
+	pterm.NewKeyValue([]pterm.Pair{
+		{Key: "Disk", Value: pterm.NewMeter(2.1, 6.2), Hint: "2.1 of 6.2 GB"},
+		{Key: "Memory", Value: pterm.NewMeter(11, 16), Hint: "11 of 16 GB"},
+	}).Render()
+}
+
+func ExampleSparkline() {
+	latency := []float64{2, 3, 3, 4, 5, 6, 7, 8, 7, 6, 5, 4, 3, 2, 2, 1}
+
+	pterm.NewSparkline(latency).
+		WithLabel("Latency").
+		WithValue("42 ms").
+		WithHint("p95, last 24 hours").
+		Render()
+}
+
+func ExampleHeatmap() {
+	data := [][]float64{
+		{0.9, 0.2, 0.7},
+		{0.1, 0.8, 0.3},
+	}
+
+	pterm.NewHeatmap(data).
+		WithAxes([]string{"Mon", "Tue", "Wed"}, []string{"00-12", "12-24"}).
+		WithUnit("requests/s").
+		Render()
+}
+
+func ExampleBigText() {
+	pterm.NewBigText(pterm.Accent("P") + pterm.Primary("Term")).Render()
+}
+
+func ExampleHeatmap_WithGradient() {
+	data := [][]float64{{1, 4, 9}, {2, 6, 3}}
+
+	// From green over yellow to red.
+	pterm.NewHeatmap(data).
+		WithGradient(pterm.ToneSuccess, pterm.ToneWarning, pterm.ToneDanger).
+		Render()
+}
+
+func ExampleBigText_gradient() {
+	pterm.NewBigText("Deploy").WithGradient(pterm.TonePrimary, pterm.ToneAccent).Render()
+}
