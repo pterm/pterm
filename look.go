@@ -48,6 +48,13 @@ func (l *look) roleLevel() color.Level {
 	return l.level
 }
 
+// blends reports whether this look shows the colors between two tones,
+// which a gradient and a color ramp need. With 16 colors or none it does
+// not, and neither where the theme asks for the terminal's own palette.
+func (l *look) blends() bool {
+	return l.roleLevel() > color.Level16
+}
+
 // ink returns the color of tone on this look, converted to what the output
 // shows, and the attribute that stands in for a color the level lacks.
 func (l *look) ink(t Tone) (color.Color, color.Attr) {

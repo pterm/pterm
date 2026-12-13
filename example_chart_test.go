@@ -168,6 +168,34 @@ func ExampleHeatmap() {
 		WithAxes([]string{"Mon", "Tue", "Wed"}, []string{"00-12", "12-24"}).
 		WithUnit("requests/s").
 		Render()
+
+	// Without colors, as here, the height of a tile carries its value.
+
+	// Output:
+	//         Mon Tue Wed
+	// 00-12   ███ ▁▁▁ ▆▆▆
+	// 12-24   ▁▁▁ ███ ▂▂▂
+	//
+	//         0.1 ▁▁▁▂▂▂▄▄▄▆▆▆███ 0.9 requests/s
+}
+
+func ExampleHeatmap_WithValues() {
+	builds := [][]float64{
+		{12, 4, 0},
+		{31, 18, 7},
+	}
+
+	// The numbers print in place of the tiles, in the color of their tile.
+	pterm.NewHeatmap(builds).
+		WithAxes([]string{"api", "web", "docs"}, []string{"main", "release"}).
+		WithValues(true).
+		WithLegend(false).
+		Render()
+
+	// Output:
+	//            api  web docs
+	// main        12    4    0
+	// release     31   18    7
 }
 
 func ExampleBigText() {
@@ -181,6 +209,12 @@ func ExampleHeatmap_WithGradient() {
 	pterm.NewHeatmap(data).
 		WithGradient(pterm.ToneSuccess, pterm.ToneWarning, pterm.ToneDanger).
 		Render()
+
+	// Output:
+	// ▁▁▁ ▂▂▂ ███
+	// ▁▁▁ ▆▆▆ ▂▂▂
+	//
+	// 1 ▁▁▁▂▂▂▄▄▄▆▆▆███ 9
 }
 
 func ExampleBigText_gradient() {

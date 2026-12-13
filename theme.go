@@ -480,6 +480,52 @@ var palette = [roleCount]swatch{
 	roleBadgeText: {ink(0x080E2C, 16, color.None), ink(0xFFFFFF, 231, color.None)},
 }
 
+// The ends of the lightness scale that the steps of a heat ramp blend
+// toward. They are not printed.
+var (
+	rampBlack = color.RGB(0, 0, 0)
+	rampWhite = color.RGB(255, 255, 255)
+)
+
+// heatRamp256 holds the 256-color entries of the heat ramp of the built-in
+// primary color, lowest step first, on a light and on a dark background.
+// They were checked by eye like the palette: the automatic conversion
+// turns a dark step purple and gives two light steps neighbors that are
+// hard to tell apart.
+var heatRamp256 = [2][heatSteps]uint8{
+	{189, 147, 105, 63, 56},
+	{237, 60, 61, 105, 147},
+}
+
+// heatRamp returns the five steps of the primary color that a [Heatmap]
+// draws with, lowest first: on a dark background three darker steps, the
+// primary color and a lighter one, on a light background the other way
+// round. The steps are blended in Oklab, so a theme with another primary
+// color gets a ramp in its own hue.
+func (t Theme) heatRamp(dark, ansi bool) [heatSteps]color.Color {
+	p := t.color(rolePrimary, dark, ansi)
+
+	steps := [heatSteps]color.Color{p.Mix(rampWhite, 0.79), p.Mix(rampWhite, 0.57), p.Mix(rampWhite, 0.32), p, p.Mix(rampBlack, 0.19)}
+	if dark {
+		steps = [heatSteps]color.Color{p.Mix(rampBlack, 0.49), p.Mix(rampBlack, 0.33), p.Mix(rampBlack, 0.18), p, p.Mix(rampWhite, 0.43)}
+	}
+
+	if t.custom&(1<<rolePrimary) != 0 || ansi {
+		return steps
+	}
+
+	side := 0
+	if dark {
+		side = 1
+	}
+
+	for i, index := range heatRamp256[side] {
+		steps[i] = steps[i].With256(color.Index(index))
+	}
+
+	return steps
+}
+
 // color returns the color of role r on a dark or a light background. With
 // ansi it is the basic color of the role, at every color level.
 func (t Theme) color(r role, dark, ansi bool) color.Color {
