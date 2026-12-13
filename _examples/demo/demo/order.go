@@ -41,100 +41,135 @@ func defaultOrder() order {
 	return order{Number: 4711, Name: "you", Roast: roasts[2], Extras: []string{"Oat milk"}, Cups: 2}
 }
 
-// takeOrder asks five questions. Each prompt collapses into one line with
-// its answer once it is answered, so the screen keeps a tidy record.
+// takeOrder asks five questions, one per scene. Each prompt collapses into
+// one line with its answer, which stays for a moment before the next
+// scene clears the screen.
 //
-// Every prompt has a default. Where nobody can answer, in a pipe or in CI,
-// Show returns the default at once and prints the answered line with the
-// hint "default"; without one it would return pterm.ErrNotInteractive.
-func takeOrder(p player, o *order) error {
-	// A section gets a blank line in front of it. Without content it is a
-	// heading alone.
-	pterm.NewSection("Take the order").WithHint("Input, Select, MultiSelect, NumberInput, Confirm").Render()
+// Every prompt has a default. Where nobody can answer, in a pipe, in CI or
+// under a coding agent, Show returns the default at once and prints the
+// answered line with the hint "default"; without one it would return
+// pterm.ErrNotInteractive.
+func takeOrder(st *stage, o *order) error {
+	st.title("Take the order", "five questions, typed by a script")
 
-	// p.answer hands the script the keys for the next prompt. With
-	// --interactive, and where nobody can answer, it does nothing.
-	p.answer("Ada", "enter")
+	err := st.play("Input", "with a placeholder", 44, 1, func() error {
+		// st.p.answer hands the script the keys for the next prompt. With
+		// --interactive, and where nobody can answer, it does nothing.
+		st.p.answer("Ada", "enter")
 
-	name, err := pterm.NewInput("Who is the coffee for?").
-		WithPlaceholder("your name").
-		WithDefault(o.Name).
-		Show()
+		name, err := pterm.NewInput("Who is the coffee for?").
+			WithPlaceholder("your name").
+			WithDefault(o.Name).
+			Show()
+		if err != nil {
+			return err
+		}
+
+		o.Name = name
+
+		if strings.EqualFold(name, "gopher") {
+			pterm.Info.Println("Welcome back, gopher. Your usual: one cup, extra curly.")
+		}
+
+		return nil
+	})
 	if err != nil {
 		return err
 	}
 
-	o.Name = name
+	err = st.play("Select", "typing filters", 56, 9, func() error {
+		st.p.answer("ken", "enter")
 
-	if strings.EqualFold(name, "gopher") {
-		pterm.Info.Println("Welcome back, gopher. Your usual: one cup, extra curly.")
-	}
+		// A disabled option stays visible, faint, and the cursor skips
+		// it; its hint says why.
+		roast, err := pterm.NewSelect("Which roast?", roasts).
+			WithFilter(true).
+			WithOptionLabel(func(r roast) string { return r.Name }).
+			WithOptionHint(func(r roast) string { return r.Notes }).
+			WithOptionDetail(func(r roast) string { return r.Origin }).
+			WithOptionDisabled(func(r roast) bool { return r.Name == "Instant" }).
+			WithDefault(o.Roast).
+			Show()
+		if err != nil {
+			return err
+		}
 
-	// Typing filters the options. A disabled option stays visible, faint,
-	// and the cursor skips it; its hint says why.
-	p.answer("ken", "enter")
+		o.Roast = roast
 
-	o.Roast, err = pterm.NewSelect("Which roast?", roasts).
-		WithFilter(true).
-		WithOptionLabel(func(r roast) string { return r.Name }).
-		WithOptionHint(func(r roast) string { return r.Notes }).
-		WithOptionDetail(func(r roast) string { return r.Origin }).
-		WithOptionDisabled(func(r roast) bool { return r.Name == "Instant" }).
-		WithDefault(o.Roast).
-		Show()
+		return nil
+	})
 	if err != nil {
 		return err
 	}
 
-	// space ticks an option, enter confirms the ticked ones. WithDefault
-	// ticks options before the prompt opens.
-	p.answer("down", "space", "down", "down", "down", "space", "enter")
+	err = st.play("MultiSelect", "space ticks, enter confirms", 48, 7, func() error {
+		st.p.answer("down", "space", "down", "down", "down", "space", "enter")
 
-	o.Extras, err = pterm.NewMultiSelect("Anything extra?", extras).
-		WithOptionHint(func(extra string) string {
-			if extra == "Optimism" {
-				return "a pinch, on the house"
-			}
+		// WithDefault ticks options before the prompt opens.
+		picked, err := pterm.NewMultiSelect("Anything extra?", extras).
+			WithOptionHint(func(extra string) string {
+				if extra == "Optimism" {
+					return "a pinch, on the house"
+				}
 
-			return ""
-		}).
-		WithDefault(o.Extras).
-		Show()
+				return ""
+			}).
+			WithDefault(o.Extras).
+			Show()
+		if err != nil {
+			return err
+		}
+
+		o.Extras = picked
+
+		return nil
+	})
 	if err != nil {
 		return err
 	}
 
-	// A number input accepts digits only and checks the range itself.
-	p.answer("3", "enter")
+	err = st.play("NumberInput", "digits only, 1 to 99", 44, 1, func() error {
+		st.p.answer("3", "enter")
 
-	o.Cups, err = pterm.NewNumberInput[int]("How many cups?").
-		WithRange(1, 99).
-		WithDefault(o.Cups).
-		Show()
+		// A number input checks the range itself.
+		n, err := pterm.NewNumberInput[int]("How many cups?").
+			WithRange(1, 99).
+			WithDefault(o.Cups).
+			Show()
+		if err != nil {
+			return err
+		}
+
+		o.Cups = n
+
+		if o.Cups == 42 {
+			pterm.Info.Println("42 cups. That answers the question, whatever it was.")
+		}
+
+		return nil
+	})
 	if err != nil {
 		return err
 	}
 
-	if o.Cups == 42 {
-		pterm.Info.Println("42 cups. That answers the question, whatever it was.")
-	}
+	return st.play("Confirm", "the last word", 52, 1, func() error {
+		st.p.answer("y")
 
-	p.answer("y")
+		ok, err := pterm.NewConfirm(fmt.Sprintf("Brew %s of %s for %s?", cups(o.Cups), o.Roast.Name, o.Name)).
+			WithDefault(true).
+			Show()
+		if err != nil {
+			return err
+		}
 
-	ok, err := pterm.NewConfirm(fmt.Sprintf("Brew %s of %s for %s?", cups(o.Cups), o.Roast.Name, o.Name)).
-		WithDefault(true).
-		Show()
-	if err != nil {
-		return err
-	}
+		if !ok {
+			pterm.Info.Println("No coffee then. brewctl will be in the kitchen if you change your mind.")
 
-	if !ok {
-		pterm.Info.Println("No coffee then. brewctl will be in the kitchen if you change your mind.")
+			return pterm.ErrCanceled
+		}
 
-		return pterm.ErrCanceled
-	}
-
-	return nil
+		return nil
+	})
 }
 
 // cups returns "1 cup" or "3 cups".

@@ -6,17 +6,16 @@ import (
 	"github.com/pterm/pterm"
 )
 
-// intro opens the show with the logo, the header of the tool and the plot.
-func intro(p player, _ *order) error {
+// intro opens the show with the logo and introduces brewctl.
+func intro(st *stage, _ *order) error {
 	// BigText draws block letters, and the gradient runs from one theme
-	// tone to the other. A Stack centers the logo and its subtitle on the
-	// width of the terminal, each in one piece.
-	pterm.NewStack(
+	// tone to the other. The cover centers each operand by itself, so the
+	// logo keeps its shape.
+	st.cover(
 		pterm.NewBigText("PTerm").WithGradient(pterm.TonePrimary, pterm.ToneAccent),
+		"",
 		pterm.Muted("pretty terminal output for Go"),
-	).WithAlign(pterm.AlignCenter).Render()
-	pterm.Println()
-	p.wait(1.6)
+	)
 
 	// A header names the program at the top of its output.
 	header := pterm.NewHeader("Coffee as a Service").
@@ -27,20 +26,9 @@ func intro(p player, _ *order) error {
 		header = header.WithDescription("International Coffee Day, every cup is on the house")
 	}
 
-	header.Render()
-
-	// A paragraph wraps at word boundaries, at most 80 columns wide.
-	pterm.NewParagraph("Today brewctl ships one order to production: it takes the order, brews it, " +
-		"prints the receipt and watches the kitchen. Every line on this screen comes from PTerm.").Render()
-	p.wait(1.6)
-
-	// A transient spinner leaves no line behind when it ends: good for
-	// work nobody needs a record of.
-	_ = pterm.NewSpinner("Waking up the barista").WithTransient(true).Run(func() error {
-		p.wait(1.4)
-
-		return nil
-	}) // fn returns nil, and a signal ends the program before Run returns
+	// A header spans the width it gets. A stack with a width of its own
+	// keeps it short enough for a scene.
+	st.show("Header", "meet brewctl", pterm.NewStack(header).WithWidth(56))
 
 	return nil
 }

@@ -19,5 +19,7 @@ Enter
 Type "./run.sh"
 Enter
 Show
-Wait+Screen@120s /Enjoy your coffee/
+# The show runs for about 100 seconds and ends on the card that names the
+# coffee; the timeout leaves room for a slow machine.
+Wait+Screen@150s /Enjoy your coffee/
 Sleep 4s

@@ -1,19 +1,23 @@
 // Command demo shows PTerm in one short story: a small coffee-ordering
 // tool called brewctl takes one order, brews it, prints the receipt,
 // watches the kitchen and hands the coffee over. Every family of printers
-// appears where a real tool would use it.
+// appears once, in a scene of its own.
 //
-// It plays by itself: a script types the answers into the prompts. Run it
-// with --interactive to answer them yourself, with --fast if you are in a
+// It plays by itself as a slide show: each chapter opens with a title
+// card, and each scene clears the screen and shows one printer in the
+// middle. A script types the answers into the prompts. Run it with
+// --interactive to answer them yourself, with --fast if you are in a
 // hurry, and with --chapter to play one part. In a pipe, in CI or under a
-// coding agent the same program prints plain, static lines, takes the
-// default answers and finishes in a moment:
+// coding agent the same program prints plain, static lines top to bottom,
+// takes the default answers and finishes in a moment:
 //
 //	go run ./_examples/demo/demo
 //	go run ./_examples/demo/demo --interactive
 //	go run ./_examples/demo/demo | cat
 //
-// Each chapter lives in a file of its own and reads top to bottom.
+// Each chapter lives in a file of its own and reads top to bottom as a
+// list of scenes. stage.go has the two helpers they use, and the player
+// in player.go sets the pace.
 package main
 
 import (
@@ -30,7 +34,7 @@ import (
 // chapter plays only when --chapter names it, and --help does not list it.
 type chapter struct {
 	name   string
-	play   func(p player, o *order) error
+	play   func(st *stage, o *order) error
 	hidden bool
 }
 
@@ -39,7 +43,7 @@ var chapters = []chapter{
 	{name: "order", play: takeOrder},
 	{name: "brew", play: brew},
 	{name: "receipt", play: receipt},
-	{name: "dashboard", play: dashboard},
+	{name: "kitchen", play: kitchen},
 	{name: "logs", play: logs},
 	{name: "finale", play: finale},
 	{name: "teapot", play: teapot, hidden: true},
@@ -78,10 +82,11 @@ func main() {
 	p := newPlayer(*speed, *interactive)
 	defer p.close()
 
+	st := newStage(p)
 	o := defaultOrder()
 
 	for _, c := range play {
-		err := c.play(p, &o)
+		err := c.play(st, &o)
 
 		// A canceled or interrupted prompt has printed its own line, so
 		// the show ends without an error block.
