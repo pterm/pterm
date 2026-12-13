@@ -7,15 +7,17 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+	"unicode/utf8"
 )
 
 // TestRandomOperations runs random sequences of writes, region updates,
 // closes and decorator changes against a virtual terminal. After every step
-// the terminal must show what a simple model of the screen expects.
+// the terminal must show what a simple model of the screen expects: the
+// text of every cell, the style it is in, and where the cursor is.
 func TestRandomOperations(t *testing.T) {
-	seeds := uint64(200)
+	seeds := uint64(300)
 	if testing.Short() {
-		seeds = 30
+		seeds = 40
 	}
 
 	for seed := range seeds {
@@ -34,8 +36,12 @@ func runRandomOperations(t *testing.T, seed uint64) {
 	rows := []int{5, 8, 40}[rng.IntN(3)]
 
 	v := newVT(cols, rows)
-	w := NewWriter(v, v.config())
-	second := NewWriter(alias{v}, v.config())
+
+	cfg := v.config()
+	cfg.Sanitize = testSanitize
+
+	w := NewWriter(v, cfg)
+	second := NewWriter(alias{v}, cfg)
 
 	m := &model{cols: cols, rows: rows}
 
@@ -57,18 +63,34 @@ func runRandomOperations(t *testing.T, seed uint64) {
 		}
 	}()
 
+	// output returns lines of normal output, some of which change the style
+	// that the output is in.
+	output := func(maxLines int) string {
+		lines := make([]string, 1+rng.IntN(maxLines))
+		for i := range lines {
+			lines[i] = spiced(rng, randomLine(rng, cols), styleChanges)
+		}
+
+		return strings.Join(lines, "\n")
+	}
+
+	// text returns lines for an entry or a region. They may hold styles,
+	// and control characters that must not reach the terminal.
 	text := func(maxLines int) string {
 		lines := make([]string, 1+rng.IntN(maxLines))
 		for i := range lines {
-			lines[i] = randomLine(rng, cols)
+			lines[i] = spiced(rng, randomLine(rng, cols), contentExtras)
 		}
 
 		return strings.Join(lines, "\n")
 	}
 
 	mark := func() string {
-		if rng.IntN(3) == 0 {
+		switch rng.IntN(6) {
+		case 0:
 			return "* "
+		case 1:
+			return "\a*\x1b[3A "
 		}
 
 		return ""
@@ -81,21 +103,21 @@ func runRandomOperations(t *testing.T, seed uint64) {
 
 		switch k := rng.IntN(20); {
 		case k < 4:
-			s := text(2)
+			s := output(2)
 			op = fmt.Sprintf("Write(%q)", s+"\n")
 
 			fmt.Fprintln(w, s)
 			m.write(s + "\n")
 
 		case k < 5:
-			s := randomLine(rng, cols)
+			s := output(1)
 			op = fmt.Sprintf("second stream Write(%q)", s+"\n")
 
 			fmt.Fprintln(second, s)
 			m.write(s + "\n")
 
 		case k < 7:
-			s := randomLine(rng, cols)
+			s := spiced(rng, randomLine(rng, cols), styleChanges)
 			op = fmt.Sprintf("Write(%q)", s)
 
 			fmt.Fprint(w, s)
@@ -127,10 +149,17 @@ func runRandomOperations(t *testing.T, seed uint64) {
 				s = text(4)
 			}
 
-			op = fmt.Sprintf("region %d Set(%q, %q)", i, mk, s)
+			// A cell for the cursor, now and then one outside of the text.
+			var cursor *Cell
+			if rng.IntN(3) == 0 {
+				cursor = &Cell{Line: rng.IntN(6) - 1, Col: rng.IntN(cols+4) - 2}
+				op = fmt.Sprintf("region %d Set(%q, %q, cursor %+v)", i, mk, s, *cursor)
+			} else {
+				op = fmt.Sprintf("region %d Set(%q, %q)", i, mk, s)
+			}
 
-			regions[i].Set(Content{Mark: mk, Text: s})
-			m.regions[i] = content{mark: mk, text: s, tail: m.regions[i].tail}
+			regions[i].Set(Content{Mark: mk, Text: s, Cursor: cursor})
+			m.regions[i] = m.content(mk, s, cursor, m.regions[i].tail)
 
 		case k < 15 && len(regions) > 0:
 			i := rng.IntN(len(regions))
@@ -185,15 +214,29 @@ func runRandomOperations(t *testing.T, seed uint64) {
 
 		synctest.Sleep(3 * DefaultFrameInterval)
 
-		if got, want := v.text(), m.text(); got != want {
-			t.Errorf("seed %d, %dx%d terminal, step %d: text after\n\t%s\n= %q; want %q",
+		wantRows, wantCursor := m.screen()
+
+		if got, want := v.painted(), trimRows(wantRows); got != want {
+			t.Errorf("seed %d, %dx%d terminal, step %d: cells after\n\t%s\n= %q; want %q",
 				seed, cols, rows, step, strings.Join(log, "\n\t"), got, want)
 
 			return
 		}
 
-		if got, want := v.cursorHidden(), len(regions) > 0; got != want {
-			t.Errorf("seed %d, step %d: cursor hidden after %s = %v; want %v", seed, step, op, got, want)
+		if wantCursor == nil {
+			if got, want := v.cursorHidden(), len(regions) > 0; got != want {
+				t.Errorf("seed %d, step %d: cursor hidden after\n\t%s\n= %v; want %v",
+					seed, step, strings.Join(log, "\n\t"), got, want)
+
+				return
+			}
+
+			continue
+		}
+
+		if x, y := v.cursorInText(); x != wantCursor.col || y != wantCursor.line || v.cursorHidden() {
+			t.Errorf("seed %d, %dx%d terminal, step %d: cursor after\n\t%s\n= column %d of row %d, hidden %v; want column %d of row %d, showing",
+				seed, cols, rows, step, strings.Join(log, "\n\t"), x, y, v.cursorHidden(), wantCursor.col, wantCursor.line)
 
 			return
 		}
@@ -224,6 +267,49 @@ func randomLine(rng *rand.Rand, cols int) string {
 	return string(b)
 }
 
+// The escape sequences of the random text. The model knows these by heart
+// and nothing else about escape sequences.
+const (
+	setBold   = "\x1b[1m"
+	setColor  = "\x1b[4;38;5;0;1m"
+	resetZero = "\x1b[0m"
+	resetBare = "\x1b[m"
+	linkStart = "\x1b]8;;https://example.com\x1b\\"
+	linkEnd   = "\x1b]8;;\x1b\\"
+)
+
+// styleChanges change the style of the text behind them.
+var styleChanges = []string{setBold, setColor, resetZero, resetBare, linkStart, linkEnd}
+
+// hostile is what a program may pass on from its input without
+// knowing. None of it may reach the terminal from content.
+var hostile = []string{"\x1b[2J", "\x1b[3A", "\x1b[?25h", "\x1b[5G", "\r", "\a", "\b"}
+
+// contentExtras are the sequences in the text of entries and regions.
+var contentExtras = slices.Concat(styleChanges, hostile)
+
+// spiced returns line with sequences between some of its characters. Two of
+// three lines stay as they are.
+func spiced(rng *rand.Rand, line string, extras []string) string {
+	if rng.IntN(3) > 0 {
+		return line
+	}
+
+	var b strings.Builder
+
+	for i := 0; i <= len(line); i++ {
+		if rng.IntN(8) == 0 {
+			b.WriteString(extras[rng.IntN(len(extras))])
+		}
+
+		if i < len(line) {
+			b.WriteByte(line[i])
+		}
+	}
+
+	return b.String()
+}
+
 // modelDecorators are the decorators the random operations push: one that
 // takes marks into its prefix and one that does not.
 var modelDecorators = []Decorator{
@@ -231,15 +317,102 @@ var modelDecorators = []Decorator{
 	{Prefix: "> "},
 }
 
+// pen is the style that text is written in: with any text attribute or
+// color, inside a hyperlink, both or neither.
+type pen struct {
+	styled, link bool
+}
+
+// paint returns text in the notation of the model: one rune for every cell,
+// which names the character of the cell and the style it is in. Characters
+// in no style stand for themselves. The style changes in text move the pen
+// and leave no rune behind.
+func (p *pen) paint(text string) string {
+	var b strings.Builder
+
+	for text != "" {
+		change := ""
+
+		for _, t := range styleChanges {
+			if strings.HasPrefix(text, t) {
+				change = t
+
+				break
+			}
+		}
+
+		switch change {
+		case setBold, setColor:
+			p.styled = true
+		case resetZero, resetBare:
+			p.styled = false
+		case linkStart:
+			p.link = true
+		case linkEnd:
+			p.link = false
+		default:
+			r, n := utf8.DecodeRuneInString(text)
+			b.WriteRune(painted(r, p.styled, p.link))
+
+			text = text[n:]
+		}
+
+		text = text[len(change):]
+	}
+
+	return b.String()
+}
+
+// painted returns the rune that stands for r in the given style. A rune
+// from the private use area prints as \ueKXX: XX is the code of r, and K
+// is 1 for a style, 2 for a hyperlink and 3 for both.
+func painted(r rune, styled, link bool) rune {
+	k := rune(0)
+	if styled {
+		k++
+	}
+
+	if link {
+		k += 2
+	}
+
+	if k == 0 || r == '\n' {
+		return r
+	}
+
+	return 0xe000 + k<<8 + r
+}
+
+// clean returns text without the hostile sequences.
+func clean(text string) string {
+	for _, seq := range hostile {
+		text = strings.ReplaceAll(text, seq, "")
+	}
+
+	return text
+}
+
 // content is what a region of the model shows.
 type content struct {
+	// mark and text are sanitized, and text is painted. shows is false for
+	// content that takes no row.
 	mark, text string
+	shows      bool
+
+	// cursor is the cell that the content wants the cursor in.
+	cursor *Cell
 
 	// bar stands for a view that fills the width it is given.
 	bar bool
 
 	// tail is the Options.Tail of the region.
 	tail bool
+}
+
+// point is a place on the terminal or in a list of lines: a line or row,
+// and the column in it.
+type point struct {
+	line, col int
 }
 
 // model predicts the rows of a terminal behind a screen. It works on whole
@@ -255,6 +428,9 @@ type model struct {
 	// held one that waits invisibly for its newline.
 	tail, held string
 
+	// pen is the style of the normal output.
+	pen pen
+
 	regions []content
 	decos   []Decorator
 }
@@ -264,8 +440,31 @@ func (m *model) holding() bool {
 	return len(m.regions) > 0 || len(m.decos) > 0
 }
 
-// lines returns the lines of an entry under the current decorators.
+// content returns what a region shows for the given content.
+func (m *model) content(mark, text string, cursor *Cell, tail bool) content {
+	// Content starts in no style, whatever the output around it is in.
+	var p pen
+
+	return content{
+		mark:   clean(mark),
+		text:   p.paint(clean(text)),
+		shows:  mark != "" || text != "",
+		cursor: cursor,
+		tail:   tail,
+	}
+}
+
+// lines returns the lines of an entry under the current decorators. text is
+// painted.
 func (m *model) lines(mark, text string) []string {
+	lines, _ := m.layout(mark, text, nil)
+
+	return lines
+}
+
+// layout returns the lines of an entry or a region under the current
+// decorators, and the place in them of the cell that cursor names.
+func (m *model) layout(mark, text string, cursor *Cell) (out []string, at *point) {
 	first, rest := mark, strings.Repeat(" ", len(mark))
 
 	for i, d := range slices.Backward(m.decos) {
@@ -276,13 +475,37 @@ func (m *model) lines(mark, text string) []string {
 		}
 	}
 
-	var out []string
-
 	// One newline at the end of an entry only ends its last line.
-	for i, line := range strings.Split(strings.TrimSuffix(text, "\n"), "\n") {
-		pieces := []string{line}
+	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+
+	// A cell outside of the text counts as the nearest one inside. The
+	// cell behind the last character of a line is inside.
+	var line, col int
+	if cursor != nil {
+		line = min(max(cursor.Line, 0), len(lines)-1)
+		col = min(max(cursor.Col, 0), utf8.RuneCountInString(lines[line]))
+	}
+
+	for i, text := range lines {
+		pieces, width := []string{text}, 0
 		if len(m.decos) > 0 {
-			pieces = wrapPieces(line, max(m.cols-len(rest), 1))
+			width = max(m.cols-len(rest), 1)
+			pieces = wrapPieces(text, width)
+		}
+
+		if cursor != nil && i == line {
+			// A piece ends with the cell behind its last character.
+			piece := 0
+			if width > 0 && col > 0 {
+				piece = (col - 1) / width
+			}
+
+			gutter := rest
+			if i == 0 && piece == 0 {
+				gutter = first
+			}
+
+			at = &point{line: len(out) + piece, col: len(gutter) + col - piece*width}
 		}
 
 		for j, piece := range pieces {
@@ -299,7 +522,7 @@ func (m *model) lines(mark, text string) []string {
 		}
 	}
 
-	return out
+	return out, at
 }
 
 // print adds lines to the rows that scrolled past the regions.
@@ -317,6 +540,8 @@ func (m *model) endTail() {
 }
 
 func (m *model) write(s string) {
+	s = m.pen.paint(s)
+
 	if !m.holding() {
 		parts := strings.Split(m.tail+s, "\n")
 		m.print(parts[:len(parts)-1]...)
@@ -347,7 +572,8 @@ func (m *model) entry(mark, text string) {
 		m.held = ""
 	}
 
-	m.print(m.lines(mark, text)...)
+	c := m.content(mark, text, nil, false)
+	m.print(m.lines(c.mark, c.text)...)
 }
 
 func (m *model) open(tail bool) {
@@ -394,47 +620,53 @@ func (m *model) release() {
 	}
 }
 
-// text returns the rows the terminal should hold.
-func (m *model) text() string {
-	rows := slices.Clone(m.done)
+// screen returns the rows the terminal should hold, and the place among
+// them where the cursor should show. Without a place the cursor rests where
+// the screen likes, hidden while regions are open.
+func (m *model) screen() (rows []string, cursor *point) {
+	rows = slices.Clone(m.done)
 
 	usable := m.cols
 	for _, d := range m.decos {
 		usable -= len(d.Prefix)
 	}
 
-	// The lines of every region that shows something, and the rows they
-	// need.
-	var (
-		blocks = make([][]string, 0, len(m.regions))
-		tails  = make([]bool, 0, len(m.regions))
-		needs  = make([]int, 0, len(m.regions))
-		total  int
-	)
+	// block is a region that shows something: its lines, the rows they
+	// need, and the place of the cursor in the lines.
+	type block struct {
+		lines []string
+		need  int
+		tail  bool
+		at    *point
+	}
+
+	blocks := make([]block, 0, len(m.regions))
+	total := 0
 
 	for _, r := range m.regions {
-		var lines []string
+		b := block{tail: r.tail}
 
 		switch {
 		case r.bar:
-			lines = m.lines("", strings.Repeat("=", max(usable, 1)))
-		case r.mark != "" || r.text != "":
-			lines = m.lines(r.mark, r.text)
+			b.lines = m.lines("", strings.Repeat("=", max(usable, 1)))
+		case r.shows:
+			b.lines, b.at = m.layout(r.mark, r.text, r.cursor)
 		default:
 			continue
 		}
 
-		need := len(wrapRows(m.cols, lines...))
+		b.need = len(wrapRows(m.cols, b.lines...))
+		total += b.need
 
-		blocks = append(blocks, lines)
-		tails = append(tails, r.tail)
-		needs = append(needs, need)
-		total += need
+		blocks = append(blocks, b)
 	}
 
 	// Regions that are taller than the terminal share its rows: the tallest
 	// gives up one row at a time until they fit or all are down to one row.
-	share := slices.Clone(needs)
+	share := make([]int, len(blocks))
+	for i, b := range blocks {
+		share[i] = b.need
+	}
 
 	for total > m.rows {
 		tallest := slices.Index(share, slices.Max(share))
@@ -452,62 +684,93 @@ func (m *model) text() string {
 		share[i] = 0
 	}
 
-	for i, lines := range blocks {
-		rows = append(rows, m.clip(lines, tails[i], share[i])...)
+	for i, b := range blocks {
+		shown, from := m.clip(b.lines, b.tail, share[i])
+
+		// The youngest region that asks for the cursor has it, unless the
+		// line it wants it on is cut away.
+		if b.at != nil {
+			if j := slices.Index(from, b.at.line); j >= 0 {
+				row, col := b.at.col/m.cols, b.at.col%m.cols
+
+				// Behind a line that fills its last row there is no cell
+				// on that row. The cursor shows on the last one.
+				if n := utf8.RuneCountInString(shown[j]); n > 0 && n%m.cols == 0 && b.at.col == n {
+					row, col = row-1, m.cols-1
+				}
+
+				cursor = &point{line: len(rows) + len(wrapRows(m.cols, shown[:j]...)) + row, col: col}
+			}
+		}
+
+		rows = append(rows, wrapRows(m.cols, shown...)...)
 	}
 
 	if m.tail != "" {
 		rows = append(rows, wrapRows(m.cols, m.tail)...)
 	}
 
-	return trimRows(rows)
+	return rows, cursor
 }
 
-// clip returns the rows of the lines of a region that gets limit rows: all
-// of them if they fit, and otherwise lines from one end, as many as fit
-// with a marker for the rest.
-func (m *model) clip(lines []string, tail bool, limit int) []string {
-	if all := wrapRows(m.cols, lines...); len(all) <= limit {
-		return all
+// clip returns the lines that show of a region that gets limit rows: all of
+// its lines if they fit, and otherwise lines from one end, as many as fit
+// with a marker for the rest. from names the line of the region that each
+// shown line is, -1 for a line of the marker.
+func (m *model) clip(lines []string, tail bool, limit int) (shown []string, from []int) {
+	fits := func(lines []string) bool { return len(wrapRows(m.cols, lines...)) <= limit }
+
+	numbers := make([]int, len(lines))
+	for i := range numbers {
+		numbers[i] = i
 	}
 
-	kept := func(k int) []string {
+	if fits(lines) {
+		return lines, numbers
+	}
+
+	kept := func(k int) ([]string, []int) {
 		if tail {
-			return lines[len(lines)-k:]
+			return lines[len(lines)-k:], numbers[len(lines)-k:]
 		}
 
-		return lines[:k]
+		return lines[:k], numbers[:k]
 	}
 
-	marker := func(hidden int) []string {
+	marker := func(hidden int) ([]string, []int) {
 		text := fmt.Sprintf("... %d more lines", hidden)
 		if hidden == 1 {
 			text = "... 1 more line"
 		}
 
-		return m.lines("", text)
+		mark := m.lines("", text)
+
+		return mark, slices.Repeat([]int{-1}, len(mark))
 	}
 
 	for k := len(lines) - 1; k >= 1; k-- {
-		shown := slices.Concat(kept(k), marker(len(lines)-k))
+		keptLines, keptFrom := kept(k)
+		markLines, markFrom := marker(len(lines) - k)
+
+		shown, from = slices.Concat(keptLines, markLines), slices.Concat(keptFrom, markFrom)
 		if tail {
-			shown = slices.Concat(marker(len(lines)-k), kept(k))
+			shown, from = slices.Concat(markLines, keptLines), slices.Concat(markFrom, keptFrom)
 		}
 
-		if rows := wrapRows(m.cols, shown...); len(rows) <= limit {
-			return rows
+		if fits(shown) {
+			return shown, from
 		}
 	}
 
 	// Too few rows for a line and the marker: one line if it fits, the
 	// marker if that fits, nothing otherwise.
-	if rows := wrapRows(m.cols, kept(1)...); len(rows) <= limit {
-		return rows
+	if shown, from = kept(1); fits(shown) {
+		return shown, from
 	}
 
-	if rows := wrapRows(m.cols, marker(len(lines))...); len(rows) <= limit {
-		return rows
+	if shown, from = marker(len(lines)); fits(shown) {
+		return shown, from
 	}
 
-	return nil
+	return nil, nil
 }
