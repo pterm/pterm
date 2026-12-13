@@ -18,8 +18,8 @@ import (
 // a glance.
 const failTail = 10
 
-// An ending says how a live line ended, which decides the mark, the tone
-// and the hint of the line it leaves.
+// An ending says how a live line or a [Flow] ended, which decides the
+// mark, the tone and the hint of the line it leaves.
 type ending int
 
 const (
@@ -183,8 +183,8 @@ func (l *liveLine) watch(ctx context.Context) *liveLine {
 	return l
 }
 
-// endingOf returns how a line ends whose context is done: timed out if its
-// deadline passed, canceled otherwise.
+// endingOf returns how a live line or a flow ends whose context is done:
+// timed out if its deadline passed, canceled otherwise.
 func endingOf(ctx context.Context) ending {
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return endTimedOut

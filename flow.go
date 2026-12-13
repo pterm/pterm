@@ -283,7 +283,7 @@ func (rf *RunningFlow) SetHint(hint string) {
 // are formatted like [fmt.Sprint]; without operands the line shows the
 // text set with [Flow.WithSuccessText], or "<title> done".
 func (rf *RunningFlow) Success(a ...any) {
-	rf.end(flowSuccess, a)
+	rf.end(endSuccess, a)
 }
 
 // Fail closes the flow with an end line in [ToneDanger]. The operands are
@@ -293,7 +293,7 @@ func (rf *RunningFlow) Success(a ...any) {
 // block: print the error with [Error] before you close the flow, so that
 // it stands behind the rail.
 func (rf *RunningFlow) Fail(a ...any) {
-	rf.end(flowFailed, a)
+	rf.end(endFail, a)
 }
 
 // Cancel closes the flow with an end line in [ToneWarning], for work the
@@ -305,13 +305,13 @@ func (rf *RunningFlow) Fail(a ...any) {
 //	flow.SetHint("nothing was changed")
 //	flow.Cancel() // └ Canceled  nothing was changed
 func (rf *RunningFlow) Cancel(a ...any) {
-	rf.end(flowCanceled, a)
+	rf.end(endCanceled, a)
 }
 
 // Stop closes the rail without stating an outcome: the end line is the
 // bare end of the rail.
 func (rf *RunningFlow) Stop() {
-	rf.end(flowStopped, nil)
+	rf.end(endStop, nil)
 }
 
 // open returns the open flow of the handle, or nil.
@@ -324,7 +324,7 @@ func (rf *RunningFlow) open() *liveFlow {
 }
 
 // end closes the flow as how says, with the operands a as its message.
-func (rf *RunningFlow) end(how flowEnd, a []any) {
+func (rf *RunningFlow) end(how ending, a []any) {
 	if lf := rf.open(); lf != nil {
 		lf.close(how, a)
 	}
@@ -363,40 +363,18 @@ func (rf *RunningFlow) run(ctx context.Context, fn func() error) error {
 
 	switch {
 	case ctx.Err() != nil:
-		rf.end(flowEndOf(ctx), nil)
+		rf.end(endingOf(ctx), nil)
 	case err == nil:
 		rf.Success()
 	case errors.Is(err, ErrCanceled), errors.Is(err, ErrInterrupted), errors.Is(err, context.Canceled):
 		rf.Cancel()
 	case errors.Is(err, context.DeadlineExceeded):
-		rf.end(flowTimedOut, nil)
+		rf.end(endTimedOut, nil)
 	default:
 		rf.Fail()
 	}
 
 	return err
-}
-
-// A flowEnd says how a flow closed, which decides its end line.
-type flowEnd int
-
-const (
-	flowSuccess flowEnd = iota
-	flowFailed
-	flowCanceled
-	flowTimedOut
-	flowInterrupted
-	flowStopped
-)
-
-// flowEndOf returns how a flow closes whose context is done: timed out if
-// its deadline passed, canceled otherwise.
-func flowEndOf(ctx context.Context) flowEnd {
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return flowTimedOut
-	}
-
-	return flowCanceled
 }
 
 // A liveFlow is an open flow: its rail on the output and what its end line
@@ -445,11 +423,11 @@ func (f Flow) open() *liveFlow {
 	lf.rail.end = func(how railEnd) {
 		switch how {
 		case railFailed:
-			lf.closeLocked(flowFailed, "", false)
+			lf.closeLocked(endFail, "", false)
 		case railInterrupted:
-			lf.closeLocked(flowInterrupted, "", false)
+			lf.closeLocked(endInterrupted, "", false)
 		default:
-			lf.closeLocked(flowStopped, "", false)
+			lf.closeLocked(endStop, "", false)
 		}
 	}
 
@@ -473,7 +451,7 @@ func (f Flow) open() *liveFlow {
 	// the live printers it ends. A program that handles the signal itself
 	// goes on, and closes the flow as it sees fit.
 	if !t.set.noReraise {
-		deco.OnInterrupt = func() { lf.close(flowInterrupted, nil) }
+		deco.OnInterrupt = func() { lf.close(endInterrupted, nil) }
 	}
 
 	// Standard error that goes to the same file or pipe, but not to the
@@ -539,12 +517,12 @@ func (lf *liveFlow) watch(ctx context.Context) *liveFlow {
 	// A context that is done already closes the flow here and not on a
 	// goroutine, so that nothing the caller prints next lands on the rail.
 	if ctx.Err() != nil {
-		lf.close(flowEndOf(ctx), nil)
+		lf.close(endingOf(ctx), nil)
 
 		return lf
 	}
 
-	detach := context.AfterFunc(ctx, func() { lf.close(flowEndOf(ctx), nil) })
+	detach := context.AfterFunc(ctx, func() { lf.close(endingOf(ctx), nil) })
 
 	openRails.print.Lock()
 	defer openRails.print.Unlock()
@@ -584,7 +562,7 @@ func (lf *liveFlow) setHint(hint string) {
 
 // close closes the flow as how says, with the operands a as its message.
 // Only the first call does anything.
-func (lf *liveFlow) close(how flowEnd, a []any) {
+func (lf *liveFlow) close(how ending, a []any) {
 	// The operands may run code of the caller, which no lock may wait for.
 	msg := fmt.Sprint(a...)
 
@@ -598,7 +576,7 @@ func (lf *liveFlow) close(how flowEnd, a []any) {
 // of the rails, with the message msg if hasMsg is set. Flows opened inside
 // this one close first, with the bare end of their rails: their rails
 // stand on this one.
-func (lf *liveFlow) closeLocked(how flowEnd, msg string, hasMsg bool) {
+func (lf *liveFlow) closeLocked(how ending, msg string, hasMsg bool) {
 	if lf.closed {
 		return
 	}
@@ -665,11 +643,11 @@ func (lf *liveFlow) inner() *rail {
 // endLine returns the end line of the flow for the ending how, with the
 // message msg of the method that closed it if hasMsg is set. The caller
 // holds the print lock of the rails.
-func (lf *liveFlow) endLine(how flowEnd, msg string, hasMsg bool) string {
+func (lf *liveFlow) endLine(how ending, msg string, hasMsg bool) string {
 	c := lf.c
 	end := c.Sprint(ToneBorder, c.line(lineRailBottom))
 
-	if how == flowStopped {
+	if how == endStop {
 		return end
 	}
 
@@ -679,13 +657,13 @@ func (lf *liveFlow) endLine(how flowEnd, msg string, hasMsg bool) string {
 	)
 
 	switch how {
-	case flowSuccess:
+	case endSuccess:
 		text, tone = lf.cfg.defaultText(lf.cfg.successText, "done", "Done"), ToneSuccess
-	case flowFailed:
+	case endFail:
 		text, tone = lf.cfg.defaultText(lf.cfg.failText, "failed", "Failed"), ToneDanger
-	case flowCanceled:
+	case endCanceled:
 		text, tone = "Canceled", ToneWarning
-	case flowTimedOut:
+	case endTimedOut:
 		text, tone = "Timed out", ToneWarning
 	default:
 		text, tone = "Interrupted", ToneWarning
