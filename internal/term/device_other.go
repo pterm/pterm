@@ -14,3 +14,7 @@ func inspect(io.Writer) device {
 func isTerminal(any) bool {
 	return false
 }
+
+func sameTerminal(io.Writer, io.Writer) bool {
+	return false
+}

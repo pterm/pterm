@@ -5,7 +5,9 @@ package term
 import (
 	"bytes"
 	"errors"
+	"io"
 	"os"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -190,5 +192,49 @@ func TestDetectKeepsReadDeadlines(t *testing.T) {
 
 	if _, err := r.Read(make([]byte, 1)); !errors.Is(err, os.ErrDeadlineExceeded) {
 		t.Errorf("Read after Detect = %v; want %v", err, os.ErrDeadlineExceeded)
+	}
+}
+
+func TestSameTerminal(t *testing.T) {
+	_, slave := newPTY(t, 80, 24)
+	_, other := newPTY(t, 80, 24)
+
+	again, err := os.OpenFile(slave.Name(), os.O_RDWR|syscall.O_NOCTTY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer again.Close()
+
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer r.Close()
+	defer w.Close()
+
+	tests := []struct {
+		name string
+		a, b io.Writer
+		want bool
+	}{
+		{"pty and itself", slave, slave, true},
+		{"pty opened twice", slave, again, true},
+		{"two ptys", slave, other, false},
+		{"pty and pipe", slave, w, false},
+		{"pipe and itself", w, w, false},
+		{"pty and buffer", slave, &bytes.Buffer{}, false},
+		{"nil file and pty", (*os.File)(nil), slave, false},
+	}
+
+	for _, tt := range tests {
+		if got := SameTerminal(tt.a, tt.b); got != tt.want {
+			t.Errorf("SameTerminal(%s) = %v; want %v", tt.name, got, tt.want)
+		}
+
+		if got := SameTerminal(tt.b, tt.a); got != tt.want {
+			t.Errorf("SameTerminal(%s, swapped) = %v; want %v", tt.name, got, tt.want)
+		}
 	}
 }

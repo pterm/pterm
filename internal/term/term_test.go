@@ -258,3 +258,15 @@ func TestZeroValues(t *testing.T) {
 		t.Errorf("Capabilities{} = %+v; want Mode %v and Glyphs %v", c, Static, Unicode)
 	}
 }
+
+func TestSameTerminalNonFile(t *testing.T) {
+	var buf bytes.Buffer
+
+	if SameTerminal(&buf, &buf) {
+		t.Errorf("SameTerminal(buffer, buffer) = true; want false")
+	}
+
+	if SameTerminal(nil, nil) {
+		t.Errorf("SameTerminal(nil, nil) = true; want false")
+	}
+}

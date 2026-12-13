@@ -107,6 +107,13 @@ func IsTerminal(v any) bool {
 	return isTerminal(v)
 }
 
+// SameTerminal reports whether a and b write to the same terminal, as stdout
+// and stderr do in an interactive shell. Output on one then moves the cursor
+// of the other. It is false when either is no terminal.
+func SameTerminal(a, b io.Writer) bool {
+	return sameTerminal(a, b)
+}
+
 // device is what the operating system reports about a writer.
 type device struct {
 	terminal bool
@@ -199,7 +206,8 @@ func decideGlyphs(out device, env Env) (Glyphs, string) {
 
 	// Windows Terminal and terminals that set TERM_PROGRAM, such as VS Code
 	// and WezTerm, draw Unicode with their own fonts whatever the console code
-	// page says. Classic conhost only does so under the UTF-8 code page.
+	// page says. For classic conhost, whose default fonts lack most symbols,
+	// the UTF-8 code page is the best hint that the user set it up for Unicode.
 	if out.console && out.codePage != 0 && out.codePage != utf8CodePage &&
 		env.get("WT_SESSION") == "" && env.get("TERM_PROGRAM") == "" {
 		return ASCII, fmt.Sprintf("console code page %d", out.codePage)
