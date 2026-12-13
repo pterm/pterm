@@ -14,7 +14,8 @@ import (
 //	────────────────────────────────────────────────
 //
 // A header is meant for the top of the output, not for the inside of a
-// [Flow]. Inside a [Section] one blank line follows it.
+// [Flow]. One blank line follows it, on the output and in a container, see
+// "Blank lines" in the package doc.
 //
 // The zero Header has no title and prints the rule alone.
 type Header struct {

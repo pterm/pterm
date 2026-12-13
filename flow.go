@@ -477,6 +477,9 @@ func (f Flow) open() *liveFlow {
 		}
 
 		outer.blanks = 0
+	} else {
+		// At the top level a flow is a block.
+		t.spaceRegion(pieceBlock)
 	}
 
 	lf.entry(startLine)
@@ -610,12 +613,17 @@ func (lf *liveFlow) closeLocked(how ending, msg string, hasMsg bool) {
 
 	// The flow was a block on the rail around it, which takes over what
 	// still runs on this one.
-	if outer := rs.top(lf.rail.dest); outer != nil {
+	outer := rs.top(lf.rail.dest)
+	if outer != nil {
 		outer.shown(pieceBlock)
 		outer.live = append(outer.live, lf.rail.live...)
 	}
 
 	lf.entry(lf.endLine(how, msg, hasMsg))
+
+	if outer == nil {
+		lf.t.spacing().line(pieceBlock)
+	}
 }
 
 // inner returns the innermost rail that is open inside the rail of the

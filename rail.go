@@ -37,6 +37,10 @@ const (
 	// rendered printer, an error block, a callout.
 	pieceBlock
 
+	// pieceHeader is a [Header] printed alone, a block behind which the
+	// top level of an output puts a blank line.
+	pieceHeader
+
 	// pieceBlank is a bare piece of rail. Nothing prints it; it is what a
 	// rail last showed after its start line or an empty line.
 	pieceBlank
@@ -266,21 +270,23 @@ func (r *rail) shown(p piece) {
 // bare piece of rail that the rhythm of the flow asks for, and hands write
 // the text without the empty lines around it: inside a flow the flow sets
 // the blank lines. Plain text is handled as one stream, see
-// [target.railText].
+// [target.railText]. With no flow open, the blank lines of the top level
+// go in front, see [spacing].
 func (t *target) railed(p piece, entry bool, text string, write func(text string) error) error {
-	if openRails.top(t.dest) == nil {
-		return write(text)
-	}
-
 	openRails.print.Lock()
 	defer openRails.print.Unlock()
 
 	r := openRails.top(t.dest)
+	if r == nil {
+		return t.spaced(p, entry, text, write)
+	}
 
-	switch {
-	case r == nil:
-		return write(text)
-	case p == pieceText:
+	// On the rail a header is a block like any other.
+	if p == pieceHeader {
+		p = pieceBlock
+	}
+
+	if p == pieceText {
 		return t.railText(r, entry, text, write)
 	}
 
@@ -402,6 +408,124 @@ func (t *target) railText(r *rail, entry bool, text string, write func(text stri
 	return write(out.String())
 }
 
+// A spacing is what an output printed last on a destination with no flow
+// open: what the rule of "Blank lines" in the package documentation needs
+// to know at the top level. The writers of one screen share it, so
+// standard output and standard error of one terminal are one destination.
+// The print lock of the rails guards it.
+type spacing struct {
+	// started says that something was printed, last is the kind of the
+	// last piece that showed a line, and blank says that the last line
+	// printed was empty.
+	started bool
+	last    piece
+	blank   bool
+
+	// mid says that the text printed last ended inside a line.
+	mid bool
+}
+
+// spacingKey is the key of the spacing on a screen.
+type spacingKey struct{}
+
+// spacing returns the spacing of the destination of t.
+func (t *target) spacing() *spacing {
+	sp, _ := t.sw.Value(spacingKey{}, func() any { return new(spacing) }).(*spacing)
+
+	return sp
+}
+
+// lead returns the blank line that goes in front of a piece of kind p
+// whose text is text, and a line break first where the last text ended
+// inside a line. Nothing goes in front of the first piece, and none where
+// the last line was empty or the text starts with an empty line: a blank
+// line the caller printed counts.
+func (sp *spacing) lead(p piece, text string) string {
+	if !sp.started || sp.blank || !blankBetween(sp.last, p) {
+		return ""
+	}
+
+	if sp.mid {
+		return "\n\n"
+	}
+
+	if strings.HasPrefix(text, "\n") {
+		return ""
+	}
+
+	return "\n"
+}
+
+// shown records that out, a piece of kind p, was printed; for an entry,
+// out stands on lines of its own.
+func (sp *spacing) shown(p piece, entry bool, out string) {
+	if entry && !strings.HasSuffix(out, "\n") {
+		out += "\n"
+	}
+
+	if out == "" {
+		return
+	}
+
+	sp.started = true
+
+	if strings.Trim(out, "\n") != "" {
+		sp.last = p
+	}
+
+	body, ended := strings.CutSuffix(out, "\n")
+	if !ended {
+		sp.mid, sp.blank = true, false
+
+		return
+	}
+
+	if i := strings.LastIndexByte(body, '\n'); i >= 0 {
+		sp.blank = i == len(body)-1
+	} else {
+		sp.blank = body == "" && !sp.mid
+	}
+
+	sp.mid = false
+}
+
+// spaced calls write for text, a piece of kind p, which is an entry or
+// else normal output, after the blank line that the top level puts in
+// front of it. The caller holds the print lock of the rails.
+func (t *target) spaced(p piece, entry bool, text string, write func(text string) error) error {
+	sp := t.spacing()
+
+	lead := sp.lead(p, text)
+	if err := t.raw(lead); err != nil {
+		return err
+	}
+
+	sp.shown(p, false, lead)
+
+	err := write(text)
+	sp.shown(p, entry, text)
+
+	return err
+}
+
+// spaceRegion prints the blank line that the top level puts in front of a
+// live region that shows a piece of kind p. Normal output stands above the
+// regions, so it lands right above the region. The caller holds the print
+// lock of the rails.
+func (t *target) spaceRegion(p piece) {
+	sp := t.spacing()
+
+	lead := sp.lead(p, "")
+	t.shared.fail(t.raw(lead))
+	sp.shown(p, false, lead)
+}
+
+// line records that a line with a piece of kind p was printed, whose text
+// is not known: what a live region leaves.
+func (sp *spacing) line(p piece) {
+	sp.started, sp.last, sp.blank, sp.mid = true, p, false, false
+}
+
 // raw writes text to the screen of t as it is.
 func (t *target) raw(text string) error {
 	if text == "" {
@@ -418,19 +542,15 @@ func (t *target) raw(text string) error {
 // Normal output stands above the regions, so the piece of rail lands right
 // above the region; the region itself is no piece until it closes. The
 // result marks the place of the region in the rhythm, for
-// [target.settled] and [target.track].
+// [target.settled] and [target.track]. With no flow open, the blank line
+// of the top level goes above the region.
 func (t *target) settle(p piece, act func()) railPlace {
-	if openRails.top(t.dest) == nil {
-		act()
-
-		return railPlace{}
-	}
-
 	openRails.print.Lock()
 	defer openRails.print.Unlock()
 
 	r := openRails.top(t.dest)
 	if r == nil {
+		t.spaceRegion(p)
 		act()
 
 		return railPlace{}
@@ -479,12 +599,6 @@ func (t *target) track(at railPlace, end func()) {
 // another one, may ask for a bare piece of rail above what the region
 // leaves.
 func (t *target) settled(p piece, at railPlace, act func()) {
-	if at.live == nil && openRails.top(t.dest) == nil {
-		act()
-
-		return
-	}
-
 	openRails.print.Lock()
 	defer openRails.print.Unlock()
 
@@ -494,7 +608,11 @@ func (t *target) settled(p piece, at railPlace, act func()) {
 
 	r := openRails.top(t.dest)
 	if r == nil {
+		// Output printed since the region opened may ask for a blank line
+		// above what the region leaves.
+		t.spaceRegion(p)
 		act()
+		t.spacing().line(p)
 
 		return
 	}

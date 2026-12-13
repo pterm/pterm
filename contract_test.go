@@ -191,8 +191,16 @@ func TestViewerContract(t *testing.T) {
 func TestViewerVerbs(t *testing.T) {
 	for name, v := range contractViewers() {
 		t.Run(name, func(t *testing.T) {
-			rendered := captureStdout(t, v.Render)
-			if want := v.String() + "\n"; rendered != want {
+			// A destination of its own has printed nothing yet, so no blank
+			// line of the top level goes in front.
+			var own bytes.Buffer
+
+			old := Default()
+			SetDefault(old.WithStdout(&own))
+			v.Render()
+			SetDefault(old)
+
+			if rendered, want := own.String(), v.String()+"\n"; rendered != want {
 				t.Errorf("Render() printed %q; want String() and a newline, %q", rendered, want)
 			}
 

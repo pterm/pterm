@@ -226,16 +226,30 @@
 //
 // # Blank lines
 //
-// PTerm prints a blank line of its own in two places. A [Header] prints one
-// after its rule. A [Section] prints one before its heading, unless nothing
-// was printed on the output before it. Every other blank line is yours:
-// pterm.Println().
+// PTerm prints a blank line of its own in two places. A [Section] gets one
+// before its heading, unless nothing was printed before it. A [Header] owes
+// one after its rule: the blank line goes in front of whatever is printed
+// next, so a program that ends with a header ends with its rule. A blank
+// line that is there already counts: after pterm.Println() a section gets
+// no second one, and pterm.Println() after a header is the blank line the
+// header owes. Every other blank line is yours: pterm.Println().
+//
+// What was printed before is known for each destination: a terminal, a
+// file or a pipe. Standard output and standard error of one terminal are
+// one destination; a file or a pipe that both go to counts as two, and
+// what another program printed on the terminal is unknown. Every way of
+// printing on an [Output] counts: Println, Print without a line end,
+// Printf, the Output as an io.Writer, WriteTo with the Output, statuses,
+// live printers and prompts. A section printed while a live printer runs
+// stands above it with its blank line. String and WriteTo to any other
+// writer know nothing of what came before and render as at the top.
 //
 // Inside a container the same holds: operands follow each other without a
 // blank line, except in front of a section that is not the first operand
 // and after a header. [Stack.WithGap] sets a fixed number of blank lines
 // between all operands instead. Inside an open [Flow] the flow sets the
-// blank lines and the caller adds none.
+// blank lines and the caller adds none; once it closed, its end line is
+// what was printed before.
 //
 // # Outputs
 //

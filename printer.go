@@ -113,9 +113,10 @@ func (t *target) operandCanvas(a []any) Canvas {
 	return c
 }
 
-// pieceOf returns what printing the operands a adds to the rail of an open
-// flow: a heading for a section without content, a section for one with
-// content, a block for any other [Viewer], and text for the rest.
+// pieceOf returns what printing the operands a adds to the output: a
+// heading for a section without content, a section for one with content,
+// a header for a header alone, a block for any other [Viewer], and text
+// for the rest.
 func pieceOf(a []any) piece {
 	if len(a) == 1 {
 		if s, ok := a[0].(Section); ok {
@@ -124,6 +125,10 @@ func pieceOf(a []any) piece {
 			}
 
 			return pieceSection
+		}
+
+		if p := valuePiece(a[0]); p == pieceHeader {
+			return p
 		}
 	}
 

@@ -21,9 +21,10 @@ import (
 //	).WithHint("where this run happens").Render()
 //
 // A section inside a section is a second-level heading and steps two more
-// columns to the right. In a container one blank line stands before a
-// section that is not the first operand, and none after it, see "Blank
-// lines" in the package doc.
+// columns to the right. One blank line stands before a section, on the
+// output unless nothing was printed before it and in a container unless
+// it is the first operand, and none after it, see "Blank lines" in the
+// package doc.
 //
 // A section without content is the heading alone. It does not indent what
 // the program prints after it: lines that arrive one by one under a

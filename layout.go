@@ -136,17 +136,29 @@ func isNilPointer(v any) bool {
 
 // blankAfter reports whether the automatic rule of "Blank lines" in the
 // package documentation puts a blank line between the operands prev and
-// next: in front of a [Section] and behind a [Header].
+// next of a container, see [blankBetween].
 func blankAfter(prev, next any) bool {
-	switch next.(type) {
+	return blankBetween(valuePiece(prev), valuePiece(next))
+}
+
+// blankBetween reports whether the automatic rule of "Blank lines" in the
+// package documentation puts a blank line between a piece of kind prev and
+// one of kind next: in front of a section and behind a header. Containers
+// and the top level of an output share the rule; an open flow sets its own
+// rhythm, see [rail.lead].
+func blankBetween(prev, next piece) bool {
+	return next == pieceHeading || next == pieceSection || prev == pieceHeader
+}
+
+// valuePiece returns the kind of piece that v is for the rule of
+// [blankBetween]: a section, a header, or a block.
+func valuePiece(v any) piece {
+	switch v.(type) {
 	case Section, *Section:
-		return true
-	}
-
-	switch prev.(type) {
+		return pieceSection
 	case Header, *Header:
-		return true
+		return pieceHeader
 	}
 
-	return false
+	return pieceBlock
 }
