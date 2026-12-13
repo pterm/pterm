@@ -21,7 +21,8 @@
 //	PTERM_UPDATE_GOLDEN=1 go test ./...
 //
 // Both are ignored when the CI environment variable is set, so CI never
-// rewrites a golden file.
+// rewrites a golden file. [Matrix] renders one case in every [Variant] of the
+// standard output matrix and goldens each one.
 //
 // # Static output
 //
