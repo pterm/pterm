@@ -136,8 +136,12 @@ func capture(argv []string, p *palette, cols, rows int, timeout time.Duration, k
 				mu.Lock()
 				_, _ = term.Write(buf[:n]) // writes to an open emulator do not fail
 
-				if shown := renderLines(screenLines(term, !screenOnly), nil, 0); shown != "" {
-					lastShown = shown
+				// Only the main screen counts: what a program draws on the
+				// alternate screen is gone once it switches back.
+				if !term.IsAltScreen() {
+					if shown := renderLines(screenLines(term, !screenOnly), nil, 0); shown != "" {
+						lastShown = shown
+					}
 				}
 				mu.Unlock()
 			}
@@ -194,8 +198,9 @@ func capture(argv []string, p *palette, cols, rows int, timeout time.Duration, k
 	defer mu.Unlock()
 
 	// A program that clears the screen as its last act, like a demo that
-	// cycles through pages, leaves nothing to show. The last screen that held
-	// something stands in for it.
+	// cycles through pages, leaves nothing to show. The last main screen that
+	// held something stands in for it. A program that drew only on the
+	// alternate screen leaves an empty terminal, and that is what is shown.
 	return lastShown, code, seen.seen, runErr
 }
 

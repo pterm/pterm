@@ -298,8 +298,10 @@ capture_one() {
 			continue
 		fi
 
-		# A failed run still leaves its partial screen, which shows what went wrong.
-		if [[ -s ${out_dir}/${raw} ]]; then
+		# A failed run still leaves its partial screen, which shows what went
+		# wrong. An empty capture is painted too: a program that drew only on
+		# the alternate screen leaves an empty terminal behind.
+		if [[ -f ${out_dir}/${raw} ]]; then
 			"${vtcapture}" paint -palette "${theme}" -cols "${cols}" -font "${font_family}" \
 				-font-size "${font_size}" -in "${out_dir}/${raw}" -out "${work_dir}/frame.svg"
 			rsvg-convert -z "${png_zoom}" -o "${out_dir}/${name}.${theme}.png" "${work_dir}/frame.svg"
