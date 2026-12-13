@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"io"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 	"weak"
@@ -24,8 +23,9 @@ var registry struct {
 	// screens maps the key of the writer that created a screen to it.
 	screens map[any]*screen
 
-	// held are the screens with open regions. Only they are worth the
-	// question whether another writer shares their terminal.
+	// held are the screens with open regions or pushed decorators. Only
+	// they are worth the question whether another writer shares their
+	// terminal.
 	held []*screen
 }
 
@@ -39,8 +39,8 @@ type screen struct {
 	key any
 	out io.Writer
 
-	// refs counts open regions and running writes, holds the open regions
-	// among them. The registry guards both.
+	// refs counts open regions, pushed decorators and running writes, holds
+	// the regions and decorators among them. The registry guards both.
 	refs  int
 	holds int
 
@@ -53,6 +53,11 @@ type screen struct {
 	// regions are the open regions in creation order, nlive of them live.
 	regions []*Region
 	nlive   int
+
+	// decos are the pushed decorators, the outermost first. decoGen changes
+	// with every push and pop.
+	decos   []*decoration
+	decoGen uint64
 
 	// lw is the writer whose terminal the frames go to. It is set exactly
 	// while live regions are open, which is the live phase of the screen.
@@ -113,7 +118,8 @@ func (w *Writer) enter() *screen {
 }
 
 // acquire returns the screen of w with one more reference, creating it if
-// this is the first. hold says that the reference is an open region.
+// this is the first. hold says that the reference is an open region or a
+// pushed decorator.
 //
 // A screen that starts to hold must be the only one of its terminal. Other
 // writers of the terminal may have screens of their own for writes that are
@@ -122,8 +128,8 @@ func (w *Writer) enter() *screen {
 func (w *Writer) acquire(hold bool) *screen {
 	registry.Lock()
 
-	// A screen with regions on the terminal of w comes first: the regions
-	// have to see everything that reaches their terminal.
+	// A screen with regions or decorators on the terminal of w comes first:
+	// they have to see everything that reaches their terminal.
 	i := slices.IndexFunc(registry.held, w.shares)
 
 	var s *screen
@@ -281,9 +287,9 @@ func (s *screen) open(r *Region) {
 	_ = s.frame(nil)
 }
 
-// close removes r from the screen. With keep, final is printed as normal
-// output in its place.
-func (s *screen) close(r *Region, final string, keep bool) {
+// close removes r from the screen. With keep, the entry of mark and final
+// is printed as normal output in its place.
+func (s *screen) close(r *Region, mark, final string, keep bool) {
 	r.closed = true
 	r.view = nil
 	s.regions = slices.DeleteFunc(s.regions, func(x *Region) bool { return x == r })
@@ -297,11 +303,7 @@ func (s *screen) close(r *Region, final string, keep bool) {
 	// error path, and a broken destination fails the next Write as well.
 	switch {
 	case keep:
-		if !strings.HasSuffix(final, "\n") {
-			final += "\n"
-		}
-
-		_, _ = s.output(r.w, []byte(final), true)
+		_ = s.entry(r.w, mark, final)
 
 	case r.live:
 		_ = s.frame(nil)
@@ -310,14 +312,9 @@ func (s *screen) close(r *Region, final string, keep bool) {
 	s.after = append(s.after, func() { s.release(true) })
 }
 
-// output prints p as normal output of w. An entry is a block of whole lines:
-// it starts on a fresh line.
-func (s *screen) output(w *Writer, p []byte, entry bool) (int, error) {
-	if s.lw == nil {
-		if entry && w.midline().Load() {
-			p = append([]byte{'\n'}, p...)
-		}
-
+// write prints p as normal output of w.
+func (s *screen) write(w *Writer, p []byte) (int, error) {
+	if s.lw == nil && len(s.decos) == 0 {
 		n, err := w.dest().Write(p)
 		if n > 0 {
 			w.midline().Store(p[n-1] != '\n')
@@ -326,10 +323,8 @@ func (s *screen) output(w *Writer, p []byte, entry bool) (int, error) {
 		return n, err
 	}
 
-	if entry && len(s.pending) > 0 {
-		s.pending = append(s.pending, '\n')
-	}
-
+	// The regions take the rows below the last complete line, and a
+	// decorator needs the whole line to wrap it. An unfinished line waits.
 	s.pending = append(s.pending, p...)
 
 	end := bytes.LastIndexByte(s.pending, '\n') + 1
@@ -339,24 +334,81 @@ func (s *screen) output(w *Writer, p []byte, entry bool) (int, error) {
 		return len(p), nil
 	}
 
-	scroll := appendCRLF(nil, s.pending[:end])
-	s.pending = append(s.pending[:0], s.pending[end:]...)
+	block := s.decorate(w, s.pending[:end])
 
+	s.pending = bytes.Clone(s.pending[end:])
 	if len(s.pending) > 0 {
 		s.holder = w
 	}
 
+	return len(p), s.emit(w, block)
+}
+
+// entry prints text as normal output of w, on lines of its own, with mark
+// in front of the first.
+func (s *screen) entry(w *Writer, mark, text string) error {
+	var block []byte
+
+	if len(s.pending) > 0 {
+		// The entry ends the line that was waiting for its newline.
+		block = s.decorate(w, append(s.pending, '\n'))
+		s.pending, s.holder = nil, nil
+	}
+
+	for _, line := range s.layout(w, mark, text, s.colsFor(w)) {
+		block = append(block, line...)
+		block = append(block, '\n')
+	}
+
+	return s.emit(w, block)
+}
+
+// emit sends block, which holds complete lines of normal output, to the
+// terminal of w: through a frame while regions are drawn, directly
+// otherwise.
+func (s *screen) emit(w *Writer, block []byte) error {
+	if s.lw == nil {
+		if w.midline().Swap(false) {
+			block = append([]byte{'\n'}, block...)
+		}
+
+		_, err := w.dest().Write(block)
+
+		return err
+	}
+
 	w.midline().Store(false)
 
-	err := s.frame(scroll)
+	err := s.frame(appendCRLF(nil, block))
 
 	// The frame used the content the views produced last. If it found a new
 	// width, they have to run again, which a write does not do itself.
-	if s.lw != nil && !s.refreshing && slices.ContainsFunc(s.regions, func(r *Region) bool { return r.stale(s.cols) }) {
+	if s.lw != nil && !s.refreshing && s.stale() {
 		s.schedule(s.lw.interval())
 	}
 
-	return len(p), err
+	return err
+}
+
+// colsFor returns the width of the terminal that output of w is laid out
+// for.
+func (s *screen) colsFor(w *Writer) int {
+	if s.lw != nil {
+		return s.lw.cols()
+	}
+
+	return w.cols()
+}
+
+// stale reports whether the view of a region has to run again.
+func (s *screen) stale() bool {
+	if s.lw == nil {
+		return false
+	}
+
+	cols := s.usable(s.lw.cols())
+
+	return slices.ContainsFunc(s.regions, func(r *Region) bool { return r.stale(cols) })
 }
 
 // frame brings the terminal up to date in one write: it erases the drawn
@@ -440,7 +492,8 @@ func (s *screen) frame(scroll []byte) error {
 		}
 
 	default:
-		if len(s.pending) > 0 {
+		// Under a decorator the unfinished line keeps waiting.
+		if len(s.pending) > 0 && len(s.decos) == 0 {
 			b = appendCRLF(b, s.pending)
 			s.holder.midline().Store(true)
 			s.pending, s.holder = nil, nil
@@ -472,9 +525,20 @@ func (s *screen) frame(scroll []byte) error {
 // takes, cut to the height of the terminal.
 func (s *screen) compose(cols, height int) (lines []string, counts []int) {
 	for _, r := range s.regions {
-		if r.live {
-			lines = append(lines, r.lines...)
+		if !r.live {
+			continue
 		}
+
+		if r.laidCols != cols || r.laidGen != s.decoGen || !r.laid {
+			r.lines = nil
+			if r.mark != "" || r.text != "" {
+				r.lines = s.layout(r.w, r.mark, r.text, cols)
+			}
+
+			r.laid, r.laidCols, r.laidGen = true, cols, s.decoGen
+		}
+
+		lines = append(lines, r.lines...)
 	}
 
 	counts = make([]int, len(lines))
@@ -508,11 +572,18 @@ func (s *screen) clip(lines []string, counts []int, cols, limit int) ([]string, 
 			continue
 		}
 
-		marker := s.lw.more(len(lines) - k)
-		rows := s.lw.rows(marker, cols)
+		// The marker is a line like any other: decorators apply to it.
+		marker := s.layout(s.lw, "", s.lw.more(len(lines)-k), cols)
+		rows := make([]int, len(marker))
+		total := used[k]
 
-		if used[k]+rows <= limit {
-			return append(lines[:k:k], marker), append(counts[:k:k], rows)
+		for i, line := range marker {
+			rows[i] = s.lw.rows(line, cols)
+			total += rows[i]
+		}
+
+		if total <= limit {
+			return append(lines[:k:k], marker...), append(counts[:k:k], rows...)
 		}
 	}
 
@@ -625,14 +696,14 @@ func (s *screen) resized() {
 // goroutine at a time runs them.
 func (s *screen) refresh() {
 	type job struct {
-		r       *Region
-		view    func(cols int) string
-		viewGen uint64
-		version uint64
-		text    string
+		r          *Region
+		view       func(cols int) (mark, text string)
+		viewGen    uint64
+		version    uint64
+		mark, text string
 	}
 
-	cols, _ := s.lw.size()
+	cols := s.usable(s.lw.cols())
 
 	var jobs []job
 
@@ -658,7 +729,7 @@ func (s *screen) refresh() {
 
 			s.unlocked(func() {
 				for i := range jobs {
-					jobs[i].text = jobs[i].view(cols)
+					jobs[i].mark, jobs[i].text = jobs[i].view(cols)
 				}
 			})
 
@@ -668,7 +739,7 @@ func (s *screen) refresh() {
 		for _, j := range jobs {
 			// A view that was replaced in the meantime has nothing to say.
 			if !j.r.closed && j.r.viewGen == j.viewGen {
-				j.r.setText(j.text)
+				j.r.setContent(j.mark, j.text)
 				j.r.seen, j.r.seenCols = j.version, cols
 			}
 		}
@@ -683,7 +754,7 @@ func (s *screen) refresh() {
 	_ = s.frame(nil)
 	s.last = time.Now()
 
-	if s.again || slices.ContainsFunc(s.regions, func(r *Region) bool { return r.stale(cols) }) {
+	if s.again || s.stale() {
 		s.again = false
 		s.request()
 	}
@@ -696,7 +767,7 @@ func (s *screen) refresh() {
 func (s *screen) abandon() {
 	for _, r := range slices.Clone(s.regions) {
 		if r.live {
-			s.close(r, r.text, true)
+			s.close(r, r.mark, r.text, true)
 		}
 	}
 }

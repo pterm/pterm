@@ -54,10 +54,12 @@ func (v *vt) Write(p []byte) (int, error) {
 // config returns a live Config for the terminal.
 func (v *vt) config() Config {
 	return Config{
-		Live: true,
-		Same: sameVT,
-		Size: v.size,
-		Rows: testRows,
+		Live:  true,
+		Same:  sameVT,
+		Size:  v.size,
+		Rows:  testRows,
+		Wrap:  testWrap,
+		Width: testWidth,
 		WatchSize: func() (func(<-chan struct{}) bool, func()) {
 			wait := func(quit <-chan struct{}) bool {
 				select {
@@ -198,6 +200,25 @@ func testWidth(s string) int {
 // testRows stands in for the row count of the layout package.
 func testRows(line string, cols int) int {
 	return max((testWidth(line)+cols-1)/cols, 1)
+}
+
+// testWrap stands in for the wrap function of the layout package.
+func testWrap(line string, cols int) string {
+	return strings.Join(wrapPieces(line, cols), "\n")
+}
+
+// wrapPieces cuts line after every cols cells. It knows nothing about
+// escape sequences.
+func wrapPieces(line string, cols int) []string {
+	r := []rune(line)
+	pieces := make([]string, 0, len(r)/cols+1)
+
+	for len(r) > cols {
+		pieces = append(pieces, string(r[:cols]))
+		r = r[cols:]
+	}
+
+	return append(pieces, string(r))
 }
 
 // wrapRows returns the rows a terminal of the given width shows for lines,

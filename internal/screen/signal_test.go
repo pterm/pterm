@@ -62,7 +62,7 @@ func TestInterrupt(t *testing.T) {
 				}
 
 				spinner := w.Open(Options{})
-				spinner.Set("spinner frame")
+				spinner.Set("", "spinner frame")
 
 				calls := 0
 
@@ -71,15 +71,15 @@ func TestInterrupt(t *testing.T) {
 				prompt = w.Open(Options{OnInterrupt: func() {
 					calls++
 
-					prompt.Finish("prompt interrupted")
+					prompt.Finish("", "prompt interrupted")
 				}})
-				prompt.Set("prompt?\n> answer")
+				prompt.Set("", "prompt?\n> answer")
 
 				closed := w.Open(Options{OnInterrupt: func() { t.Error("OnInterrupt ran for a region that was closed before the signal") }})
 				closed.Erase()
 
 				silent := w.Open(Options{OnInterrupt: func() { calls++ }})
-				silent.Set("kept as it is")
+				silent.Set("", "kept as it is")
 				synctest.Sleep(DefaultFrameInterval)
 
 				if !watching() {
@@ -119,8 +119,8 @@ func TestInterrupt(t *testing.T) {
 				// The regions are closed; their owners may still call them.
 				before := v.writeCount()
 
-				spinner.Set("late")
-				spinner.Finish("late")
+				spinner.Set("", "late")
+				spinner.Finish("", "late")
 				silent.Erase()
 
 				if got := v.writeCount(); got != before {
@@ -129,8 +129,8 @@ func TestInterrupt(t *testing.T) {
 
 				// The program survived, so the screen keeps working.
 				r := w.Open(Options{})
-				r.Set("next")
-				r.Finish("next done")
+				r.Set("", "next")
+				r.Finish("", "next done")
 
 				if got, want := v.text(), "log\nprompt interrupted\nspinner frame\nkept as it is\nnext done"; got != want {
 					t.Errorf("text after a region opened after Interrupt(%v) = %q; want %q", sig, got, want)
@@ -152,7 +152,7 @@ func TestInterruptWithNoReraise(t *testing.T) {
 		w := NewWriter(v, cfg)
 
 		r := w.Open(Options{})
-		r.Set("working")
+		r.Set("", "working")
 
 		Interrupt(os.Interrupt)
 
@@ -181,7 +181,7 @@ func TestInterruptWithoutRegions(t *testing.T) {
 		w := NewWriter(&out, Config{})
 		interrupted := false
 		r := w.Open(Options{Announce: true, OnInterrupt: func() { interrupted = true }})
-		r.Set("static")
+		r.Set("", "static")
 
 		if watching() {
 			t.Error("a signal handler is installed for a static region")
@@ -197,7 +197,7 @@ func TestInterruptWithoutRegions(t *testing.T) {
 			t.Error("OnInterrupt ran for a static region")
 		}
 
-		r.Finish("static done")
+		r.Finish("", "static done")
 
 		if got, want := out.String(), "static\nstatic done\n"; got != want {
 			t.Errorf("static output around Interrupt = %q; want %q", got, want)
@@ -221,9 +221,9 @@ func TestNoGoroutineLeft(t *testing.T) {
 	}
 
 	// Leave a frame timer and a view behind.
-	a.Set("one")
-	a.Set("two")
-	b.SetFunc(func(int) string { return "view" })
+	a.Set("", "one")
+	a.Set("", "two")
+	b.SetFunc(func(int) (mark, text string) { return "", "view" })
 	b.Refresh()
 	v.resize(30, 10)
 
@@ -233,7 +233,7 @@ func TestNoGoroutineLeft(t *testing.T) {
 		t.Error("the signal handler went away with a region still open")
 	}
 
-	b.Finish("done")
+	b.Finish("", "done")
 
 	if watching() {
 		t.Error("a signal handler is still installed after the last region closed")

@@ -25,14 +25,14 @@ func TestRegionUpdates(t *testing.T) {
 			t.Error("cursor is visible after Open; want hidden")
 		}
 
-		r.Set("loading 1")
+		r.Set("", "loading 1")
 
 		if got, want := v.text(), "before\nloading 1"; got != want {
 			t.Errorf("text after first Set = %q; want %q", got, want)
 		}
 
 		// The second update falls into the same frame slot and waits.
-		r.Set("loading 2")
+		r.Set("", "loading 2")
 
 		if got, want := v.text(), "before\nloading 1"; got != want {
 			t.Errorf("text right after second Set = %q; want %q", got, want)
@@ -44,16 +44,16 @@ func TestRegionUpdates(t *testing.T) {
 			t.Errorf("text one interval after second Set = %q; want %q", got, want)
 		}
 
-		r.Set("line a\nline b\nline c")
+		r.Set("", "line a\nline b\nline c")
 		synctest.Sleep(DefaultFrameInterval)
-		r.Set("short")
+		r.Set("", "short")
 		synctest.Sleep(DefaultFrameInterval)
 
 		if got, want := v.text(), "before\nshort"; got != want {
 			t.Errorf("text after shrinking the region = %q; want %q", got, want)
 		}
 
-		r.Finish("done")
+		r.Finish("", "done")
 
 		if got, want := v.text(), "before\ndone"; got != want {
 			t.Errorf("text after Finish = %q; want %q", got, want)
@@ -88,7 +88,7 @@ func TestFrames(t *testing.T) {
 		opened := v.writeCount()
 
 		for i := range 100 {
-			r.Set(fmt.Sprintf("step %d", i))
+			r.Set("", fmt.Sprintf("step %d", i))
 		}
 
 		if got := v.writeCount() - opened; got != 1 {
@@ -106,7 +106,7 @@ func TestFrames(t *testing.T) {
 		}
 
 		synctest.Sleep(10 * DefaultFrameInterval)
-		r.Set("step 99")
+		r.Set("", "step 99")
 		synctest.Sleep(DefaultFrameInterval)
 
 		if got := v.writeCount() - opened; got != 2 {
@@ -114,8 +114,8 @@ func TestFrames(t *testing.T) {
 		}
 
 		// Closing does not wait for the frame slot.
-		r.Set("step 100")
-		r.Finish("finished")
+		r.Set("", "step 100")
+		r.Finish("", "finished")
 
 		if got, want := v.text(), "finished"; got != want {
 			t.Errorf("text right after Finish = %q; want %q", got, want)
@@ -137,8 +137,8 @@ func TestFrameInterval(t *testing.T) {
 		w := NewWriter(v, cfg)
 
 		r := w.Open(Options{})
-		r.Set("one")
-		r.Set("two")
+		r.Set("", "one")
+		r.Set("", "two")
 		synctest.Sleep(DefaultFrameInterval * 5)
 
 		if got, want := v.text(), "one"; got != want {
@@ -165,9 +165,9 @@ func TestStackedRegions(t *testing.T) {
 		c := w.Open(Options{})
 
 		// Content arrives out of order; the regions keep their creation order.
-		c.Set("c1\nc2")
-		a.Set("a1")
-		b.Set("b1\nb2\nb3")
+		c.Set("", "c1\nc2")
+		a.Set("", "a1")
+		b.Set("", "b1\nb2\nb3")
 		synctest.Sleep(DefaultFrameInterval)
 
 		if got, want := v.text(), "a1\nb1\nb2\nb3\nc1\nc2"; got != want {
@@ -180,14 +180,14 @@ func TestStackedRegions(t *testing.T) {
 			t.Errorf("text after a write above the regions = %q; want %q", got, want)
 		}
 
-		b.Set("b only")
+		b.Set("", "b only")
 		synctest.Sleep(DefaultFrameInterval)
 
 		if got, want := v.text(), "log 1\na1\nb only\nc1\nc2"; got != want {
 			t.Errorf("text after the middle region shrank = %q; want %q", got, want)
 		}
 
-		a.Set("")
+		a.Set("", "")
 		synctest.Sleep(DefaultFrameInterval)
 
 		if got, want := v.text(), "log 1\nb only\nc1\nc2"; got != want {
@@ -230,7 +230,7 @@ func TestCloseOrder(t *testing.T) {
 					regions := make([]*Region, 3)
 					for i := range regions {
 						regions[i] = w.Open(Options{})
-						regions[i].Set("live " + names[i])
+						regions[i].Set("", "live "+names[i])
 					}
 
 					synctest.Sleep(DefaultFrameInterval)
@@ -241,7 +241,7 @@ func TestCloseOrder(t *testing.T) {
 						if i == erased {
 							regions[i].Erase()
 						} else {
-							regions[i].Finish("done " + names[i])
+							regions[i].Finish("", "done "+names[i])
 							done = append(done, "done "+names[i])
 						}
 
@@ -266,9 +266,9 @@ func TestCloseOrder(t *testing.T) {
 					before := v.writeCount()
 
 					for _, r := range regions {
-						r.Finish("again")
+						r.Finish("", "again")
 						r.Erase()
-						r.Set("again")
+						r.Set("", "again")
 					}
 
 					if got := v.writeCount(); got != before {
@@ -297,12 +297,12 @@ func TestWrappedLines(t *testing.T) {
 
 				r := w.Open(Options{})
 				other := w.Open(Options{})
-				other.Set("tail")
+				other.Set("", "tail")
 
 				// Every length from one row to several, including lines that
 				// end exactly in the last column.
 				for n := len(long); n >= 0; n -= 3 {
-					r.Set(long[:n] + "\nsecond line")
+					r.Set("", long[:n]+"\nsecond line")
 					synctest.Sleep(DefaultFrameInterval)
 
 					want := strings.Join(wrapRows(cols, "head", long[:n], "second line", "tail"), "\n")
@@ -313,7 +313,7 @@ func TestWrappedLines(t *testing.T) {
 					}
 				}
 
-				r.Set(long)
+				r.Set("", long)
 				synctest.Sleep(DefaultFrameInterval)
 				fmt.Fprintln(w, long[:min(cols, len(long))])
 				fmt.Fprintln(w, long)
@@ -323,7 +323,7 @@ func TestWrappedLines(t *testing.T) {
 					t.Errorf("text after long writes above the region = %q; want %q", got, want)
 				}
 
-				r.Finish(long)
+				r.Finish("", long)
 				other.Erase()
 
 				want = strings.Join(wrapRows(cols, "head", long[:min(cols, len(long))], long, long), "\n")
@@ -356,13 +356,13 @@ func TestResize(t *testing.T) {
 		fmt.Fprintln(w, "sb two")
 
 		r := w.Open(Options{})
-		r.SetFunc(func(cols int) string {
+		r.SetFunc(func(cols int) (mark, text string) {
 			mu.Lock()
 			defer mu.Unlock()
 
 			widths = append(widths, cols)
 
-			return strings.Repeat("=", cols-2) + "\nrow two"
+			return "", strings.Repeat("=", cols-2) + "\nrow two"
 		})
 
 		if got, want := v.text(), "sb one\nsb two\n==================\nrow two"; got != want {
@@ -391,7 +391,7 @@ func TestResize(t *testing.T) {
 		}
 
 		fmt.Fprintln(w, "sb three")
-		r.Finish("finished")
+		r.Finish("", "finished")
 
 		if got, want := v.text(), "sb one\nsb two\n==========\nrow two\nsb three\nfinished"; got != want {
 			t.Errorf("text after Finish = %q; want %q", got, want)
@@ -399,10 +399,10 @@ func TestResize(t *testing.T) {
 
 		// A new height alone keeps the frame in place.
 		r = w.Open(Options{})
-		r.Set("steady")
+		r.Set("", "steady")
 		v.resize(10, 8)
 		synctest.Sleep(resizeSettle)
-		r.Set("steady 2")
+		r.Set("", "steady 2")
 		synctest.Sleep(DefaultFrameInterval)
 
 		if got, want := v.text(), "sb one\nsb two\n==========\nrow two\nsb three\nfinished\nsteady 2"; got != want {
@@ -423,9 +423,9 @@ func TestResizeWithoutWatcher(t *testing.T) {
 		fmt.Fprintln(w, "sb")
 
 		r := w.Open(Options{})
-		r.Set("0123456789abcdef")
+		r.Set("", "0123456789abcdef")
 		v.resize(8, 12)
-		r.Set("0123456789abcdefgh")
+		r.Set("", "0123456789abcdefgh")
 		synctest.Sleep(DefaultFrameInterval)
 
 		if got, want := v.text(), "sb\n01234567\n01234567\n89abcdef\ngh"; got != want {
@@ -450,7 +450,7 @@ func TestWriteAtNewWidthRunsViews(t *testing.T) {
 		w := NewWriter(v, cfg)
 
 		r := w.Open(Options{})
-		r.SetFunc(func(cols int) string { return fmt.Sprintf("width %d", cols) })
+		r.SetFunc(func(cols int) (mark, text string) { return "", fmt.Sprintf("width %d", cols) })
 		v.resize(12, 12)
 		fmt.Fprintln(w, "log")
 		synctest.Sleep(DefaultFrameInterval)
@@ -474,7 +474,7 @@ func TestTallContent(t *testing.T) {
 		}
 
 		r := w.Open(Options{})
-		r.Set(strings.Join(all, "\n"))
+		r.Set("", strings.Join(all, "\n"))
 
 		if got, want := v.text(), "item 0\nitem 1\nitem 2\nitem 3\n... 8 more lines"; got != want {
 			t.Errorf("text of a region taller than the terminal = %q; want %q", got, want)
@@ -488,23 +488,23 @@ func TestTallContent(t *testing.T) {
 
 		// A second region is hidden completely behind the marker.
 		below := w.Open(Options{})
-		below.Set("below")
+		below.Set("", "below")
 		synctest.Sleep(DefaultFrameInterval)
 
 		if got, want := v.text(), "above\nitem 0\nitem 1\nitem 2\nitem 3\n... 9 more lines"; got != want {
 			t.Errorf("text with a second region below = %q; want %q", got, want)
 		}
 
-		r.Set(strings.Join(all[:5], "\n"))
+		r.Set("", strings.Join(all[:5], "\n"))
 		synctest.Sleep(DefaultFrameInterval)
 
 		if got, want := v.text(), "above\nitem 0\nitem 1\nitem 2\nitem 3\n... 2 more lines"; got != want {
 			t.Errorf("text after the region shrank to the limit = %q; want %q", got, want)
 		}
 
-		r.Set(strings.Join(all, "\n"))
+		r.Set("", strings.Join(all, "\n"))
 		synctest.Sleep(DefaultFrameInterval)
-		r.Finish(strings.Join(all, "\n"))
+		r.Finish("", strings.Join(all, "\n"))
 
 		if got, want := v.text(), "above\n"+strings.Join(all, "\n")+"\nbelow"; got != want {
 			t.Errorf("text after Finish = %q; want %q", got, want)
@@ -524,7 +524,7 @@ func TestTallContentMarker(t *testing.T) {
 		r := w.Open(Options{})
 
 		// The second line takes two rows and does not fit next to the marker.
-		r.Set("one\n0123456789abcdef\nthree\nfour")
+		r.Set("", "one\n0123456789abcdef\nthree\nfour")
 
 		if got, want := v.text(), "one\n(+3)"; got != want {
 			t.Errorf("text with a custom marker = %q; want %q", got, want)
@@ -548,7 +548,7 @@ func TestSharedScreen(t *testing.T) {
 		other := NewWriter(elsewhere, elsewhere.config())
 
 		r := stdout.Open(Options{})
-		r.Set("working")
+		r.Set("", "working")
 
 		fmt.Fprintln(stderr, "warning")
 		fmt.Fprintln(other, "unrelated")
@@ -563,7 +563,7 @@ func TestSharedScreen(t *testing.T) {
 
 		// A region of the second stream joins the same stack.
 		r2 := stderr.Open(Options{})
-		r2.Set("also working")
+		r2.Set("", "also working")
 		synctest.Sleep(DefaultFrameInterval)
 
 		if got, want := v.text(), "warning\nworking\nalso working"; got != want {
@@ -574,9 +574,9 @@ func TestSharedScreen(t *testing.T) {
 			t.Errorf("screens in the registry while both streams have regions = %d; want 1", got)
 		}
 
-		r.Finish("done")
+		r.Finish("", "done")
 		fmt.Fprintln(stdout, "note")
-		r2.Finish("also done")
+		r2.Finish("", "also done")
 
 		if got, want := v.text(), "warning\ndone\nnote\nalso done"; got != want {
 			t.Errorf("text after both regions finished = %q; want %q", got, want)
@@ -615,7 +615,7 @@ func TestRegionWaitsForRunningWrite(t *testing.T) {
 
 	go func() {
 		r := stdout.Open(Options{})
-		r.Set("region")
+		r.Set("", "region")
 
 		opened <- r
 	}()
@@ -678,7 +678,7 @@ func TestPartialLines(t *testing.T) {
 		fmt.Fprint(w, "Installing ")
 
 		r := w.Open(Options{})
-		r.Set("spinner")
+		r.Set("", "spinner")
 
 		if got, want := v.text(), "Installing\nspinner"; got != want {
 			t.Errorf("text of a region opened inside a line = %q; want %q", got, want)
@@ -709,9 +709,9 @@ func TestPartialLines(t *testing.T) {
 
 		// Final content does not continue an unfinished line.
 		r = w.Open(Options{})
-		r.Set("again")
+		r.Set("", "again")
 		fmt.Fprint(w, "tail")
-		r.Finish("final")
+		r.Finish("", "final")
 
 		if got, want := v.text(), "Installing\nhalf and half\nnext\ntail\nfinal"; got != want {
 			t.Errorf("text after Finish with a held line = %q; want %q", got, want)
@@ -776,9 +776,9 @@ func TestRawMode(t *testing.T) {
 		w := NewWriter(v, v.config())
 
 		r := w.Open(Options{})
-		r.Set("one\ntwo")
+		r.Set("", "one\ntwo")
 		fmt.Fprint(w, "first\nsecond\n")
-		r.Finish("three\nfour")
+		r.Finish("", "three\nfour")
 
 		if got, want := v.text(), "first\nsecond\nthree\nfour"; got != want {
 			t.Errorf("text on a terminal in raw mode = %q; want %q", got, want)
@@ -798,13 +798,13 @@ func TestViews(t *testing.T) {
 		)
 
 		r := w.Open(Options{})
-		r.SetFunc(func(cols int) string {
+		r.SetFunc(func(cols int) (mark, text string) {
 			mu.Lock()
 			defer mu.Unlock()
 
 			calls++
 
-			return fmt.Sprintf("%s at %d", state, cols)
+			return "", fmt.Sprintf("%s at %d", state, cols)
 		})
 
 		if got, want := v.text(), "idle at 30"; got != want {
@@ -845,7 +845,7 @@ func TestViews(t *testing.T) {
 			t.Errorf("view calls after a write = %d; want 2", got)
 		}
 
-		r.Set("fixed")
+		r.Set("", "fixed")
 		synctest.Sleep(DefaultFrameInterval)
 		r.Refresh()
 		synctest.Sleep(DefaultFrameInterval)
@@ -864,10 +864,10 @@ func TestViewPrintsThroughScreen(t *testing.T) {
 		w := NewWriter(v, v.config())
 
 		r := w.Open(Options{})
-		r.SetFunc(func(int) string {
+		r.SetFunc(func(int) (mark, text string) {
 			fmt.Fprintln(w, "printed by the view")
 
-			return "content"
+			return "", "content"
 		})
 
 		if got, want := v.text(), "printed by the view\ncontent"; got != want {
@@ -884,17 +884,17 @@ func TestViewPanic(t *testing.T) {
 		w := NewWriter(v, v.config())
 
 		steady := w.Open(Options{})
-		steady.Set("steady")
+		steady.Set("", "steady")
 
 		broken := w.Open(Options{})
 		fail := false
 
-		broken.SetFunc(func(int) string {
+		broken.SetFunc(func(int) (mark, text string) {
 			if fail {
 				panic("view failed")
 			}
 
-			return "fine"
+			return "", "fine"
 		})
 
 		synctest.Sleep(2 * DefaultFrameInterval)
@@ -933,8 +933,8 @@ func TestViewPanic(t *testing.T) {
 		fmt.Fprintln(w, "after")
 
 		r := w.Open(Options{})
-		r.Set("new region")
-		r.Finish("new final")
+		r.Set("", "new region")
+		r.Finish("", "new final")
 
 		if got, want := v.text(), "steady\nfine\nafter\nnew final"; got != want {
 			t.Errorf("text after using the writer again = %q; want %q", got, want)
@@ -976,15 +976,15 @@ func TestConcurrentOutput(t *testing.T) {
 
 				for i := range updates {
 					if i%2 == 0 {
-						r.Set(fmt.Sprintf("region %d update %d\nsecond row", g, i))
+						r.Set("", fmt.Sprintf("region %d update %d\nsecond row", g, i))
 					} else {
-						r.SetFunc(func(int) string { return fmt.Sprintf("region %d view %d", g, i) })
+						r.SetFunc(func(int) (mark, text string) { return "", fmt.Sprintf("region %d view %d", g, i) })
 						r.Refresh()
 					}
 				}
 
 				if g%2 == 0 {
-					r.Finish(fmt.Sprintf("region %d done", g))
+					r.Finish("", fmt.Sprintf("region %d done", g))
 				} else {
 					r.Erase()
 				}
@@ -1062,7 +1062,7 @@ func TestNoScreenRetained(t *testing.T) {
 			t.Errorf("screens in the registry with one open region = %d; want 1", got)
 		}
 
-		b.Finish("done")
+		b.Finish("", "done")
 
 		if got := openScreens(); got != 0 {
 			t.Errorf("screens in the registry after the last region closed = %d; want 0", got)
@@ -1094,13 +1094,13 @@ func TestWriteErrors(t *testing.T) {
 
 		live := NewWriter(failing{wantErr}, Config{Live: true})
 		r := live.Open(Options{})
-		r.Set("content")
+		r.Set("", "content")
 
 		if _, err := live.Write([]byte("x\n")); !errors.Is(err, wantErr) {
 			t.Errorf("Write on a failing live destination: error = %v; want %v", err, wantErr)
 		}
 
-		r.Finish("final")
+		r.Finish("", "final")
 
 		if got := openScreens(); got != 0 {
 			t.Errorf("screens in the registry = %d; want 0", got)
@@ -1119,7 +1119,7 @@ func TestNilAndUncomparableWriters(t *testing.T) {
 	w := NewWriter(funcWriter{buf.Write}, Config{})
 	r := w.Open(Options{})
 	fmt.Fprintln(w, "line")
-	r.Finish("final")
+	r.Finish("", "final")
 
 	if got, want := buf.String(), "line\nfinal\n"; got != want {
 		t.Errorf("output through a writer that is no map key = %q; want %q", got, want)
@@ -1144,16 +1144,26 @@ func TestZeroValues(t *testing.T) {
 		t.Errorf("Write on the zero Writer = %d, %v; want 8, <nil>", n, err)
 	}
 
+	if err := w.WriteEntry("* ", "dropped"); err != nil {
+		t.Errorf("WriteEntry on the zero Writer: error = %v; want <nil>", err)
+	}
+
+	if got := w.Width(); got != 0 {
+		t.Errorf("Width of the zero Writer = %d; want 0", got)
+	}
+
+	pop := w.Push(Decorator{Prefix: "| "})
 	r := w.Open(Options{Announce: true})
-	r.Set("content")
-	r.Finish("final")
+	r.Set("", "content")
+	r.Finish("", "final")
+	pop()
 
 	var zero Region
 
-	zero.Set("content")
-	zero.SetFunc(func(int) string { return "content" })
+	zero.Set("", "content")
+	zero.SetFunc(func(int) (string, string) { return "", "content" })
 	zero.Refresh()
-	zero.Finish("final")
+	zero.Finish("", "final")
 	zero.Erase()
 
 	if got := openScreens(); got != 0 {
