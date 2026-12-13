@@ -29,8 +29,16 @@ func init() {
 // including those that do not import vttest and so reject -update.
 const UpdateEnv = "PTERM_UPDATE_GOLDEN"
 
+// The two variables are read once, when the test binary starts. A package
+// that clears its environment in TestMain, so that nothing of the machine
+// reaches its tests, would otherwise switch updating off and hide CI.
+var (
+	updateSet = os.Getenv(UpdateEnv) == "1"
+	ciSet     = os.Getenv("CI") != ""
+)
+
 func updating() bool {
-	if os.Getenv(UpdateEnv) == "1" {
+	if updateSet {
 		return true
 	}
 
@@ -50,7 +58,7 @@ type golden struct {
 }
 
 func defaultGolden() golden {
-	return golden{dir: GoldenDir, update: updating(), ci: os.Getenv("CI") != ""}
+	return golden{dir: GoldenDir, update: updating(), ci: ciSet}
 }
 
 // Golden compares got with the golden file testdata/<TestName>/<name>.golden
