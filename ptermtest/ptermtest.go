@@ -305,6 +305,11 @@ type input struct {
 	term *Terminal
 }
 
+// InOrder makes a prompt handle the scripted keys strictly in order:
+// "esc" and "ctrl+c" pressed one after the other cancel one prompt and
+// interrupt the next, though a prompt acts on Ctrl+C from a person at once.
+func (input) InOrder() bool { return true }
+
 func (in input) Read(p []byte) (int, error) {
 	term := in.term
 

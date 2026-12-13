@@ -345,3 +345,21 @@ func TestAnswersPrompts(t *testing.T) {
 		t.Errorf("screen:\n%s\nwant:\n%s", got, want)
 	}
 }
+
+func TestEscapeThatMoreKeysFollow(t *testing.T) {
+	term := NewInteractive(t)
+
+	term.Press("esc", "ctrl+c")
+
+	out := term.Output()
+
+	_, err := pterm.NewInput("First").WithOutput(out).Show()
+	if !errors.Is(err, pterm.ErrCanceled) {
+		t.Errorf("Input after esc = %v; want ErrCanceled", err)
+	}
+
+	_, err = pterm.NewInput("Second").WithOutput(out).Show()
+	if !errors.Is(err, pterm.ErrInterrupted) {
+		t.Errorf("Input after ctrl+c = %v; want ErrInterrupted", err)
+	}
+}
