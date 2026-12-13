@@ -654,16 +654,6 @@ func runLen(s string) int {
 	return len(s)
 }
 
-// tokens appends the tokens of line to dst.
-func (r Ruler) tokens(dst []token, line string) []token {
-	sc := r.scan(line)
-	for t, ok := sc.next(); ok; t, ok = sc.next() {
-		dst = append(dst, t)
-	}
-
-	return dst
-}
-
 // lineWriter writes lines that are self-contained: a line opens the styles
 // it inherits right before its first grapheme and closes what is still open
 // at its end. A hyperlink opens right before the first grapheme inside it,
@@ -751,6 +741,13 @@ func (w *lineWriter) text(s string) {
 	w.b.WriteString(s)
 	w.last = s
 	w.gap = false
+}
+
+// run writes ASCII bytes, each of which is a grapheme cluster.
+func (w *lineWriter) run(s string) {
+	w.text(s[:1])
+	w.b.WriteString(s[1:])
+	w.last = s[len(s)-1:]
 }
 
 // open writes what restores the state.

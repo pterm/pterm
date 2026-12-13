@@ -73,6 +73,12 @@ func TestWrap(t *testing.T) {
 			red + "abc" + reset + "\n" + red + "def" + reset,
 		},
 		{"control kept", "a\x01b c", 3, KeepSpaces, "a\x01b\nc"},
+		{"long accented word broken", "ab éèàùâêîôû", 5, KeepSpaces, "ab éè\nàùâêî\nôû"},
+		{"long word with marks broken", "x a\u0301b\u0301c\u0301d\u0301e\u0301f\u0301g\u0301h\u0301i\u0301j\u0301", 4, KeepSpaces, "x a\u0301b\u0301\nc\u0301d\u0301e\u0301f\u0301\ng\u0301h\u0301i\u0301j\u0301"},
+		{"ascii before a mark", "abcde\u0301 f", 5, KeepSpaces, "abcde\u0301\nf"},
+		{"long styled word broken twice", red + "abcdefghijkl" + reset + " m", 5, KeepSpaces, red + "abcde" + reset + "\n" + red + "fghij" + reset + "\n" + red + "kl" + reset + " m"},
+		{"control inside a word", "ab\x01cd ef", 4, KeepSpaces, "ab\x01cd\nef"},
+		{"styled spaces collapse", "a " + red + "  " + reset + " b", 9, CollapseSpaces, "a " + red + reset + "b"},
 		{"prepend mark", "ab \u060012 c", 4, KeepSpaces, "ab\n\u060012 c"},
 		{"prepend mark before wide", "\u0600日本", 2, KeepSpaces, "\u0600日\n本"},
 		{
