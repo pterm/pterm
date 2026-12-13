@@ -81,6 +81,14 @@ func ExamplePieChart() {
 		{Label: "Shell", Value: 23},
 		{Label: "Other", Value: 15},
 	}).Render()
+
+	// On an output without colors, as here, the slices print as bars.
+	// With colors the chart is a disc with the legend beside it.
+
+	// Output:
+	// Go      ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄  62%
+	// Shell   ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄  23%
+	// Other   ▄▄▄▄▄▄▄▄▄▄  15%
 }
 
 func ExampleMeter() {
