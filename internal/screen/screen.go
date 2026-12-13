@@ -237,7 +237,9 @@ func (s *screen) close(r *Region, final Content, keep bool) {
 
 	if r.live {
 		s.nlive--
-		s.after = append(s.after, unwatchRegion)
+		quiet := r.w.cfg.NoReraise
+
+		s.after = append(s.after, func() { unwatchRegion(quiet) })
 	}
 
 	// Write errors are dropped in both branches: closing a region has no
