@@ -119,6 +119,69 @@ func FuzzWrap(f *testing.F) {
 	})
 }
 
+func FuzzWrapPrefix(f *testing.F) {
+	addSeeds(f, func(s string) []any { return []any{s, "• ", "  ", uint8(12), true} })
+	f.Add("one two\n\nthree", faint+"│"+reset+" ", red+"│ ", uint8(6), false)
+	f.Add("abc", "\u0600", "🇩", uint8(3), false)
+	f.Add("aa bb", "> ", "> ", uint8(0), true)
+
+	f.Fuzz(func(t *testing.T, s, first, rest string, width uint8, collapse bool) {
+		var r Ruler
+
+		w := int(width % 40)
+
+		sp := KeepSpaces
+		if collapse {
+			sp = CollapseSpaces
+		}
+
+		out := r.WrapPrefix(s, w, sp, first, rest)
+		lines := strings.Split(out, "\n")
+
+		if w == 0 && len(lines) != strings.Count(s, "\n")+1 {
+			t.Fatalf("WrapPrefix(%q, 0, %d, %q, %q) = %q; %d lines, want those of the input", s, sp, first, rest, out, len(lines))
+		}
+
+		var text strings.Builder
+
+		prefix := r.normalize(strings.ReplaceAll(first, "\n", " "))
+
+		for _, line := range lines {
+			// A line starts with its prefix, or is the prefix without
+			// trailing spaces when it has no text.
+			content, ok := strings.CutPrefix(line, prefix)
+			if !ok {
+				if line != TrimRight(prefix) {
+					t.Fatalf("WrapPrefix(%q, %d, %d, %q, %q) has line %q without the prefix %q", s, w, sp, first, rest, line, prefix)
+				}
+
+				content = ""
+			}
+
+			if err := unbalanced(line); err != nil {
+				t.Fatalf("WrapPrefix(%q, %d, %d, %q, %q) has line %q: %v", s, w, sp, first, rest, line, err)
+			}
+
+			room := max(w-r.Width(prefix), 1)
+			if cw := r.Width(content); w > 0 && cw > room && !overflowsAlone(r, content, room) {
+				t.Fatalf("WrapPrefix(%q, %d, %d, %q, %q) has line %q with %d columns of text; want at most %d", s, w, sp, first, rest, line, cw, room)
+			}
+
+			if lw := r.Width(line); lw != r.Width(prefix)+r.Width(content) && ok {
+				t.Fatalf("WrapPrefix(%q, %d, %d, %q, %q) has line %q of width %d; prefix and text are %d and %d wide", s, w, sp, first, rest, line, lw, r.Width(prefix), r.Width(content))
+			}
+
+			text.WriteString(content)
+
+			prefix = r.normalize(strings.ReplaceAll(rest, "\n", " "))
+		}
+
+		if got, want := nonSpace(text.String()), nonSpace(s); got != want {
+			t.Fatalf("WrapPrefix(%q, %d, %d, %q, %q) = %q; text %q, want %q", s, w, sp, first, rest, out, got, want)
+		}
+	})
+}
+
 func FuzzTruncate(f *testing.F) {
 	addSeeds(f, func(s string) []any { return []any{s, "…", uint8(8), uint8(End), false} })
 	f.Add("hello world", "...", uint8(2), uint8(Start), false)

@@ -147,6 +147,63 @@ func TestWrapHyphensAndSlashes(t *testing.T) {
 	}
 }
 
+func TestWrapPrefix(t *testing.T) {
+	const (
+		rail = faint + "│" + reset + " "
+		href = "\x1b]8;;https://pterm.sh\x1b\\"
+	)
+
+	tests := []struct {
+		name        string
+		in          string
+		width       int
+		sp          Spaces
+		first, rest string
+		want        string
+	}{
+		{"list item", "one two three four", 9, CollapseSpaces, "• ", "  ", "• one two\n  three\n  four"},
+		{"fits", "one", 9, KeepSpaces, "• ", "  ", "• one"},
+		{"no prefixes", "one two", 4, KeepSpaces, "", "", "one\ntwo"},
+		{"hard line breaks", "a b\nc", 9, KeepSpaces, "- ", "  ", "- a b\n  c"},
+		{"empty lines lose the trailing spaces", "a\n\nb", 9, KeepSpaces, "- ", "  ", "- a\n\n  b"},
+		{"empty lines keep the rail", "a\n\nb c", 3, KeepSpaces, "│ ", "│ ", "│ a\n│\n│ b\n│ c"},
+		{"empty text", "", 9, KeepSpaces, "- ", "  ", "-"},
+		{"first line empty", "\na", 9, KeepSpaces, "- ", "| ", "-\n| a"},
+		{"last line empty", "a\n", 9, KeepSpaces, "- ", "| ", "- a\n|"},
+		{"only spaces collapse", "   \na", 9, CollapseSpaces, "- ", "| ", "-\n| a"},
+		{"narrow first line", "aaa bbb ccc ddd", 9, KeepSpaces, "Note: ", "  ", "Note: aaa\n  bbb ccc\n  ddd"},
+		{"narrow rest lines", "aaa bbb ccc", 7, KeepSpaces, "", "    ", "aaa bbb\n    ccc"},
+		{"word moves to a wider line", "abcdef", 8, KeepSpaces, "12345 ", "", "12345 ab\ncdef"},
+		{"word waits for a wider line", "x abcdef", 8, KeepSpaces, "1234 ", "", "1234 x\nabcdef"},
+		{"wide characters", "日本語のテキスト", 6, KeepSpaces, "→ ", "  ", "→ 日本\n  語の\n  テキ\n  スト"},
+		{"wide prefix", "ab cd", 5, KeepSpaces, "日 ", "本 ", "日 ab\n本 cd"},
+		{"prefix as wide as the line", "abc", 2, KeepSpaces, "> ", "> ", "> a\n> b\n> c"},
+		{"prefix wider than the line", "ab", 1, KeepSpaces, ">> ", "> ", ">> a\n> b"},
+		{"unknown width", "aa bb\ncc", 0, KeepSpaces, "- ", "  ", "- aa bb\n  cc"},
+		{"unknown width keeps spaces", "a   b", -1, CollapseSpaces, "- ", "  ", "- a b"},
+		{"styled prefix", "a b", 3, KeepSpaces, rail, rail, rail + "a\n" + rail + "b"},
+		{"styled prefix on an empty line", "a\n\nb", 3, KeepSpaces, rail, rail, rail + "a\n" + faint + "│" + reset + "\n" + rail + "b"},
+		{"open prefix style is closed", "ab", 9, KeepSpaces, red + ">", bold + ">", red + ">" + reset + "ab"},
+		{"prefix with a background keeps its spaces", "a\n", 9, KeepSpaces, "", "\x1b[41m  " + reset, "a\n\x1b[41m  " + reset},
+		{"text style stays out of the prefix", red + "aa bb" + reset, 4, KeepSpaces, "> ", "> ", "> " + red + "aa" + reset + "\n> " + red + "bb" + reset},
+		{"text style across hard lines", red + "a\nb" + reset, 0, KeepSpaces, "> ", "> ", "> " + red + "a" + reset + "\n> " + red + "b" + reset},
+		{"link across lines", link("https://pterm.sh", "aa bb"), 4, KeepSpaces, "> ", "> ", "> " + href + "aa" + linkClose + "\n> " + href + "bb" + linkClose},
+		{"line break in a prefix", "a", 9, KeepSpaces, "x\ny ", "", "x y a"},
+		{"mark after the prefix", "\u0301a", 9, KeepSpaces, "> ", "", "> " + reset + "\u0301a"},
+		{"consonant after a prefix that ends in a virama", "क", 9, KeepSpaces, "क\u094d", "", "क\u094d" + reset + "क"},
+		{"other sequence after the prefix", "ab \x1b[2Kcd", 4, KeepSpaces, "> ", "| ", "> ab\n| \x1b[2Kcd"},
+		{"other sequence alone on a line", "\x1b[2K\na", 4, KeepSpaces, "> ", "| ", "> \x1b[2K\n| a"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := (Ruler{}).WrapPrefix(tt.in, tt.width, tt.sp, tt.first, tt.rest); got != tt.want {
+				t.Errorf("WrapPrefix(%q, %d, %d, %q, %q) = %q; want %q", tt.in, tt.width, tt.sp, tt.first, tt.rest, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestWrapEastAsian(t *testing.T) {
 	r := Ruler{EastAsian: true}
 	in := "── ──"

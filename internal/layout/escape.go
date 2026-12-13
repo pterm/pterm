@@ -669,7 +669,10 @@ func runLen(s string) int {
 type lineWriter struct {
 	b       *strings.Builder
 	st      style
-	started bool
+	prefix  string // text that starts every line, before anything else
+	tail    string // the last cluster of prefix, "" if an escape sequence follows it
+	begun   bool   // the line has its prefix
+	started bool   // the line has its first grapheme and with it the open styles
 	styled  bool   // the line has written SGR parameters since its last full reset
 	linked  bool   // the line has an open hyperlink
 	pending bool   // st.link opened after the last grapheme and is not written yet
@@ -711,15 +714,26 @@ func (w *lineWriter) escape(seq string) {
 		w.linked = false
 	}
 
+	w.begin()
 	w.b.WriteString(seq)
 	w.last = ""
+}
+
+// begin writes the prefix if the line does not have it yet.
+func (w *lineWriter) begin() {
+	if !w.begun {
+		w.b.WriteString(w.prefix)
+		w.begun = true
+	}
 }
 
 // text writes a grapheme cluster.
 func (w *lineWriter) text(s string) {
 	switch {
 	case !w.started:
-		if w.st.plain() && joinsPrevious(s) {
+		w.begin()
+
+		if w.st.plain() && (joinsPrevious(s) || joins(w.tail, s)) {
 			w.b.WriteString(sgrReset)
 		}
 
@@ -765,6 +779,8 @@ func (w *lineWriter) open() {
 // attribute off again. A terminal that does not know one of those closing
 // parameters then still ends the line in its default style.
 func (w *lineWriter) endLine() {
+	w.begun = false
+
 	if !w.started {
 		return
 	}

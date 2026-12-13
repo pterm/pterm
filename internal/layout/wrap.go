@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"math"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -42,22 +43,70 @@ func (r Ruler) Wrap(s string, width int, sp Spaces) string {
 		return s
 	}
 
-	w := wrapper{width: width, collapse: sp == CollapseSpaces}
-	w.lw.b = &w.b
-	w.b.Grow(len(s) + len(s)/width)
+	return r.wrap(s, sp, margin{width: width}, margin{width: width})
+}
 
-	first := true
+// WrapPrefix wraps s like [Ruler.Wrap] and starts every line with a prefix:
+// the first line with first, all lines after it with rest, whether a line
+// break in s or the wrapping started them. A list item takes its bullet as
+// first and spaces of the same width as rest; a rail takes the same prefix
+// twice.
+//
+// The prefixes count against width, so a line and its prefix together are at
+// most width columns wide. The text keeps at least one column, even behind a
+// prefix that leaves none. A prefix may be styled. It is closed before the
+// text starts, and the styles of the text do not reach the prefix of the next
+// line. A line without text gets its prefix without the trailing spaces.
+//
+// A width below 1 means the width is unknown: the lines of s are prefixed
+// but not wrapped.
+func (r Ruler) WrapPrefix(s string, width int, sp Spaces, first, rest string) string {
+	return r.wrap(s, sp, r.margin(first, width), r.margin(rest, width))
+}
+
+// margin is the start of a wrapped line and the room it leaves.
+type margin struct {
+	prefix string // written before the text of a line
+	tail   string // the last cluster of prefix, "" if an escape sequence follows it
+	blank  string // written on a line without text: prefix without its trailing spaces
+	width  int    // the columns left for the text
+}
+
+// margin returns the margin that prefix makes on a line of width columns.
+func (r Ruler) margin(prefix string, width int) margin {
+	prefix = r.normalize(strings.ReplaceAll(prefix, "\n", " "))
+	m := margin{prefix: prefix, blank: TrimRight(prefix), width: math.MaxInt}
+
+	if width > 0 {
+		m.width = max(width-r.lineWidth(prefix), 1)
+	}
+
+	if last := r.lastToken(prefix); !last.esc {
+		m.tail = last.s
+	}
+
+	return m
+}
+
+// wrap wraps s into lines that start as first and rest say.
+func (r Ruler) wrap(s string, sp Spaces, first, rest margin) string {
+	w := wrapper{margin: first, rest: rest, collapse: sp == CollapseSpaces}
+	w.lw.b = &w.b
+	w.lw.prefix, w.lw.tail = first.prefix, first.tail
+	w.b.Grow(len(s) + len(s)/min(first.width, rest.width))
+
+	start := true
 	for line := range strings.SplitSeq(s, "\n") {
-		if !first {
+		if !start {
 			w.newline()
 		}
 
-		first = false
+		start = false
 
 		w.line(r.scan(line))
 	}
 
-	w.lw.endLine()
+	w.endLine()
 
 	return w.b.String()
 }
@@ -65,7 +114,8 @@ func (r Ruler) Wrap(s string, width int, sp Spaces) string {
 // wrapper holds the state of one Wrap call. It reads a line word by word and
 // keeps no more of it than the tokens of one short word.
 type wrapper struct {
-	width    int
+	margin          // of the line that is being written
+	rest     margin // of the lines after it
 	collapse bool
 	b        strings.Builder
 	lw       lineWriter
@@ -293,8 +343,8 @@ func (w *wrapper) place(space, word span) {
 			sw = 0
 		}
 
-	case ww > w.width && w.col+sw < w.width:
-		// A word too long for any line starts on this one.
+	case ww > w.rest.width && w.col+sw < w.width:
+		// A word too long for the next line starts on this one.
 	default:
 		// Escape sequences in the dropped spaces apply to what follows, so
 		// they go to the new line.
@@ -436,8 +486,20 @@ func (w *wrapper) token(t token) {
 	w.col += t.width
 }
 
+// newline ends the line and starts the next one.
 func (w *wrapper) newline() {
-	w.lw.endLine()
+	w.endLine()
 	w.b.WriteByte('\n')
 	w.col = 0
+}
+
+// endLine ends the line. The lines after the first one share a margin.
+func (w *wrapper) endLine() {
+	if !w.lw.begun {
+		w.b.WriteString(w.blank)
+	}
+
+	w.lw.endLine()
+	w.margin = w.rest
+	w.lw.prefix, w.lw.tail = w.rest.prefix, w.rest.tail
 }
