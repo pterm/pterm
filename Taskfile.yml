@@ -94,8 +94,3 @@ tasks:
       - mv "{{.BIN_DIR}}/golangci-lint{{exeExt}}" "{{.GOLANGCI_LINT}}"
     env:
       GOBIN: "{{.BIN_DIR}}"
-
-  unittestcount:
-    desc: Update the README unit test count badge
-    cmds:
-      - scripts/update-unittestcount.sh
