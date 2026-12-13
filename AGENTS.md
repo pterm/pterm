@@ -76,4 +76,12 @@ Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`),
 
 ## Skills
 
-Internal skills for working on this repo live in `.agents/skills/`; `.claude/skills` is a symlink to it. Each carries `metadata.internal: true`, so `npx skills add pterm/pterm` does not offer it to users. Load `go-style` before writing or reviewing Go code. Write new internal skills with the `create-skill` skill.
+Internal skills for working on this repo live in `.agents/skills/`; `.claude/skills` is a symlink to it. Each carries `metadata.internal: true`, so `npx skills add pterm/pterm` does not offer it to users. Write new internal skills with the `create-skill` skill.
+
+- `go-style`: before writing or reviewing any Go code, tests and examples included.
+- `add-printer`: when adding a printer or component type, or reviewing one.
+- `change-printer-look`: when changing what a printer prints (colors, glyphs, spacing, wording, layout) or when golden files change.
+- `writing-examples`: when writing a program under `_examples/` or a godoc `Example`.
+- `internal-tests`: when writing, fixing or reviewing a test, a golden file or a fuzz target.
+
+Public skills for programs that use PTerm live in `skills/`, named with the `pterm` prefix. `task skills` checks the frontmatter of both kinds and compiles every Go block in `skills/`.
