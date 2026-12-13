@@ -40,13 +40,29 @@ func contractViewers() map[string]stringViewer {
 		"table/options": NewTable(rows).WithHeader(true).WithStripes(true).
 			WithColumnShrink(4, ShrinkStart).WithColumnOptional(2, true).WithColumnMaxWidth(0, 8),
 		"table/width": NewTable(rows).WithHeader(true).WithWidth(30),
+		"stack": NewStack("The file moved to the shared config in the last release.", styled, NewTable(rows).WithHeader(true)).
+			WithGap(1),
+		"stack/align": NewStack("日本語のサービス", NewBox(styled)).WithAlign(AlignCenter).WithEachLine(true),
+		"stack/width": NewStack(NewTable(rows).WithHeader(true)).WithAlign(AlignRight).WithWidth(30),
+		"box":         NewBox(NewTable(rows).WithHeader(true), styled).WithTitle("Services in 日本語").WithFooter(styled),
+		"box/options": NewBox("The file moved to the shared config in the last release.").WithBorder(BorderDouble).
+			WithTone(ToneSuccess).WithPadding(1, 3).WithExpand(true).WithTitleAlign(AlignCenter).WithTitle("Moved"),
+		"box/none":  NewBox(styled, "日本語のサービス").WithBorder(BorderNone).WithTitle("Plain").WithFooter("end"),
+		"box/width": NewBox(NewTable(rows)).WithWidth(30),
+		"columns": NewColumns(NewBox(NewTable(rows).WithHeader(true)), styled,
+			"The file moved to the shared config in the last release."),
+		"columns/equal":  NewColumns(NewBox("a").WithExpand(true), NewBox("日本語のサービス")).WithEqualWidth(true),
+		"columns/widths": NewColumns(NewTable(rows), styled, "line one\nline two").WithWidths(24, 0, 12).WithGap(2),
+		"columns/width":  NewColumns(NewTable(rows), NewBox(styled)).WithWidth(30),
 	}
 }
 
 // zeroViewers returns the zero value of every static printer.
 func zeroViewers() map[string]stringViewer {
 	return map[string]stringViewer{
-		"Table": Table{},
+		"Table":   Table{},
+		"Stack":   Stack{},
+		"Columns": Columns{},
 	}
 }
 
@@ -54,7 +70,7 @@ func TestViewerContract(t *testing.T) {
 	for name, v := range contractViewers() {
 		t.Run(name, func(t *testing.T) {
 			for _, variant := range vttest.Variants() {
-				for _, width := range []int{variant.Width, 20, 7, 1} {
+				for _, width := range []int{variant.Width, 40, 20, 13, 7, 3, 1} {
 					out := variantOutput(io.Discard, variant).WithWidth(width)
 					got := v.View(out.Canvas())
 
@@ -70,6 +86,8 @@ func TestViewerContract(t *testing.T) {
 
 					if variant.Colors == vttest.NoColor {
 						vttest.NoEscapes(t, got)
+					} else {
+						wellFormed(t, got)
 					}
 				}
 			}
