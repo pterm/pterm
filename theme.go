@@ -505,6 +505,11 @@ type blockSet struct {
 	// and the end of a column that hangs below the zero line.
 	upper string
 
+	// top and bottom are the upper and the lower half of a cell in a big
+	// letter. ASCII has no half cells, so it draws the marks that sit high
+	// and low in a cell.
+	top, bottom string
+
 	// ramp holds the eight heights of a sparkline and the tops of columns,
 	// lowest first.
 	ramp [8]string
@@ -527,6 +532,7 @@ type blockSet struct {
 var blockSets = [2]blockSet{
 	{
 		fill: "▄", track: "▁", full: "█", upper: "▀",
+		top: "▀", bottom: "▄",
 		ramp:    [8]string{"▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"},
 		heights: [5]string{"▁", "▂", "▄", "▆", "█"},
 		shades:  [4]string{"█", "▓", "▒", "░"},
@@ -534,6 +540,7 @@ var blockSets = [2]blockSet{
 	},
 	{
 		fill: "=", track: "-", full: "#", upper: "#",
+		top: "'", bottom: ".",
 		ramp:    [8]string{"_", ".", ":", "-", "=", "+", "*", "#"},
 		heights: [5]string{".", ":", "=", "*", "#"},
 		shades:  [4]string{"=", "#", "+", ":"},

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"unicode"
+	"unicode/utf8"
 
 	"atomicgo.dev/color"
 	"github.com/pterm/pterm/internal/vttest"
@@ -18,7 +19,7 @@ func TestBigTextSnapshots(t *testing.T) {
 }
 
 func TestBigTextLayout(t *testing.T) {
-	hi := "██      ██  ██\n██      ██  ██\n██████████  ██\n██      ██  ██\n██      ██  ██"
+	hi := "██   ██  ██\n██   ██  ██\n███████  ██\n██   ██  ██\n██   ██  ██"
 
 	tests := []struct {
 		name  string
@@ -27,7 +28,7 @@ func TestBigTextLayout(t *testing.T) {
 		want  string
 	}{
 		{"zero big text", BigText{}, 0, ""},
-		{"letters two columns per pixel, two apart", NewBigText("HI"), 0, hi},
+		{"letters two columns apart", NewBigText("HI"), 0, hi},
 		{"lower case prints as upper case", NewBigText("hi"), 0, hi},
 		{"unknown characters are left out", NewBigText("H~I€"), 0, hi},
 		{"wide characters are left out", NewBigText("H日本I"), 0, hi},
@@ -62,9 +63,15 @@ func TestBigTextLayout(t *testing.T) {
 		})
 	}
 
+	// ASCII draws a block as # and its halves as the marks that sit high
+	// and low in a cell.
 	ascii := pinned(io.Discard).WithGlyphs(GlyphsASCII()).Canvas()
-	if got, want := NewBigText("I").View(ascii), "##\n##\n##\n##\n##"; got != want {
-		t.Errorf("a letter in ASCII = %q; want %q", got, want)
+	if got, want := NewBigText("I,").View(ascii), "##\n##\n##\n##\n##  .#"; got != want {
+		t.Errorf("letters in ASCII = %q; want %q", got, want)
+	}
+
+	if got, want := NewBigText("Z").View(ascii), "#######\n    .#'\n  .#'\n.#'\n#######"; got != want {
+		t.Errorf("a letter with both halves in ASCII = %q; want %q", got, want)
 	}
 }
 
@@ -73,8 +80,8 @@ func TestBigTextLayout(t *testing.T) {
 func TestBigFont(t *testing.T) {
 	for r, glyph := range bigFont {
 		for _, row := range glyph {
-			if len(row) != len(glyph[0]) || strings.Trim(row, "#.") != "" {
-				t.Errorf("letter %q has a row %q; want rows of # and . as wide as its first", r, row)
+			if utf8.RuneCountInString(row) != utf8.RuneCountInString(glyph[0]) || strings.Trim(row, "█▀▄ ") != "" {
+				t.Errorf("letter %q has a row %q; want rows of █, ▀, ▄ and spaces as wide as its first", r, row)
 			}
 		}
 
@@ -95,9 +102,9 @@ func TestBigTextColors(t *testing.T) {
 	truecolor := out.WithColorLevel(color.LevelTrueColor).Canvas()
 	sixteen := out.WithColorLevel(color.Level16).Canvas()
 
-	pixel := "██"
+	stroke := "██"
 
-	if got, want := NewBigText("I").View(truecolor), truecolor.Sprint(TonePrimary, pixel); !strings.HasPrefix(got, want) {
+	if got, want := NewBigText("I").View(truecolor), truecolor.Sprint(TonePrimary, stroke); !strings.HasPrefix(got, want) {
 		t.Errorf("a letter = %q; want it in the primary tone, %q", got, want)
 	}
 
@@ -105,21 +112,21 @@ func TestBigTextColors(t *testing.T) {
 	styled := truecolor.Sprint(ToneAccent, "I") + "I"
 
 	got := NewBigText(styled).View(truecolor)
-	if want := truecolor.Sprint(ToneAccent, "x")[:len(truecolor.Sprint(ToneAccent, "x"))-len("x\x1b[39m")] + pixel; !strings.HasPrefix(got, want) {
+	if want := truecolor.Sprint(ToneAccent, "x")[:len(truecolor.Sprint(ToneAccent, "x"))-len("x\x1b[39m")] + stroke; !strings.HasPrefix(got, want) {
 		t.Errorf("a styled letter = %q; want it in its style, %q", got, want)
 	}
 
-	if want := truecolor.Sprint(TonePrimary, pixel); !strings.Contains(got, want) {
+	if want := truecolor.Sprint(TonePrimary, stroke); !strings.Contains(got, want) {
 		t.Errorf("the letter after a styled one = %q; want it in the primary tone, %q", got, want)
 	}
 
 	// A gradient runs from the left edge to the right.
 	row, _, _ := strings.Cut(NewBigText("II").WithGradient(ToneSuccess, ToneDanger).View(truecolor), "\n")
-	if want := truecolor.Sprint(FixedTone(truecolor.toneColor(ToneSuccess)), "██  "); !strings.HasPrefix(row, want) {
+	if want := truecolor.Sprint(FixedTone(truecolor.toneColor(ToneSuccess)), "█"); !strings.HasPrefix(row, want) {
 		t.Errorf("the left edge of a gradient = %q; want the first stop, %q", row, want)
 	}
 
-	if want := truecolor.Sprint(FixedTone(truecolor.toneColor(ToneDanger)), "██"); !strings.HasSuffix(row, want) {
+	if want := truecolor.Sprint(FixedTone(truecolor.toneColor(ToneDanger)), "█"); !strings.HasSuffix(row, want) {
 		t.Errorf("the right edge of a gradient = %q; want the last stop, %q", row, want)
 	}
 
@@ -206,14 +213,14 @@ func TestBigTextStyledLetters(t *testing.T) {
 	}
 
 	// A background shows in the gaps between letters of its style, and a
-	// row without a pixel of a letter writes no style for it.
+	// row without a cell of a letter writes no style for it.
 	bg := "\x1b[41m"
 	if got, want := NewBigText(bg+"I I\x1b[0m").View(c), strings.Repeat(bg+"██        ██\x1b[0m\n", 5); got+"\n" != want {
 		t.Errorf("a background over three letters:\n%q\nwant:\n%q", got, want)
 	}
 
 	if got, want := NewBigText("\x1b[4mI\x1b[0m.").View(c), strings.Repeat("\x1b[4m██\x1b[0m\n", 4)+"\x1b[4m██\x1b[0m  "+c.Sprint(TonePrimary, "██"); got != want {
-		t.Errorf("a letter without a pixel on a row:\n%q\nwant:\n%q", got, want)
+		t.Errorf("a letter without a cell on a row:\n%q\nwant:\n%q", got, want)
 	}
 }
 
