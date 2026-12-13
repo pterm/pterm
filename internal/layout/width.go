@@ -192,11 +192,11 @@ func Strip(s string) string {
 
 // Sanitize makes untrusted text safe to lay out. It expands tabs to spaces up
 // to the next multiple of tabWidth (8 when tabWidth is below 1), removes
-// carriage returns and all other C0 and C1 controls except '\n', removes
-// escape sequences other than SGR and OSC 8 hyperlinks (and hyperlinks whose
-// URI is not valid UTF-8), and replaces every
-// byte that is not valid UTF-8 with U+FFFD. Use [Ruler.SanitizeLine] where
-// the text must stay on one line.
+// carriage returns and all other C0 and C1 controls except '\n', and replaces
+// every byte that is not valid UTF-8 with U+FFFD. Of the escape sequences it
+// keeps SGR and OSC 8 hyperlinks, and removes a hyperlink whose parameters or
+// URI hold a control character or bytes that are not valid UTF-8. Use
+// [Ruler.SanitizeLine] where the text must stay on one line.
 func (r Ruler) Sanitize(s string, tabWidth int) string {
 	if tabWidth < 1 {
 		tabWidth = 8
@@ -232,8 +232,7 @@ func (r Ruler) sanitizeLine(b *strings.Builder, line string, tabWidth int) {
 	for t, ok := sc.next(); ok; t, ok = sc.next() {
 		switch {
 		case t.esc:
-			var st style
-			if st.apply(t.s) != seqOther && utf8.ValidString(t.s) {
+			if safeStyle(t.s) {
 				b.WriteString(t.s)
 			}
 
@@ -261,5 +260,37 @@ const replacement = "\uFFFD"
 func isControl(g string) bool {
 	c, _ := utf8.DecodeRuneInString(g)
 
+	return controlRune(c)
+}
+
+// controlRune reports whether c is a C0 or C1 control or DEL.
+func controlRune(c rune) bool {
 	return c < 0x20 || (c >= 0x7f && c < 0xa0)
+}
+
+// safeStyle reports whether seq is a sequence that sanitized text keeps: an
+// SGR sequence, or an OSC 8 hyperlink that is valid UTF-8 and holds no
+// control character. A terminal that reads C1 controls ends the hyperlink at
+// U+009C and prints the rest of its URI as text.
+func safeStyle(seq string) bool {
+	if _, ok := sgrParams(seq); ok {
+		return true
+	}
+
+	if _, ok := hyperlinkURI(seq); !ok {
+		return false
+	}
+
+	body := strings.TrimSuffix(strings.TrimSuffix(seq[2:], "\a"), "\x1b\\")
+	if !utf8.ValidString(body) {
+		return false
+	}
+
+	for _, c := range body {
+		if controlRune(c) {
+			return false
+		}
+	}
+
+	return true
 }
