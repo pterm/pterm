@@ -3,67 +3,6 @@ package pterm
 
 import "io"
 
-// A Header is the banner at the top of a program's output: an optional
-// badge with the program name, the title in bold, a description and a rule
-// across the width.
-//
-//	 ACME   deploy  Roll out a service to a cluster
-//	────────────────────────────────────────────────
-//
-// A header prints one blank line after its rule. It is meant for the top
-// of the output, not for the inside of a [Flow].
-//
-// The zero Header has no title and prints the rule alone.
-type Header struct {
-	title string
-}
-
-// NewHeader returns a header with the given title. Options add the badge
-// in front of it and the description behind it.
-//
-//	pterm.NewHeader("deploy").WithBadge("ACME").WithDescription("Roll out a service").Render()
-func NewHeader(title string) Header {
-	return Header{title: title}
-}
-
-// WithBadge returns a copy of the header with a badge in front of the
-// title, usually the name of the program.
-func (h Header) WithBadge(label string) Header {
-	return h
-}
-
-// WithDescription returns a copy of the header that says in one sentence
-// what the program or command does, in [ToneMuted] behind the title. A
-// description that does not fit on the line moves to lines of its own
-// below the title.
-func (h Header) WithDescription(description string) Header {
-	return h
-}
-
-// WithTone returns a copy of the header whose badge and title use tone. The
-// default is [TonePrimary].
-func (h Header) WithTone(tone Tone) Header {
-	return h
-}
-
-// Render prints the header on the default output. See "Printing" in the package doc.
-func (h Header) Render() {}
-
-// String returns what Render would print. See "Printing" in the package doc.
-func (h Header) String() string {
-	return ""
-}
-
-// View returns the header laid out for c. It makes Header a [Viewer].
-func (h Header) View(c Canvas) string {
-	return ""
-}
-
-// WriteTo writes the header to w. See "Printing" in the package doc.
-func (h Header) WriteTo(w io.Writer) (int64, error) {
-	return 0, nil
-}
-
 // A Section is a heading, the title of a part of the output, with its
 // content under it, two columns in:
 //

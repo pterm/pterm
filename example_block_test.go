@@ -12,6 +12,10 @@ func ExampleHeader() {
 		WithBadge("ACME").
 		WithDescription("Roll out a service to a cluster").
 		Render()
+
+	// Output:
+	// ACME  deploy  Roll out a service to a cluster
+	// ────────────────────────────────────────────────────────────────────────────────
 }
 
 func ExampleSection() {
