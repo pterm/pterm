@@ -1,7 +1,13 @@
 //nolint:revive // stub bodies leave their parameters unused; remove with the implementation
 package pterm
 
-import "io"
+import (
+	"fmt"
+	"io"
+	"reflect"
+
+	"github.com/pterm/pterm/internal/layout"
+)
 
 // An Alignment is a horizontal position: left, center or right.
 //
@@ -23,7 +29,16 @@ const (
 // String returns the name of the constant in lower case, such as "center",
 // and a text like Alignment(42) for a value that is none of them.
 func (a Alignment) String() string {
-	return ""
+	switch a {
+	case AlignLeft:
+		return "left"
+	case AlignCenter:
+		return "center"
+	case AlignRight:
+		return "right"
+	}
+
+	return fmt.Sprintf("Alignment(%d)", int(a))
 }
 
 // A Border is the line style of a frame.
@@ -55,6 +70,74 @@ const (
 // and a text like Border(42) for a value that is none of them.
 func (b Border) String() string {
 	return ""
+}
+
+// block returns the content operand v laid out for c: the lines it takes in
+// a container, none of them wider than c.Width().
+//
+// A [Viewer] renders itself for c, and a line it makes too wide is cut with
+// an ellipsis, so the frame around it stays whole. Any other value is
+// formatted like [fmt.Sprint], cleaned as caller text, and wrapped at word
+// boundaries where it is too wide. A value of this package that cannot be
+// content, such as a spinner, shows as a text that says so, and a nil
+// pointer as <nil>.
+func block(c Canvas, v any) string {
+	width := c.Width()
+
+	if viewer, ok := viewerOf(v); ok {
+		return clip(c, c.Truncate(viewer.View(c), width), width)
+	}
+
+	text, ok := notContent(v)
+	if ok {
+		text = "%!v(" + text + " is not a Viewer)"
+	} else {
+		text = c.clean(fmt.Sprint(v))
+	}
+
+	if width > 0 && c.Cells(text) > width {
+		text = c.lk().laid(c.lk().ruler.Wrap(text, width, layout.KeepSpaces))
+	}
+
+	return clip(c, text, width)
+}
+
+// viewerOf returns v as a [Viewer]. A nil pointer is none: a View method
+// with a value receiver panics on it, so it is formatted as fmt formats it,
+// as <nil>. Every path that renders a content operand asks here.
+func viewerOf(v any) (Viewer, bool) {
+	if isNilPointer(v) {
+		return nil, false
+	}
+
+	viewer, ok := v.(Viewer)
+
+	return viewer, ok
+}
+
+// isNilPointer reports whether v is a nil pointer, on which a method with a
+// value receiver would panic.
+func isNilPointer(v any) bool {
+	rv := reflect.ValueOf(v)
+
+	return rv.Kind() == reflect.Pointer && rv.IsNil()
+}
+
+// blankAfter reports whether the automatic rule of "Blank lines" in the
+// package documentation puts a blank line between the operands prev and
+// next: in front of a [Section] and behind a [Header].
+func blankAfter(prev, next any) bool {
+	switch next.(type) {
+	case Section, *Section:
+		return true
+	}
+
+	switch prev.(type) {
+	case Header, *Header:
+		return true
+	}
+
+	return false
 }
 
 // A Box frames content that must stand apart: a panel with a border.
@@ -233,91 +316,5 @@ func (cs Columns) View(c Canvas) string {
 
 // WriteTo writes the columns to w. See "Printing" in the package doc.
 func (cs Columns) WriteTo(w io.Writer) (int64, error) {
-	return 0, nil
-}
-
-// A Stack places content one below the other: a vertical layout, a group.
-// It also positions that content at the left, the center or the right of
-// the width.
-//
-// Use it to make one unit of several printers: as one cell of [Columns],
-// as a value to return from a function, or to write several printers to a
-// file in one call. A [Section] is a stack with a heading and a [Box] one
-// with a frame.
-//
-// The zero Stack is empty and prints nothing.
-type Stack struct {
-	content []any
-}
-
-// NewStack returns content stacked from top to bottom, at the left edge.
-//
-//	report := pterm.NewStack(
-//		pterm.NewKeyValue(facts),
-//		pterm.NewTable(rows).WithHeader(true),
-//	).WithGap(1)
-//	report.Render()
-//
-// The operands are content operands: strings and Viewers, and any other
-// value formatted like [fmt.Sprint] does. Each operand starts on a new
-// line. Blank lines between them follow "Blank lines" in the package
-// documentation; [Stack.WithGap] sets a fixed number. Center or
-// right-align the content with [Stack.WithAlign].
-func NewStack(content ...any) Stack {
-	return Stack{content: content}
-}
-
-// WithGap returns a copy of the stack with gap blank lines between every
-// two operands, in place of the automatic ones. The default is the
-// automatic rule: none, except in front of a [Section].
-func (s Stack) WithGap(gap int) Stack {
-	return s
-}
-
-// WithAlign returns a copy of the stack that places its content at the
-// left, the center or the right of the width. The default is [AlignLeft].
-// The content keeps its shape and moves as one block, see
-// [Stack.WithEachLine]. On an output of unknown width nothing moves.
-//
-//	pterm.NewStack(logo, "v1.4.2").WithAlign(pterm.AlignCenter).Render()
-func (s Stack) WithAlign(alignment Alignment) Stack {
-	return s
-}
-
-// WithEachLine returns a copy that aligns every line by itself when on is
-// true, which gives centered text a ragged left edge. The default is false:
-// the content moves as one block.
-func (s Stack) WithEachLine(on bool) Stack {
-	return s
-}
-
-// WithWidth returns a copy of the stack that fits into, and aligns within,
-// columns terminal columns instead of the width it is given. It holds
-// where that width is unknown, which makes a stack the way to write
-// anything into a file at a fixed width:
-//
-//	_, err := pterm.NewStack(report).WithWidth(80).WriteTo(file)
-//
-// It never makes the stack wider than a known width. The default is 0,
-// the width it is given.
-func (s Stack) WithWidth(columns int) Stack {
-	return s
-}
-
-// Render prints the stack on the default output. See "Printing" in the package doc.
-func (s Stack) Render() {}
-
-// String returns what Render would print. See "Printing" in the package doc.
-func (s Stack) String() string {
-	return ""
-}
-
-// View returns the stack laid out for c. It makes Stack a [Viewer].
-func (s Stack) View(c Canvas) string {
-	return ""
-}
-
-// WriteTo writes the stack to w. See "Printing" in the package doc.
-func (s Stack) WriteTo(w io.Writer) (int64, error) {
 	return 0, nil
 }

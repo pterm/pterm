@@ -40,11 +40,17 @@ func ExampleColumns_widths() {
 func ExampleStack() {
 	// Several printers as one value, one blank line apart.
 	report := pterm.NewStack(
-		pterm.NewKeyValue([]pterm.Pair{{Key: "Service", Value: "api"}}),
+		pterm.Success.Sprint("Deployed api 1.4.2"),
 		pterm.NewTable([][]string{{"Replica", "State"}, {"api-1", "ready"}}).WithHeader(true),
 	).WithGap(1)
 
 	report.Render()
+	// Output:
+	// ✓ Deployed api 1.4.2
+	//
+	// REPLICA   STATE
+	// ───────────────
+	// api-1     ready
 }
 
 func ExampleStack_WithAlign() {
