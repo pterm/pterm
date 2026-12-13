@@ -4,6 +4,10 @@ import "github.com/pterm/pterm"
 
 func ExampleBox() {
 	pterm.NewBox("3 files changed, 1 skipped").WithTitle("Result").Render()
+	// Output:
+	// ╭─ Result ───────────────────╮
+	// │ 3 files changed, 1 skipped │
+	// ╰────────────────────────────╯
 }
 
 func ExampleBox_table() {
@@ -19,6 +23,28 @@ func ExampleBox_table() {
 		WithTitle("Services").
 		WithPadding(1, 2).
 		Render()
+	// Output:
+	// ╭─ Services ───────────╮
+	// │                      │
+	// │  SERVICE   STATE     │
+	// │  ──────────────────  │
+	// │  api       ready     │
+	// │  worker    starting  │
+	// │                      │
+	// ╰──────────────────────╯
+}
+
+func ExampleBox_WithFooter() {
+	// Title and footer sit in the edges; WithTitleAlign moves both.
+	pterm.NewBox("Rolled out to 5 of 5 replicas").
+		WithTitle("api 1.4.2").
+		WithFooter("2m 9s").
+		WithTitleAlign(pterm.AlignRight).
+		Render()
+	// Output:
+	// ╭─────────────────── api 1.4.2 ─╮
+	// │ Rolled out to 5 of 5 replicas │
+	// ╰─────────────────────── 2m 9s ─╯
 }
 
 func ExampleColumns() {
@@ -54,9 +80,20 @@ func ExampleStack() {
 }
 
 func ExampleStack_WithAlign() {
-	// Center a block. WithEachLine centers every line by itself.
-	pterm.NewStack(
-		pterm.NewBigText("PTerm"),
+	// Center a block in a box of 40 columns. WithEachLine centers every
+	// line by itself.
+	logo := "█▀█ ▀█▀ █▀▀ █▀█ █▀▄▀█\n█▀▀  █  ██▄ █▀▄ █ ▀ █"
+
+	banner := pterm.NewStack(
+		logo,
 		pterm.Muted("pretty terminal output"),
-	).WithAlign(pterm.AlignCenter).WithEachLine(true).Render()
+	).WithAlign(pterm.AlignCenter).WithEachLine(true)
+
+	pterm.NewBox(banner).WithExpand(true).WithWidth(40).Render()
+	// Output:
+	// ╭──────────────────────────────────────╮
+	// │        █▀█ ▀█▀ █▀▀ █▀█ █▀▄▀█         │
+	// │        █▀▀  █  ██▄ █▀▄ █ ▀ █         │
+	// │        pretty terminal output        │
+	// ╰──────────────────────────────────────╯
 }

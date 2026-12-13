@@ -69,7 +69,20 @@ const (
 // String returns the name of the constant in lower case, such as "rounded",
 // and a text like Border(42) for a value that is none of them.
 func (b Border) String() string {
-	return ""
+	switch b {
+	case BorderNone:
+		return "none"
+	case BorderRounded:
+		return "rounded"
+	case BorderSquare:
+		return "square"
+	case BorderHeavy:
+		return "heavy"
+	case BorderDouble:
+		return "double"
+	}
+
+	return fmt.Sprintf("Border(%d)", int(b))
 }
 
 // block returns the content operand v laid out for c: the lines it takes in
@@ -138,106 +151,6 @@ func blankAfter(prev, next any) bool {
 	}
 
 	return false
-}
-
-// A Box frames content that must stand apart: a panel with a border.
-// Frames are loud: for plain facts a [KeyValue] list or a [Callout] is
-// usually the better choice.
-//
-//	╭─ Release 1.4.2 ───────────╮
-//	│ 5 of 5 replicas healthy   │
-//	╰───────────────────────────╯
-//
-// A box is as wide as its content and at most as wide as the output. The
-// content gets the width that is left inside the frame, so a table or a
-// paragraph in a box wraps to fit.
-//
-// The zero Box is an empty frame.
-type Box struct {
-	content []any
-}
-
-// NewBox returns a box around content, with a [BorderRounded] frame in
-// [ToneBorder] and one column of padding left and right.
-//
-//	pterm.NewBox("5 of 5 replicas healthy").WithTitle("Release 1.4.2").Render()
-//
-// The operands are content operands: strings and Viewers, and any other
-// value formatted like [fmt.Sprint] does. Each operand starts on a new
-// line. Options give the box a title and a footer in its edges.
-func NewBox(content ...any) Box {
-	return Box{content: content}
-}
-
-// WithTitle returns a copy of the box with title set into its top edge, in
-// bold.
-func (b Box) WithTitle(title string) Box {
-	return b
-}
-
-// WithTitleAlign returns a copy of the box that places the title and the
-// footer at the left, the center or the right of their edge. The default is
-// [AlignLeft].
-func (b Box) WithTitleAlign(alignment Alignment) Box {
-	return b
-}
-
-// WithFooter returns a copy of the box with footer set into its bottom
-// edge.
-func (b Box) WithFooter(footer string) Box {
-	return b
-}
-
-// WithBorder returns a copy of the box framed in the given border style.
-// With [BorderNone] only the padding remains.
-func (b Box) WithBorder(border Border) Box {
-	return b
-}
-
-// WithTone returns a copy of the box whose frame is drawn in tone. The
-// default is [ToneBorder]. The title stays bold default text and the
-// content keeps its own colors.
-func (b Box) WithTone(tone Tone) Box {
-	return b
-}
-
-// WithPadding returns a copy of the box with vertical blank rows above and
-// below the content and horizontal blank columns left and right of it. The
-// default is 0 rows and the theme's [SpacePadding], 1 column.
-func (b Box) WithPadding(vertical, horizontal int) Box {
-	return b
-}
-
-// WithExpand returns a copy of the box that fills the width it is given
-// when on is true: the width of the output, or its cell in [Columns]. The
-// default is false: the box is as wide as its content.
-func (b Box) WithExpand(on bool) Box {
-	return b
-}
-
-// WithWidth returns a copy of the box that fits into columns terminal
-// columns, frame included, instead of the width it is given. The default
-// is 0, the width it is given.
-func (b Box) WithWidth(columns int) Box {
-	return b
-}
-
-// Render prints the box on the default output. See "Printing" in the package doc.
-func (b Box) Render() {}
-
-// String returns what Render would print. See "Printing" in the package doc.
-func (b Box) String() string {
-	return ""
-}
-
-// View returns the box laid out for c. It makes Box a [Viewer].
-func (b Box) View(c Canvas) string {
-	return ""
-}
-
-// WriteTo writes the box to w. See "Printing" in the package doc.
-func (b Box) WriteTo(w io.Writer) (int64, error) {
-	return 0, nil
 }
 
 // Columns places content side by side, top aligned and four columns apart:
