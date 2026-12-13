@@ -82,6 +82,10 @@ type liveLine struct {
 	frame int
 	ended bool
 
+	// finished is closed when the ending has left its final line and
+	// released the region. finish makes it when it sets ended.
+	finished chan struct{}
+
 	// detach stops the watch of the context the line was started with.
 	detach func() bool
 }
@@ -414,18 +418,28 @@ func (l *liveLine) log(line string) {
 
 // finish ends the line the way end says and leaves its final line, or
 // nothing. a are the operands of the final method, which replace the text.
-// Only the first call does anything. It returns when the animation
-// goroutine has exited.
+//
+// Only the first call ends the line. Every call returns only after the
+// final line is written, the region is released and the animation
+// goroutine has exited, whoever started the ending: a verb of the handle,
+// the watcher of the context or the interrupt path. A later call waits for
+// the first one. finish holds no lock of its own while it calls into the
+// screen, which runs the interrupt callbacks without its lock, so a call
+// from there and one from another goroutine cannot block each other.
 func (l *liveLine) finish(end ending, a []any) {
 	l.mu.Lock()
 
 	if l.ended {
+		finished := l.finished
 		l.mu.Unlock()
+
+		<-finished
 
 		return
 	}
 
 	l.ended = true
+	l.finished = make(chan struct{})
 
 	if l.partial != "" {
 		l.log(l.partial)
@@ -463,6 +477,7 @@ func (l *liveLine) finish(end ending, a []any) {
 	<-l.gone
 
 	l.t.shared.live.Add(-1)
+	close(l.finished)
 }
 
 // final returns the line that the ending leaves and the log lines that stay

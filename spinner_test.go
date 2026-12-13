@@ -289,6 +289,62 @@ func TestSpinnerContext(t *testing.T) {
 
 // A signal ends the spinner with the interrupted line. The screen runs the
 // callback of the region and closes what is left.
+// gateWriter holds back the write that contains gate until release is
+// closed, and says on entered that a write is waiting.
+type gateWriter struct {
+	buf     bytes.Buffer
+	gate    string
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (w *gateWriter) Write(p []byte) (int, error) {
+	if bytes.Contains(p, []byte(w.gate)) {
+		close(w.entered)
+		<-w.release
+	}
+
+	return w.buf.Write(p)
+}
+
+// An ending that a goroutine of the spinner started is out before a verb of
+// the handle returns: whoever comes second waits for the final line.
+func TestSpinnerEndingWaits(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := &gateWriter{gate: "canceled", entered: make(chan struct{}), release: make(chan struct{})}
+		ctx, cancel := context.WithCancel(t.Context())
+
+		s := NewSpinner("Waiting for the database").WithOutput(pinned(w)).StartContext(ctx)
+
+		// The watcher of the context ends the line and is held in the
+		// write of its final line.
+		cancel()
+		<-w.entered
+
+		stopped := make(chan struct{})
+
+		go func() {
+			s.Stop()
+			close(stopped)
+		}()
+
+		synctest.Wait()
+
+		select {
+		case <-stopped:
+			t.Error("Stop returned while the final line of the context was still being written")
+		default:
+		}
+
+		close(w.release)
+		<-stopped
+
+		if got, want := w.buf.String(), "○ Waiting for the database\n▲ Waiting for the database  canceled\n"; got != want {
+			t.Errorf("output = %q; want %q", got, want)
+		}
+	})
+}
+
 func TestSpinnerInterrupted(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		out, vt := liveOutput(t, 60, 6)
