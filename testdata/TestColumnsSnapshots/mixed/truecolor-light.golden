@@ -1,4 +1,4 @@
-␛[1m␛[38;2;5;121;24m✓␛[22;39m api␛[0m          ␛[38;2;99;102;107mNAME␛[39m␛[0m        ␛[38;2;99;102;107mREPLICAS␛[39m␛[0m    ␛[38;2;99;102;107mRollouts stop at the first failed health␛[0m
+␛[1m␛[38;2;5;121;24m✓␛[22;39m api␛[0m          ␛[38;2;99;102;107mNAME        REPLICAS␛[39m␛[0m    ␛[38;2;99;102;107mRollouts stop at the first failed health␛[0m
 ␛[1m␛[38;2;5;121;24m✓␛[22;39m worker␛[0m       ␛[38;2;183;185;187m────────────────────␛[39m␛[0m    ␛[38;2;99;102;107mcheck, so a broken image never reaches␛[0m
 ␛[1m␛[38;2;146;96;11m▲␛[22;39m scheduler␛[0m    api                5    ␛[38;2;99;102;107mevery replica.␛[39m␛[0m
                worker             3

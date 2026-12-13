@@ -1,4 +1,4 @@
-␛[2mKIND␛[22m␛[0m   ␛[2mTARGET␛[22m␛[0m                       ␛[2mSIZE␛[22m␛[0m   ␛[2mWHY␛[22m␛[0m
+␛[2mKIND   TARGET                       SIZE   WHY␛[22m
 ␛[2m─────────────────────────────────────────────────────────────────────────␛[22m
 link   ~/.config/acme/profiles/   1.2 kB   The file moved to the shared
        production/settings.json            config in the last release.

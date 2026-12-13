@@ -722,8 +722,6 @@ func (d tableDraw) lines(cells [][]string) string {
 
 // row returns the lines of one row: as many as its tallest cell has.
 func (d tableDraw) row(row []string, tone Tone) []string {
-	ruler := d.c.lk().ruler
-
 	var (
 		fitted [][]string
 		height int
@@ -740,37 +738,168 @@ func (d tableDraw) row(row []string, tone Tone) []string {
 	}
 
 	out := make([]string, height)
+	framed := d.frame.v != ""
 
 	for k := range height {
-		parts := make([]string, 0, len(fitted))
+		line := runs{c: d.c}
 		i := 0
+
+		if framed {
+			line.add(ToneBorder, d.frame.v)
+			line.space(1)
+		}
 
 		for j := range row {
 			if !d.shown[j] {
 				continue
 			}
 
-			text := ""
-			if k < len(fitted[i]) {
-				text = d.c.Sprint(tone, fitted[i][k])
+			switch {
+			case i > 0 && framed:
+				line.space(1)
+				line.add(ToneBorder, d.frame.v)
+				line.space(1)
+
+			case i > 0:
+				line.space(d.gap)
 			}
 
-			parts = append(parts, ruler.Pad(text, d.widths[j], d.aligns[j]))
+			text := ""
+			if k < len(fitted[i]) {
+				text = fitted[i][k]
+			}
+
+			d.cell(&line, tone, text, j)
+
 			i++
 		}
 
-		if d.frame.v == "" {
+		if !framed {
 			// The last cell of a line is not padded.
-			out[k] = layout.TrimRight(strings.Join(parts, strings.Repeat(" ", d.gap)))
+			out[k] = layout.TrimRight(line.String())
 
 			continue
 		}
 
-		v := d.c.Sprint(ToneBorder, d.frame.v)
-		out[k] = v + " " + strings.Join(parts, " "+v+" ") + " " + v
+		line.space(1)
+		line.add(ToneBorder, d.frame.v)
+		out[k] = line.String()
 	}
 
 	return out
+}
+
+// cell adds text in tone to line, padded to the width of column j.
+func (d tableDraw) cell(line *runs, tone Tone, text string, j int) {
+	ruler := d.c.lk().ruler
+	width := d.widths[j]
+
+	// Colors of the caller's own need the layout to stay balanced inside the
+	// cell, which closes them with a reset of its own.
+	if strings.IndexByte(text, esc) >= 0 {
+		line.raw(ruler.Pad(d.c.Sprint(tone, text), width, d.aligns[j]))
+
+		return
+	}
+
+	if ruler.Width(text) > width {
+		text = ruler.Pad(text, width, layout.Start)
+	}
+
+	free := width - ruler.Width(text)
+	left := 0
+
+	switch d.aligns[j] {
+	case layout.End:
+		left = free
+	case layout.Center:
+		left = free / 2
+	}
+
+	line.space(left)
+	line.add(tone, text)
+	line.space(free - left)
+}
+
+// runs builds one line of a table from parts in tones, and writes each
+// change of style once: neighbors that look the same share one style, and
+// so do the spaces between them. A table tone only sets the color of the
+// text, which spaces do not show, so a run may span them.
+type runs struct {
+	c     Canvas
+	parts []runPart
+}
+
+// runPart is a part of a line: text in a tone, spaces, or text that comes
+// styled and is written as it is.
+type runPart struct {
+	tone   Tone
+	text   string
+	look   string // the tone on a sample, which tells tones apart that look the same
+	spaces bool
+	raw    bool
+}
+
+// add adds text in tone.
+func (r *runs) add(tone Tone, text string) {
+	r.parts = append(r.parts, runPart{tone: tone, text: text, look: r.c.Sprint(tone, "x")})
+}
+
+// space adds n spaces.
+func (r *runs) space(n int) {
+	if n > 0 {
+		r.parts = append(r.parts, runPart{text: strings.Repeat(" ", n), spaces: true})
+	}
+}
+
+// raw adds styled text as it is.
+func (r *runs) raw(text string) {
+	r.parts = append(r.parts, runPart{text: text, raw: true})
+}
+
+// String returns the line.
+func (r *runs) String() string {
+	var b strings.Builder
+
+	for i := 0; i < len(r.parts); {
+		p := r.parts[i]
+		if p.raw || p.spaces || p.text == "" || p.look == "x" {
+			b.WriteString(p.text)
+
+			i++
+
+			continue
+		}
+
+		// The run ends at the last part in the same look before anything
+		// else that is neither spaces nor empty.
+		end := i
+
+		for j := i + 1; j < len(r.parts); j++ {
+			q := r.parts[j]
+
+			if q.spaces || (!q.raw && q.text == "") {
+				continue
+			}
+
+			if q.raw || q.look != p.look {
+				break
+			}
+
+			end = j
+		}
+
+		var text strings.Builder
+		for _, q := range r.parts[i : end+1] {
+			text.WriteString(q.text)
+		}
+
+		b.WriteString(r.c.Sprint(p.tone, text.String()))
+
+		i = end + 1
+	}
+
+	return b.String()
 }
 
 // fit returns cell made to fit the width of column j: wrapped in a column

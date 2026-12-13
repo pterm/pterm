@@ -410,3 +410,44 @@ func FuzzTable(f *testing.F) {
 		}
 	})
 }
+
+// TestTableHeaderStyles reads the raw bytes of a styled header row: each
+// change of style comes once, without a reset behind a close and without a
+// style that closes only to open again.
+func TestTableHeaderStyles(t *testing.T) {
+	rows := [][]string{{"Name", "Age"}, {"api", "4d"}}
+
+	tests := []struct {
+		name   string
+		level  color.Level
+		border Border
+		want   string
+	}{
+		{"16 colors", color.Level16, BorderNone, "\x1b[2mNAME   AGE\x1b[22m"},
+		{"16 colors with a border", color.Level16, BorderRounded, "\x1b[2m│ NAME │ AGE │\x1b[22m"},
+		{
+			"true color with a border", color.LevelTrueColor, BorderRounded,
+			"\x1b[38;2;91;94;98m│\x1b[39m \x1b[38;2;147;149;154mNAME\x1b[39m \x1b[38;2;91;94;98m│\x1b[39m " +
+				"\x1b[38;2;147;149;154mAGE\x1b[39m \x1b[38;2;91;94;98m│\x1b[39m",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+
+			pinned(&buf).WithColorLevel(tt.level).Println(NewTable(rows).WithHeader(true).WithBorder(tt.border))
+
+			lines := strings.Split(buf.String(), "\n")
+
+			head := lines[0]
+			if tt.border != BorderNone {
+				head = lines[1]
+			}
+
+			if head != tt.want {
+				t.Errorf("header row of %v = %q; want %q", rows[0], head, tt.want)
+			}
+		})
+	}
+}

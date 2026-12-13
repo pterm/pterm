@@ -1,4 +1,4 @@
-␛[38;2;147;149;154mKIND␛[39m␛[0m   ␛[38;2;147;149;154mTARGET␛[39m␛[0m                                               ␛[38;2;147;149;154mSIZE␛[39m␛[0m
+␛[38;2;147;149;154mKIND   TARGET                                               SIZE␛[39m
 ␛[38;2;91;94;98m────────────────────────────────────────────────────────────────␛[39m
 link   ~/.config/acme/profiles/production/settings.json   1.2 kB
 copy   ~/.local/share/acme/cache/index.db                  48 MB

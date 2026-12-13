@@ -1,4 +1,4 @@
-␛[2mKIND␛[22m␛[0m   ␛[2mTARGET␛[22m␛[0m                                               ␛[2mSIZE␛[22m␛[0m
+␛[2mKIND   TARGET                                               SIZE␛[22m
 ␛[2m────────────────────────────────────────────────────────────────␛[22m
 link   ~/.config/acme/profiles/production/settings.json   1.2 kB
 copy   ~/.local/share/acme/cache/index.db                  48 MB
