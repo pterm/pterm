@@ -166,6 +166,14 @@ func TestSanitize(t *testing.T) {
 		{link("https://pterm.sh", "docs"), 8, link("https://pterm.sh", "docs")},
 		{"bad\xffbyte", 8, "bad\uFFFDbyte"},
 		{"lone\x1b", 8, "lone"},
+		{"\x1b]8;id=a;https://pterm.sh\adocs\x1b]8;;\a", 8, "\x1b]8;id=a;https://pterm.sh\adocs\x1b]8;;\a"},
+		{"\x1b]8;;http://x\r\b\x0e\x00evil\x1b\\t", 8, "t"},
+		{"\x1b]8;;http://x\u009cevil\x1b\\t", 8, "t"},
+		{"\x1b]8;id=\x01;http://x\at", 8, "t"},
+		{"\x1b]8;;http://x\x7f\at", 8, "t"},
+		{"\x1b]8;;http://x\tevil\at", 8, "t"},
+		{"\x1b]8;id=\u0085;http://x\at", 8, "t"},
+		{"\x1b]8;;https://pterm.sh/\u00e9\at", 8, "\x1b]8;;https://pterm.sh/\u00e9\at"},
 	}
 
 	for _, tt := range tests {

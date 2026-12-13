@@ -26,6 +26,8 @@ var fuzzSeeds = []string{
 	"\x1b[38;5;0mblack\x1b[48;2;0;0;0m bg\x1b[0;1m bold",
 	link("https://pterm.sh", "a link with words") + " after",
 	"\x1b]8;;https://pterm.sh\aunterminated link",
+	"\x1b]8;;http://x\r\x00evil\x1b\\c0 in link\x1b]8;;\x1b\\",
+	"\x1b]8;id=\u009c;http://x\ac1 in link",
 	"a\tb\tc\n\td",
 	"line\r\nnext\rover",
 	"malformed \x1b[12 csi",
@@ -295,9 +297,19 @@ func FuzzSanitize(f *testing.F) {
 
 			n := escapeLen(out[i:])
 
+			seq := out[i : i+n]
+
 			var st style
-			if st.apply(out[i:i+n]) == seqOther {
-				t.Fatalf("Sanitize(%q) = %q; keeps sequence %q", s, out, out[i:i+n])
+			if st.apply(seq) == seqOther {
+				t.Fatalf("Sanitize(%q) = %q; keeps sequence %q", s, out, seq)
+			}
+
+			// Inside a sequence only its terminator may be a control.
+			body := strings.TrimSuffix(strings.TrimSuffix(seq[1:], "\a"), "\x1b\\")
+			for _, c := range body {
+				if c < 0x20 || (c >= 0x7f && c < 0xa0) {
+					t.Fatalf("Sanitize(%q) = %q; sequence %q contains control %U", s, out, seq, c)
+				}
 			}
 
 			i += n
