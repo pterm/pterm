@@ -3,10 +3,7 @@
 //
 // Output reaches a terminal through a [Writer]. All writers of one terminal
 // share one screen, so standard output and standard error of a process
-// coordinate when both are the same terminal. A screen exists only while it
-// has work: it is created by the first write, region or decorator and
-// dropped when the last region closed, the last decorator was popped and the
-// last write returned.
+// coordinate when both are the same terminal.
 //
 // A [Region] is a block of lines pinned below the scrolling output. Spinners,
 // progress bars, areas and prompts are regions. Regions stack in the order

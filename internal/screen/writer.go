@@ -4,9 +4,8 @@ import (
 	"io"
 	"reflect"
 	"strconv"
-	"sync/atomic"
+	"sync"
 	"time"
-	"weak"
 )
 
 // DefaultFrameInterval is the frame interval of a [Config] that sets none:
@@ -18,8 +17,8 @@ const DefaultFrameInterval = time.Second / 60
 // same io.Writer value.
 //
 // The function fields are the seams to the terminal and layout packages.
-// All but WatchSize are called with a lock of this package held, so they
-// must not call back into it.
+// They are called with a lock of this package held, so they must not call
+// back into it. The exception is the wait function that WatchSize returns.
 type Config struct {
 	// Live reports whether regions are drawn in place. Set it when the
 	// writer is a terminal that understands escape sequences and the output
@@ -88,49 +87,31 @@ type Writer struct {
 	out io.Writer
 	cfg Config
 
-	// key is the registry key of the screen this writer creates: the
-	// io.Writer itself if it can be a map key.
-	key any
-
-	// mid records that the last output ended inside a line, so the cursor
-	// is not in the first column. Siblings on one terminal share one flag;
-	// a writer without siblings uses own.
-	mid *atomic.Bool
-	own atomic.Bool
-
-	// peer is the screen of another writer that this one was compared with
-	// last, and same the answer. The registry guards both. The pointer is
-	// weak so that a Writer never keeps a finished screen alive.
-	peer weak.Pointer[screen]
-	same bool
+	// s is the screen of the destination. NewWriter sets it; the zero
+	// Writer gets one of its own on first use.
+	s    *screen
+	once sync.Once
 }
 
 // NewWriter returns a Writer that writes to out as described by cfg.
 // A nil out discards everything.
+//
+// Writers of the same terminal share one screen: those that wrap the same
+// io.Writer value, and those for which cfg.Same says so, such as standard
+// output and standard error of a program in a terminal. They see each
+// other's regions, decorators and unfinished lines.
 func NewWriter(out io.Writer, cfg Config) *Writer {
 	w := &Writer{out: out, cfg: cfg}
 
+	// The io.Writer itself names the destination if it can be a map key.
+	var key any
 	if out != nil && reflect.ValueOf(out).Comparable() {
-		w.key = out
+		key = out
 	}
+
+	w.s = screenFor(w.dest(), key, cfg.Same)
 
 	return w
-}
-
-// Sibling returns a Writer for another stream of the same program, such as
-// standard error next to standard output. If cfg.Same says that out is the
-// terminal of w, the two know about each other's unfinished lines: a region
-// or an entry of one starts on a fresh line also when the other left the
-// cursor inside a line. Writers that are not siblings only know their own
-// output.
-func (w *Writer) Sibling(out io.Writer, cfg Config) *Writer {
-	sib := NewWriter(out, cfg)
-
-	if sib.id() == w.id() || (cfg.Same != nil && cfg.Same(w.dest(), sib.dest())) {
-		sib.mid = w.midline()
-	}
-
-	return sib
 }
 
 // dest returns the io.Writer behind w.
@@ -142,23 +123,15 @@ func (w *Writer) dest() io.Writer {
 	return w.out
 }
 
-// id returns the registry key of w. A writer whose io.Writer cannot be a
-// map key coordinates only with itself.
-func (w *Writer) id() any {
-	if w.key == nil {
-		return w
-	}
+// screen returns the screen of w.
+func (w *Writer) screen() *screen {
+	w.once.Do(func() {
+		if w.s == nil {
+			w.s = &screen{out: io.Discard}
+		}
+	})
 
-	return w.key
-}
-
-// midline returns the flag that says whether the cursor is inside a line.
-func (w *Writer) midline() *atomic.Bool {
-	if w.mid == nil {
-		return &w.own
-	}
-
-	return w.mid
+	return w.s
 }
 
 // Write prints p as normal output: it scrolls, and it appears above the
@@ -171,7 +144,6 @@ func (w *Writer) midline() *atomic.Bool {
 // The result reports the bytes accepted, which includes bytes held back.
 func (w *Writer) Write(p []byte) (int, error) {
 	s := w.enter()
-	defer s.release(false)
 	defer s.unlock()
 
 	return s.write(w, p)
@@ -185,7 +157,6 @@ func (w *Writer) Write(p []byte) (int, error) {
 // is added.
 func (w *Writer) WriteEntry(mark, text string) error {
 	s := w.enter()
-	defer s.release(false)
 	defer s.unlock()
 
 	return s.entry(w, mark, text)
@@ -195,12 +166,12 @@ func (w *Writer) WriteEntry(mark, text string) error {
 // of w. The region is empty until its content is set. It must be closed with
 // [Region.Finish] or [Region.Erase].
 func (w *Writer) Open(o Options) *Region {
-	s := w.acquire(true)
-	r := &Region{w: w, s: s, live: w.cfg.Live, announce: o.Announce, onInterrupt: o.OnInterrupt}
-
-	s.mu.Lock()
+	s := w.enter()
 	defer s.unlock()
 
+	r := &Region{w: w, s: s, live: w.cfg.Live, announce: o.Announce, onInterrupt: o.OnInterrupt}
+
+	s.hold()
 	s.open(r)
 
 	return r
