@@ -1,7 +1,18 @@
 //nolint:revive // stub bodies leave their parameters unused; remove with the implementation
 package pterm
 
-import "context"
+import (
+	"context"
+	"errors"
+
+	"github.com/pterm/pterm/internal/prompt"
+	"github.com/pterm/pterm/internal/screen"
+)
+
+// ErrNoOptions reports that a [Select] or a [MultiSelect] has nothing to
+// ask: its list of options is empty, or every option is disabled. Show
+// returns it on every output, interactive or static, and prints nothing.
+var ErrNoOptions = errors.New("pterm: select has no options")
 
 // A Select is a menu: it asks the user to pick one option from a list and
 // returns the option itself, whatever its type.
@@ -16,18 +27,25 @@ import "context"
 //
 // The user moves with the arrow keys and submits with Enter. Typing
 // searches: it filters the list by fuzzy match and underlines what
-// matched. A list longer than the prompt is high scrolls.
+// matched, the best match first. Esc clears the filter text before it
+// cancels. A list longer than the prompt is high scrolls, and the cursor
+// stops at either end.
 //
 //	? Which region?  type to filter
 //	  ❯ eu-central-1   Frankfurt   3 clusters
-//	    eu-west-1      Ireland     1 cluster
+//	    eu-west-1      Ireland      1 cluster
 //
 //	  ↑↓ move · enter select · esc cancel
 //
-// Each option is one row: its label, a hint behind it and a detail at the
-// right edge, see [Select.WithOptionHint] and [Select.WithOptionDetail].
-// Control characters in a label, a hint or the filter text are drawn in a
-// visible form such as ^[ and never reach the terminal.
+// Each option is one row: its label, a hint behind it and a detail behind
+// the hint, see [Select.WithOptionHint] and [Select.WithOptionDetail].
+// Labels, hints and details line up in columns three spaces apart, the
+// details aligned right. Where the rows are wider than the terminal, the
+// hint goes first, then the detail, and then the labels are cut. A label
+// much wider than the others on the screen is cut before hint and detail
+// go: they stay where they fit beside the median label. Control characters in a label, a
+// hint or the filter text are drawn in a visible form such as ^[ and never
+// reach the terminal; styles in a label stay.
 //
 // After the answer the prompt collapses into one line. What stays on the
 // screen, two spaces between the question and what follows it:
@@ -59,10 +77,17 @@ import "context"
 //	name, err := pterm.NewSelect("Build", names).Show()
 //	build := builds[name]
 //
+// The prompt calls the label function of an option when it first shows or
+// filters it, so a list of 100,000 options opens at once.
+//
 // The zero Select has no question and no options.
 type Select[T comparable] struct {
-	out     *Output
-	options []T
+	asking
+	choices[T]
+
+	def      T
+	hasDef   bool
+	noFilter bool
 }
 
 // NewSelect returns a prompt with the given question that offers options,
@@ -73,7 +98,7 @@ type Select[T comparable] struct {
 //
 // The prompt reads options when it is shown and does not copy them.
 func NewSelect[T comparable](question string, options []T) Select[T] {
-	return Select[T]{options: options}
+	return Select[T]{question: question, options: options}
 }
 
 // WithDefault returns a copy of the prompt with a default answer. The
@@ -81,6 +106,7 @@ func NewSelect[T comparable](question string, options []T) Select[T] {
 // output. An answer that is not among the options, or is disabled, is no
 // default: the prompt behaves as if none was set.
 func (s Select[T]) WithDefault(answer T) Select[T] {
+	s.def, s.hasDef = answer, true
 	return s
 }
 
@@ -88,20 +114,26 @@ func (s Select[T]) WithDefault(answer T) Select[T] {
 // the text fn returns for it. A nil fn restores the default, the text
 // [fmt.Sprint] gives.
 func (s Select[T]) WithOptionLabel(fn func(option T) string) Select[T] {
+	s.label = fn
 	return s
 }
 
 // WithOptionHint returns a copy of the prompt that prints the text fn
 // returns for an option in the faint tone behind its label. The hints of
-// all options line up in a column. An empty string means no hint.
+// the options on the screen line up in a column. An empty string means no
+// hint.
 func (s Select[T]) WithOptionHint(fn func(option T) string) Select[T] {
+	s.hint = fn
 	return s
 }
 
 // WithOptionDetail returns a copy of the prompt that prints the text fn
-// returns for an option at the right edge of its row, such as a size or a
-// count. An empty string means no detail.
+// returns for an option behind its hint, such as a size or a count. The
+// details of the options on the screen form a column aligned right, which
+// stays longer than the hints when the terminal is narrow. An empty
+// string means no detail.
 func (s Select[T]) WithOptionDetail(fn func(option T) string) Select[T] {
+	s.detail = fn
 	return s
 }
 
@@ -109,20 +141,29 @@ func (s Select[T]) WithOptionDetail(fn func(option T) string) Select[T] {
 // which fn returns true are shown in the faint tone and cannot be picked:
 // the cursor skips them. Say why in the hint of the option.
 func (s Select[T]) WithOptionDisabled(fn func(option T) bool) Select[T] {
+	s.disabled = fn
 	return s
 }
 
 // WithOptionFilterText returns a copy of the prompt whose filter matches
 // against the text fn returns for an option instead of against its label.
 // Use it to find options by something that is not shown, such as the
-// content of a file listed by name.
+// content of a file listed by name. The label then shows no underlined
+// matches.
 func (s Select[T]) WithOptionFilterText(fn func(option T) string) Select[T] {
+	s.filterText = fn
 	return s
 }
 
 // WithFilter returns a copy of the prompt with filtering by typing switched
 // on or off. The default is on.
+//
+// The filter matches by fuzzy match and folds case, but it does not
+// normalize Unicode: a precomposed character such as é does not match the
+// same character written as e and a combining accent, nor the other way
+// round.
 func (s Select[T]) WithFilter(on bool) Select[T] {
+	s.noFilter = !on
 	return s
 }
 
@@ -130,6 +171,7 @@ func (s Select[T]) WithFilter(on bool) Select[T] {
 // tone in the filter field while it is empty. The default is "type to
 // filter".
 func (s Select[T]) WithPlaceholder(text string) Select[T] {
+	s.placeholder = text
 	return s
 }
 
@@ -138,6 +180,7 @@ func (s Select[T]) WithPlaceholder(text string) Select[T] {
 // there are. The default is 7; a value of 0 or less restores it. The
 // prompt never grows beyond the height of the terminal.
 func (s Select[T]) WithMaxRows(rows int) Select[T] {
+	s.maxRows = rows
 	return s
 }
 
@@ -147,6 +190,7 @@ func (s Select[T]) WithMaxRows(rows int) Select[T] {
 // cursor and cannot be typed. The filter stays usable with every other
 // character.
 func (s Select[T]) WithKeyMap(k KeyMap) Select[T] {
+	s.keys, s.hasKeys = k, true
 	return s
 }
 
@@ -161,7 +205,8 @@ func (s Select[T]) WithOutput(o *Output) Select[T] {
 //
 // On a static output Show does not ask and reads no input. With a default
 // answer it prints the answered line, marked with the hint "default", and
-// returns the default with a nil error. Without one it prints nothing and
+// returns the default with a nil error. Without one, or with a default
+// that is not among the options or is disabled, it prints nothing and
 // returns [ErrNotInteractive].
 //
 // On an interactive output Show returns [ErrCanceled] when the user
@@ -173,11 +218,10 @@ func (s Select[T]) WithOutput(o *Output) Select[T] {
 // has printed its line: do not print them as an error, see [ErrCanceled].
 //
 // A prompt without options, or with every option disabled, has nothing to
-// ask: Show returns the zero value of T and the error
-// "pterm: select has no options" on every output.
+// ask: Show returns the zero value of T and [ErrNoOptions] on every
+// output.
 func (s Select[T]) Show() (T, error) {
-	var zero T
-	return zero, nil
+	return s.ShowContext(context.Background())
 }
 
 // ShowContext is [Select.Show] with a context. When ctx is done, the
@@ -186,8 +230,67 @@ func (s Select[T]) Show() (T, error) {
 // context and "timed out" when the deadline passed; the error then is
 // [context.DeadlineExceeded].
 func (s Select[T]) ShowContext(ctx context.Context) (T, error) {
+	ctx = contextOf(ctx)
+
 	var zero T
-	return zero, nil
+
+	ses, err := s.open()
+	if err != nil {
+		return zero, err
+	}
+
+	c := ses.t.canvas()
+	src := s.source(c)
+
+	if src.enabled == 0 {
+		return zero, ErrNoOptions
+	}
+
+	def := -1
+	if s.hasDef {
+		def = s.index(src, s.def)
+	}
+
+	fallback := zero
+	if def >= 0 {
+		fallback = s.options[def]
+	}
+
+	question := c.lk().cleanLine(s.question)
+
+	if !ses.t.live {
+		if def < 0 {
+			return zero, notInteractiveError{question: s.question, unpickable: s.hasDef}
+		}
+
+		ses.static(answeredLine(c, question, src.entry(def).label, hintDefault))
+
+		return fallback, nil
+	}
+
+	m := newMenu(ses, src, question, def)
+	m.filtering = !s.noFilter
+	m.maxRows = s.rows()
+
+	m.placeholder = defaultPlaceholder
+	if s.placeholder != "" {
+		m.placeholder = c.lk().cleanLine(s.placeholder)
+	}
+
+	m.load()
+
+	err = ses.run(ctx, m, func(cv Canvas, e prompt.Ending) screen.Content {
+		if e == prompt.Answered {
+			return answeredLine(cv, question, src.entry(m.answer).label, "")
+		}
+
+		return endLine(cv, question, e)
+	})
+	if err != nil {
+		return fallback, err
+	}
+
+	return s.options[m.answer], nil
 }
 
 // A MultiSelect is a list of checkboxes: it asks the user to tick any
