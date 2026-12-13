@@ -1,7 +1,15 @@
-//nolint:revive // stub bodies leave their parameters unused; remove with the implementation
 package pterm
 
-import "io"
+import (
+	"encoding/csv"
+	"fmt"
+	"io"
+	"maps"
+	"reflect"
+	"strings"
+
+	"github.com/pterm/pterm/internal/layout"
+)
 
 // A Table prints rows of cells in aligned columns. By default it has no
 // borders: a header row in faint capitals, a thin rule, then the rows,
@@ -50,6 +58,45 @@ import "io"
 // The zero Table has no rows and prints nothing.
 type Table struct {
 	rows [][]string
+
+	header   bool
+	border   Border
+	rowLines bool
+	stripes  bool
+	width    int
+
+	// columns holds the options of single columns by index. A Table never
+	// writes into the map it shares with its copies.
+	columns map[int]tableColumn
+}
+
+// tableColumn is what the column options of a [Table] set for one column.
+type tableColumn struct {
+	align    Alignment
+	hasAlign bool
+
+	minWidth, maxWidth int
+
+	shrink   Shrink
+	optional bool
+}
+
+// withColumn returns a copy of the table with change applied to the options
+// of one column.
+func (t Table) withColumn(column int, change func(col *tableColumn)) Table {
+	if column < 0 {
+		return t
+	}
+
+	columns := make(map[int]tableColumn, len(t.columns)+1)
+	maps.Copy(columns, t.columns)
+
+	col := columns[column]
+	change(&col)
+	columns[column] = col
+	t.columns = columns
+
+	return t
 }
 
 // A Shrink says whether a table column may get narrower than its content
@@ -76,7 +123,16 @@ const (
 // String returns the name of the constant in lower case, such as "end",
 // and a text like Shrink(42) for a value that is none of them.
 func (s Shrink) String() string {
-	return ""
+	switch s {
+	case ShrinkNever:
+		return "never"
+	case ShrinkEnd:
+		return "end"
+	case ShrinkStart:
+		return "start"
+	}
+
+	return fmt.Sprintf("Shrink(%d)", int(s))
 }
 
 // NewTable returns a table of rows, each a slice of cells. Rows may differ
@@ -111,7 +167,20 @@ func NewTable(rows [][]string) Table {
 // For other separators, read the records with [encoding/csv] and pass them
 // to [NewTable].
 func NewTableFromCSV(r io.Reader) (Table, error) {
-	return Table{}, nil
+	if r == nil {
+		return Table{}, nil
+	}
+
+	reader := csv.NewReader(r)
+	// Rows of a table may differ in length, so records may too.
+	reader.FieldsPerRecord = -1
+
+	rows, err := reader.ReadAll()
+	if err != nil {
+		return Table{}, fmt.Errorf("pterm: read table from CSV: %w", err)
+	}
+
+	return Table{rows: rows}, nil
 }
 
 // NewTableFromStructs returns a table with one row for each element of
@@ -119,7 +188,7 @@ func NewTableFromCSV(r io.Reader) (Table, error) {
 // header row on.
 //
 // T is a struct or a pointer to a struct; a nil pointer gives a row of
-// empty cells, and any other T a single column. The header of a column is
+// empty cells, and any other T a single column named Value. The header of a column is
 // the field name, or the name in the field's pterm tag. A field tagged
 // `pterm:"-"` gets no column. Values are formatted like [fmt.Sprint] does.
 //
@@ -131,25 +200,35 @@ func NewTableFromCSV(r io.Reader) (Table, error) {
 //
 //	pterm.NewTableFromStructs(services).Render()
 func NewTableFromStructs[T any](rows []T) Table {
-	return Table{}
+	return Table{rows: structRows(reflect.TypeFor[T](), reflect.ValueOf(rows)), header: true}
 }
 
 // WithHeader returns a copy of the table that treats its first row as the
 // header when on is true: printed in faint capitals with a rule below. The
 // default is false; a table without a header has no rule.
 func (t Table) WithHeader(on bool) Table {
+	t.header = on
+
 	return t
 }
 
 // WithBorder returns a copy of the table framed and ruled in the given
 // border style. The default is [BorderNone].
 func (t Table) WithBorder(border Border) Table {
+	if border < BorderNone || border > BorderDouble {
+		return t
+	}
+
+	t.border = border
+
 	return t
 }
 
 // WithRowLines returns a copy of the table that draws a line between rows
 // when on is true. Use it for cells of several lines. The default is false.
 func (t Table) WithRowLines(on bool) Table {
+	t.rowLines = on
+
 	return t
 }
 
@@ -157,6 +236,8 @@ func (t Table) WithRowLines(on bool) Table {
 // [ToneMuted] when on is true, which helps the eye follow long rows. The
 // default is false.
 func (t Table) WithStripes(on bool) Table {
+	t.stripes = on
+
 	return t
 }
 
@@ -165,7 +246,11 @@ func (t Table) WithStripes(on bool) Table {
 // have is ignored, here and in the other column options. Without it, a
 // column of numbers aligns right and any other column left.
 func (t Table) WithColumnAlign(column int, alignment Alignment) Table {
-	return t
+	if alignment < AlignLeft || alignment > AlignRight {
+		return t
+	}
+
+	return t.withColumn(column, func(col *tableColumn) { col.align, col.hasAlign = alignment, true })
 }
 
 // WithColumnMinWidth returns a copy of the table that keeps one column at
@@ -173,14 +258,14 @@ func (t Table) WithColumnAlign(column int, alignment Alignment) Table {
 // narrows it. The default is 0: as wide as the content. Columns count
 // from 0.
 func (t Table) WithColumnMinWidth(column, columns int) Table {
-	return t
+	return t.withColumn(column, func(col *tableColumn) { col.minWidth = max(columns, 0) })
 }
 
 // WithColumnMaxWidth returns a copy of the table that keeps one column at
 // most columns terminal columns wide. Wider cells wrap onto more lines.
 // The default is 0: no limit. Columns count from 0.
 func (t Table) WithColumnMaxWidth(column, columns int) Table {
-	return t
+	return t.withColumn(column, func(col *tableColumn) { col.maxWidth = max(columns, 0) })
 }
 
 // WithColumnShrink returns a copy of the table that may narrow one column,
@@ -192,7 +277,11 @@ func (t Table) WithColumnMaxWidth(column, columns int) Table {
 // touched; the order is fixed. Columns count from 0. The default is
 // [ShrinkNever].
 func (t Table) WithColumnShrink(column int, shrink Shrink) Table {
-	return t
+	if shrink < ShrinkNever || shrink > ShrinkStart {
+		return t
+	}
+
+	return t.withColumn(column, func(col *tableColumn) { col.shrink = shrink })
 }
 
 // WithColumnOptional returns a copy of the table that may hide one column
@@ -204,7 +293,7 @@ func (t Table) WithColumnShrink(column int, shrink Shrink) Table {
 //
 //	t = t.WithColumnOptional(3, true) // hide the description when space is short
 func (t Table) WithColumnOptional(column int, on bool) Table {
-	return t
+	return t.withColumn(column, func(col *tableColumn) { col.optional = on })
 }
 
 // WithWidth returns a copy of the table that fits into columns terminal
@@ -212,23 +301,619 @@ func (t Table) WithColumnOptional(column int, on bool) Table {
 // unknown, as in a file, and never makes the table wider than a known
 // width. The default is 0, the width it is given.
 func (t Table) WithWidth(columns int) Table {
+	t.width = max(columns, 0)
+
 	return t
 }
 
 // Render prints the table on the default output. See "Printing" in the package doc.
-func (t Table) Render() {}
+func (t Table) Render() {
+	render(t)
+}
 
 // String returns what Render would print. See "Printing" in the package doc.
 func (t Table) String() string {
-	return ""
+	return sprint(t)
 }
 
 // View returns the table laid out for c. It makes Table a [Viewer].
 func (t Table) View(c Canvas) string {
-	return ""
+	columns := 0
+	for _, row := range t.rows {
+		columns = max(columns, len(row))
+	}
+
+	if columns == 0 {
+		return ""
+	}
+
+	ruler := c.lk().ruler
+
+	// Every cell is cleaned here, once, and ragged rows are filled up.
+	cells := make([][]string, len(t.rows))
+	for i, row := range t.rows {
+		cells[i] = make([]string, columns)
+
+		for j, cell := range row {
+			cell = c.clean(cell)
+			if t.header && i == 0 {
+				cell = upper(cell)
+			}
+
+			cells[i][j] = cell
+		}
+	}
+
+	body := cells
+	if t.header {
+		body = cells[1:]
+	}
+
+	cols := make([]layout.Column, columns)
+	opts := make([]tableColumn, columns)
+	aligns := make([]layout.Align, columns)
+
+	for j := range columns {
+		opts[j] = t.columns[j]
+
+		for _, row := range cells {
+			cols[j].Width = max(cols[j].Width, ruler.Width(row[j]))
+		}
+
+		cols[j].Min, cols[j].Max = opts[j].minWidth, opts[j].maxWidth
+		cols[j].Optional = opts[j].optional
+		cols[j].Fit = opts[j].shrink != ShrinkNever
+
+		switch {
+		case opts[j].hasAlign:
+			aligns[j] = layoutAlign(opts[j].align)
+		case numeric(body, j):
+			aligns[j] = layout.End
+		}
+	}
+
+	frame := gridOf(c, t.border)
+	gap, edges := c.Space(SpaceColumnGap), 0
+
+	if frame.v != "" {
+		// A separator is a line with a space on each side, and the frame
+		// costs a line and a space at both ends.
+		side := c.Cells(frame.v) + 1
+		gap, edges = side+1, 2*side
+	}
+
+	budget := ownWidth(c, t.width)
+	if budget > 0 {
+		budget = max(budget-edges, 1)
+	}
+
+	widths, shown := fitTable(cols, gap, budget, 1+c.Cells(c.Glyph(GlyphEllipsis)))
+
+	draw := tableDraw{
+		c: c, t: t, frame: frame, gap: gap,
+		widths: widths, shown: shown, aligns: aligns, opts: opts,
+	}
+
+	return clip(c, c.lk().laid(draw.lines(cells)), ownWidth(c, t.width))
 }
 
 // WriteTo writes the table to w. See "Printing" in the package doc.
 func (t Table) WriteTo(w io.Writer) (int64, error) {
-	return 0, nil
+	return writeTo(t, w)
+}
+
+// layoutAlign returns the alignment a as the layout package names it.
+func layoutAlign(a Alignment) layout.Align {
+	switch a {
+	case AlignCenter:
+		return layout.Center
+	case AlignRight:
+		return layout.End
+	}
+
+	return layout.Start
+}
+
+// numeric reports whether column j of rows holds only numbers. Empty cells
+// do not count, and a column without any number is no number column.
+func numeric(rows [][]string, j int) bool {
+	found := false
+
+	for _, row := range rows {
+		cell := strings.TrimSpace(layout.Strip(row[j]))
+		if cell == "" {
+			continue
+		}
+
+		if !isNumber(cell) {
+			return false
+		}
+
+		found = true
+	}
+
+	return found
+}
+
+// maxUnit is the longest unit a number may carry, in bytes: long enough for
+// "req/s" and "items", too short for a word that follows a count.
+const maxUnit = 5
+
+// isNumber reports whether s reads as a number: digits with an optional
+// sign, separators, decimal point and unit, such as 5, -3.2, 1,284, 41%,
+// 12h and 1.2 GB.
+func isNumber(s string) bool {
+	for _, sign := range []string{"+", "-", "−"} {
+		if rest, ok := strings.CutPrefix(s, sign); ok {
+			s = rest
+
+			break
+		}
+	}
+
+	digits := 0
+	for digits < len(s) && (isDigit(s[digits]) || strings.IndexByte(",._", s[digits]) >= 0) {
+		digits++
+	}
+
+	// The number starts and ends with a digit: ".5" and "1." are none.
+	if digits == 0 || !isDigit(s[0]) || !isDigit(s[digits-1]) {
+		return false
+	}
+
+	unit := strings.TrimPrefix(s[digits:], " ")
+	if len(unit) > maxUnit {
+		return false
+	}
+
+	for _, r := range unit {
+		if !isUnitRune(r) {
+			return false
+		}
+	}
+
+	return true
+}
+
+func isDigit(b byte) bool {
+	return b >= '0' && b <= '9'
+}
+
+// isUnitRune reports whether r can be part of the unit behind a number.
+func isUnitRune(r rune) bool {
+	return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || r == '%' || r == '/' || r == '°' || r == 'µ'
+}
+
+// fitTable chooses the width of every column of a table that must fit into
+// budget cells, gap cells between two columns, and says which columns are
+// shown. A budget below 1 means the width is unknown: nothing is fitted.
+//
+// A table that is too wide gives width up in a fixed order, and stops as
+// soon as it fits:
+//
+//  1. Optional columns go, the rightmost first.
+//  2. Columns marked to shrink narrow to their minimum, which is
+//     [layout.FitFloor] unless the column sets one.
+//  3. Every other column narrows, the widest first, down to floor cells:
+//     one character and the ellipsis.
+//  4. Columns leave from the right. The first column always stays, and
+//     narrows as far as it must.
+//
+// Within a step the layout package takes width from the widest columns
+// first. This function runs the steps one after the other, because the
+// order between the kinds of column is a rule of the table.
+func fitTable(cols []layout.Column, gap, budget, floor int) (widths []int, shown []bool) {
+	n := len(cols)
+	natural := make([]int, n)
+	shown = make([]bool, n)
+
+	for j, col := range cols {
+		natural[j] = max(col.Width, col.Min)
+		if col.Max > 0 {
+			natural[j] = min(natural[j], col.Max)
+		}
+
+		shown[j] = true
+	}
+
+	if budget < 1 {
+		return natural, shown
+	}
+
+	fits := func(widths []int) bool {
+		total, count := 0, 0
+
+		for j, w := range widths {
+			if shown[j] {
+				total += w
+				count++
+			}
+		}
+
+		return total+gap*max(count-1, 0) <= budget
+	}
+
+	for j := n - 1; j > 0 && !fits(natural); j-- {
+		if cols[j].Optional {
+			shown[j] = false
+		}
+	}
+
+	for last := n - 1; ; last-- {
+		if fitted, ok := narrow(cols, natural, shown, gap, budget, floor); ok {
+			return fitted, shown
+		}
+
+		for last > 0 && !shown[last] {
+			last--
+		}
+
+		if last <= 0 {
+			break
+		}
+
+		shown[last] = false
+	}
+
+	// Only the first column is left, and it takes what there is.
+	widths = make([]int, n)
+	widths[0] = max(min(natural[0], budget), 1)
+
+	return widths, shown
+}
+
+// narrow runs steps 2 and 3 of [fitTable] on the columns that are shown and
+// reports whether the table fits without a column narrower than it may be.
+func narrow(cols []layout.Column, natural []int, shown []bool, gap, budget, floor int) (widths []int, ok bool) {
+	var (
+		index []int
+		part  []layout.Column
+		least []int
+	)
+
+	for j, col := range cols {
+		if !shown[j] {
+			continue
+		}
+
+		low := min(natural[j], floor)
+		if col.Fit {
+			low = layout.FitFloor
+			if col.Min > 0 {
+				low = col.Min
+			}
+
+			low = min(natural[j], low)
+		}
+
+		index = append(index, j)
+		least = append(least, low)
+		part = append(part, layout.Column{Width: natural[j], Min: low, Fit: col.Fit})
+	}
+
+	spread := func(fitted []int) []int {
+		widths := make([]int, len(cols))
+		for i, j := range index {
+			widths[j] = fitted[i]
+		}
+
+		return widths
+	}
+
+	// Step 2: only the columns marked to shrink give way.
+	fitted, _, fit := layout.FitColumns(part, gap, budget)
+	if fit && atLeast(fitted, least) {
+		return spread(fitted), true
+	}
+
+	// Step 3: they stay at their minimum and every other column narrows.
+	for i := range part {
+		if part[i].Fit {
+			part[i] = layout.Column{Width: least[i]}
+		} else {
+			part[i].Fit = true
+		}
+	}
+
+	fitted, _, fit = layout.FitColumns(part, gap, budget)
+
+	return spread(fitted), fit && atLeast(fitted, least)
+}
+
+// atLeast reports whether no width is below its minimum.
+func atLeast(widths, least []int) bool {
+	for i, w := range widths {
+		if w < least[i] {
+			return false
+		}
+	}
+
+	return true
+}
+
+// A grid is the set of glyphs that frames and rules a table.
+type grid struct {
+	h, v                      string
+	topLeft, top, topRight    string
+	left, cross, right        string
+	botLeft, bottom, botRight string
+}
+
+// gridOf returns the glyphs of the border style b as c draws them. The zero
+// grid draws no frame.
+func gridOf(c Canvas, b Border) grid {
+	if b == BorderNone {
+		return grid{}
+	}
+
+	if c.lk().ascii {
+		return grid{"-", "|", "+", "+", "+", "+", "+", "+", "+", "+", "+"}
+	}
+
+	switch b {
+	case BorderSquare:
+		return grid{"─", "│", "┌", "┬", "┐", "├", "┼", "┤", "└", "┴", "┘"}
+	case BorderHeavy:
+		return grid{"━", "┃", "┏", "┳", "┓", "┣", "╋", "┫", "┗", "┻", "┛"}
+	case BorderDouble:
+		return grid{"═", "║", "╔", "╦", "╗", "╠", "╬", "╣", "╚", "╩", "╝"}
+	}
+
+	return grid{"─", "│", "╭", "┬", "╮", "├", "┼", "┤", "╰", "┴", "╯"}
+}
+
+// tableDraw is a table that has its widths: what is left is drawing lines.
+type tableDraw struct {
+	c     Canvas
+	t     Table
+	frame grid
+	gap   int
+
+	widths []int
+	shown  []bool
+	aligns []layout.Align
+	opts   []tableColumn
+}
+
+// lines returns the table as lines joined by newlines. cells holds the
+// cleaned cells, the header row first if the table has one.
+func (d tableDraw) lines(cells [][]string) string {
+	var out []string
+
+	framed := d.frame.v != ""
+	if framed {
+		out = append(out, d.rule(d.frame.topLeft, d.frame.top, d.frame.topRight))
+	}
+
+	for i, row := range cells {
+		head := d.t.header && i == 0
+
+		data := i
+		if d.t.header {
+			data--
+		}
+
+		if d.t.rowLines && data > 0 {
+			out = append(out, d.rule(d.frame.left, d.frame.cross, d.frame.right))
+		}
+
+		tone := ToneDefault
+
+		switch {
+		case head:
+			tone = ToneFaint
+		case d.t.stripes && data%2 == 1:
+			tone = ToneMuted
+		}
+
+		out = append(out, d.row(row, tone)...)
+
+		if head {
+			out = append(out, d.rule(d.frame.left, d.frame.cross, d.frame.right))
+		}
+	}
+
+	if framed {
+		out = append(out, d.rule(d.frame.botLeft, d.frame.bottom, d.frame.botRight))
+	}
+
+	return strings.Join(out, "\n")
+}
+
+// row returns the lines of one row: as many as its tallest cell has.
+func (d tableDraw) row(row []string, tone Tone) []string {
+	ruler := d.c.lk().ruler
+
+	var (
+		fitted [][]string
+		height int
+	)
+
+	for j, cell := range row {
+		if !d.shown[j] {
+			continue
+		}
+
+		lines := strings.Split(d.fit(cell, j), "\n")
+		fitted = append(fitted, lines)
+		height = max(height, len(lines))
+	}
+
+	out := make([]string, height)
+
+	for k := range height {
+		parts := make([]string, 0, len(fitted))
+		i := 0
+
+		for j := range row {
+			if !d.shown[j] {
+				continue
+			}
+
+			text := ""
+			if k < len(fitted[i]) {
+				text = d.c.Sprint(tone, fitted[i][k])
+			}
+
+			parts = append(parts, ruler.Pad(text, d.widths[j], d.aligns[j]))
+			i++
+		}
+
+		if d.frame.v == "" {
+			// The last cell of a line is not padded.
+			out[k] = layout.TrimRight(strings.Join(parts, strings.Repeat(" ", d.gap)))
+
+			continue
+		}
+
+		v := d.c.Sprint(ToneBorder, d.frame.v)
+		out[k] = v + " " + strings.Join(parts, " "+v+" ") + " " + v
+	}
+
+	return out
+}
+
+// fit returns cell made to fit the width of column j: wrapped in a column
+// with a maximum width, cut with an ellipsis in every other one.
+func (d tableDraw) fit(cell string, j int) string {
+	ruler := d.c.lk().ruler
+	width := d.widths[j]
+
+	if ruler.Width(cell) <= width {
+		return cell
+	}
+
+	if d.opts[j].maxWidth > 0 {
+		return ruler.Wrap(cell, width, layout.KeepSpaces)
+	}
+
+	at := layout.End
+	if d.opts[j].shrink == ShrinkStart {
+		at = layout.Start
+	}
+
+	return ruler.Truncate(cell, width, d.c.Glyph(GlyphEllipsis), at)
+}
+
+// rule returns a horizontal line of the table. Without a frame it is the
+// hairline under the header, exactly as wide as the table. With one, left,
+// mid and right are the glyphs where the line meets the vertical ones.
+func (d tableDraw) rule(left, mid, right string) string {
+	c := d.c
+
+	if d.frame.v == "" {
+		total, count := 0, 0
+
+		for j, w := range d.widths {
+			if d.shown[j] {
+				total += w
+				count++
+			}
+		}
+
+		total += d.gap * max(count-1, 0)
+		hair := c.line(lineRule)
+
+		return c.Sprint(ToneBorder, strings.Repeat(hair, max(total/max(c.Cells(hair), 1), 1)))
+	}
+
+	each := max(c.Cells(d.frame.h), 1)
+
+	var b strings.Builder
+
+	b.WriteString(left)
+
+	first := true
+
+	for j, w := range d.widths {
+		if !d.shown[j] {
+			continue
+		}
+
+		if !first {
+			b.WriteString(mid)
+		}
+
+		first = false
+
+		b.WriteString(strings.Repeat(d.frame.h, (w+2)/each))
+	}
+
+	b.WriteString(right)
+
+	return c.Sprint(ToneBorder, b.String())
+}
+
+// structRows returns the rows of a table for the slice rows, whose elements
+// have the type elem: a header row with the names of the exported fields,
+// then one row for each element.
+func structRows(elem reflect.Type, rows reflect.Value) [][]string {
+	pointer := elem.Kind() == reflect.Pointer
+	if pointer {
+		elem = elem.Elem()
+	}
+
+	if elem.Kind() != reflect.Struct {
+		out := make([][]string, 0, 1+rows.Len())
+		out = append(out, []string{"Value"})
+
+		for i := range rows.Len() {
+			out = append(out, []string{fmt.Sprint(rows.Index(i).Interface())})
+		}
+
+		return out
+	}
+
+	var (
+		fields []int
+		header []string
+	)
+
+	for i := range elem.NumField() {
+		field := elem.Field(i)
+		if !field.IsExported() {
+			continue
+		}
+
+		name := field.Name
+
+		if tag, ok := field.Tag.Lookup("pterm"); ok {
+			if tag == "-" {
+				continue
+			}
+
+			if tag != "" {
+				name = tag
+			}
+		}
+
+		fields = append(fields, i)
+		header = append(header, name)
+	}
+
+	out := make([][]string, 0, 1+rows.Len())
+	out = append(out, header)
+
+	for i := range rows.Len() {
+		value := rows.Index(i)
+		row := make([]string, len(fields))
+
+		if pointer {
+			if value.IsNil() {
+				out = append(out, row)
+
+				continue
+			}
+
+			value = value.Elem()
+		}
+
+		for k, f := range fields {
+			row[k] = fmt.Sprint(value.Field(f).Interface())
+		}
+
+		out = append(out, row)
+	}
+
+	return out
 }

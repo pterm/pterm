@@ -9,6 +9,38 @@ import (
 	"github.com/pterm/pterm"
 )
 
+func ExamplePrintln() {
+	// Println keeps running spinners intact and renders printers it is given.
+	pterm.Println("Listening on", pterm.Accent("localhost:8080"))
+	pterm.Println(pterm.NewTable([][]string{{"api", "ready"}, {"worker", "starting"}}))
+
+	// Output:
+	// Listening on localhost:8080
+	// api      ready
+	// worker   starting
+}
+
+func ExampleNew() {
+	// An isolated output for a buffer. A buffer is not a terminal, so the
+	// table arrives as plain text.
+	var buf bytes.Buffer
+
+	out := pterm.New(&buf)
+
+	table := pterm.NewTable([][]string{{"name", "state"}, {"api", "ready"}}).WithHeader(true)
+
+	out.Println(table)                             // a printer
+	pterm.Success.WithOutput(out).Println("Saved") // a status
+
+	fmt.Print(buf.String())
+
+	// Output:
+	// NAME   STATE
+	// ────────────
+	// api    ready
+	// ✓ Saved
+}
+
 func ExampleStack_WriteTo() {
 	report := pterm.NewSection("Services",
 		pterm.NewTable([][]string{{"name", "state"}, {"api", "ready"}}).WithHeader(true),

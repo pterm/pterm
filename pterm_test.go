@@ -12,10 +12,79 @@ import (
 	"github.com/pterm/pterm/internal/vttest"
 )
 
+// failing is a writer that takes nothing.
+type failing struct{ err error }
+
+func (f failing) Write([]byte) (int, error) { return 0, f.err }
+
 // fixedViewer renders as its text, whatever the canvas.
 type fixedViewer string
 
 func (f fixedViewer) View(Canvas) string { return string(f) }
+
+func TestPrint(t *testing.T) {
+	table := NewTable([][]string{{"a", "1"}, {"bb", "22"}})
+
+	tests := []struct {
+		name  string
+		print func(out *Output)
+		want  string
+	}{
+		{"Print spaces operands like fmt", func(o *Output) { o.Print("a", 1, 2, "b") }, "a1 2b"},
+		{"Println", func(o *Output) { o.Println("a", 1) }, "a 1\n"},
+		{"Printf", func(o *Output) { o.Printf("%d of %d\n", 1, 2) }, "1 of 2\n"},
+		{"Println renders a Viewer", func(o *Output) { o.Println(table) }, "a     1\nbb   22\n"},
+		{"Print renders a Viewer", func(o *Output) { o.Print(fixedViewer("x"), "y") }, "xy"},
+		{"Printf renders a Viewer", func(o *Output) { o.Printf("<%v|%s>", fixedViewer("x"), fixedViewer("y")) }, "<x|y>"},
+		{"a spinner is no content", func(o *Output) { o.Println(NewSpinner("x")) }, "%!v(pterm.Spinner is not a Viewer)\n"},
+		{"a status is no content", func(o *Output) { o.Println(&Success) }, "%!v(pterm.Status is not a Viewer)\n"},
+		{"a record prints like fmt", func(o *Output) { o.Println(Pair{Key: "k"}) }, fmt.Sprintln(Pair{Key: "k"})},
+		{"an error prints its text", func(o *Output) { o.Println(errors.New("boom")) }, "boom\n"},
+		{"nil prints like fmt", func(o *Output) { o.Println(nil) }, "<nil>\n"},
+		{"Write passes bytes on", func(o *Output) { fmt.Fprint(o, "raw\ttext\n") }, "raw\ttext\n"},
+		{"styles go where the output has none", func(o *Output) { o.Println("\x1b[1mbold\x1b[0m") }, "bold\n"},
+		{"quiet prints nothing", func(o *Output) {
+			q := o.WithQuiet(true)
+			q.Print("a")
+			q.Println(table)
+			q.Printf("%d", 1)
+			fmt.Fprint(q, "raw")
+			Info.WithOutput(q).Println("info")
+			Success.WithOutput(q).Println("ok")
+			NewStatus(GlyphPending).WithOutput(q).Println("pending")
+			NewSpinner("spin").WithOutput(q).Start().Success()
+			_, _ = table.WriteTo(q)
+		}, ""},
+		{"quiet keeps what needs attention", func(o *Output) {
+			Warning.WithOutput(o.WithQuiet(true)).Println("careful")
+		}, "▲ careful\n"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+
+			tt.print(pinned(&buf))
+
+			if got := buf.String(); got != tt.want {
+				t.Errorf("printed %q; want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestPackagePrint(t *testing.T) {
+	got := captureStdout(t, func() {
+		Print("a", 1)
+		Println()
+		Printf("%s\n", "b")
+		Println(NewTable([][]string{{"c"}}))
+	})
+
+	if want := "a1\nb\nc\n"; got != want {
+		t.Errorf("package Print functions printed %q; want %q", got, want)
+	}
+}
 
 func TestStreams(t *testing.T) {
 	var stdout, stderr bytes.Buffer
@@ -52,6 +121,68 @@ func TestStreams(t *testing.T) {
 
 	if err := silent.Err(); err != nil {
 		t.Errorf("Err() of an output without writers = %v; want nil", err)
+	}
+}
+
+func TestErr(t *testing.T) {
+	first, second := errors.New("first"), errors.New("second")
+
+	out := pinned(failing{first})
+	if err := out.Err(); err != nil {
+		t.Fatalf("Err() before a write = %v; want nil", err)
+	}
+
+	out.Println("a")
+
+	derived := out.WithStderr(failing{second}).WithWidth(20)
+	Warning.WithOutput(derived).Println("b")
+
+	if n, err := derived.Write([]byte("c")); !errors.Is(err, first) {
+		t.Errorf("Write on a failing writer = %d, %v; want the error of the writer", n, err)
+	}
+
+	if _, err := NewTable([][]string{{"x"}}).WriteTo(out); !errors.Is(err, first) {
+		t.Errorf("WriteTo(output on a failing writer) error = %v; want the error of the writer", err)
+	}
+
+	if err := derived.Err(); !errors.Is(err, first) {
+		t.Errorf("Err() of a derived output = %v; want the first error, %v", err, first)
+	}
+}
+
+func TestDefault(t *testing.T) {
+	old := Default()
+
+	t.Cleanup(func() { SetDefault(old) })
+
+	var buf bytes.Buffer
+
+	out := pinned(&buf)
+	SetDefault(out)
+
+	if Default() != out {
+		t.Errorf("Default() after SetDefault(out) is another output")
+	}
+
+	// Printers pick the default output when they print.
+	Println("text")
+	Info.Println("status")
+	NewTable([][]string{{"cell"}}).Render()
+
+	var nilOutput *Output
+
+	nilOutput.Println("nil is the default output")
+	Success.WithOutput(nil).Println("as an argument too")
+
+	want := "text\n● status\ncell\nnil is the default output\n✓ as an argument too\n"
+	if got := buf.String(); got != want {
+		t.Errorf("the default output got %q; want %q", got, want)
+	}
+
+	SetDefault(nil)
+
+	if set, sh := Default().state(); sh != &builtin || set.hasStdout {
+		t.Errorf("Default() after SetDefault(nil) is not the built-in output")
 	}
 }
 
@@ -155,6 +286,26 @@ func TestCanvas(t *testing.T) {
 	for s, want := range map[Space]int{SpaceIndent: 2, SpaceColumnGap: 3, SpaceBlockGap: 4, SpacePadding: 1, Space(0): 0, Space(9): 0} {
 		if got := c.Space(s); got != want {
 			t.Errorf("Space(%v) = %d; want %d", s, got, want)
+		}
+	}
+}
+
+func TestEnumStrings(t *testing.T) {
+	tests := []struct {
+		got  fmt.Stringer
+		want string
+	}{
+		{ModeAuto, "auto"}, {ModeInteractive, "interactive"}, {ModeStatic, "static"}, {Mode(42), "Mode(42)"},
+		{SpaceIndent, "indent"}, {SpaceColumnGap, "column_gap"}, {SpacePadding, "padding"}, {Space(0), "Space(0)"},
+		{GlyphSuccess, "success"}, {GlyphSwatch, "swatch"}, {Glyph(0), "Glyph(0)"}, {Glyph(99), "Glyph(99)"},
+		{ShrinkNever, "never"}, {ShrinkEnd, "end"}, {ShrinkStart, "start"}, {Shrink(7), "Shrink(7)"},
+		{ToneDefault, "default"}, {ToneAccent, "accent"}, {ToneBadgeText, "badge_text"},
+		{FixedTone(color.Hex(0x7C5CFF)), "#7c5cff"}, {FixedTone(color.None), "default"},
+	}
+
+	for _, tt := range tests {
+		if got := tt.got.String(); got != tt.want {
+			t.Errorf("%T.String() = %q; want %q", tt.got, got, tt.want)
 		}
 	}
 }
