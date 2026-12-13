@@ -25,8 +25,9 @@ jobs:
     permissions:
       contents: read
     env:
-      # scripts/screenshots.sh writes its images here.
-      SCREENSHOTS_DIR: ${{ github.workspace }}/.screenshots
+      # scripts/screenshots.sh writes its images here. The directory is not
+      # hidden: upload-artifact leaves out files under a hidden directory.
+      SCREENSHOTS_DIR: ${{ github.workspace }}/screenshots
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -89,8 +90,12 @@ jobs:
             echo
             if [[ "$READY" != "true" ]]; then
               echo "Skipped: scripts/screenshots.sh or _examples/ does not exist yet."
+            elif [[ -f "$SCREENSHOTS_DIR/manifest.json" ]]; then
+              jq -r '.summary | "Captured \(.total - .failed) of \(.total) examples, \(.failed) failed."' "$SCREENSHOTS_DIR/manifest.json"
+              echo
+              echo "Job: $STATUS. The images and manifest.json are in the \`screenshots\` artifact of this run."
             else
-              echo "Rendered: $STATUS. The images are in the \`screenshots\` artifact of this run."
+              echo "Failed: no screenshots were rendered."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
