@@ -217,48 +217,6 @@ func (s Status) Sprintf(format string, a ...any) string {
 	return s.sprint(func(operands []any) string { return fmt.Sprintf(format, operands...) }, a)
 }
 
-// A Badge is a short label on a filled background, the loudest thing on a
-// line. Use at most one per line, and a [Chip] for tags that repeat.
-//
-// A badge is one line high and a [Viewer], so it sits inside other text
-// as an operand of [Println]:
-//
-//	pterm.Println(pterm.NewBadge("BETA").WithTone(pterm.ToneWarning), "Live reload")
-//
-// The zero Badge has no label and prints an empty line.
-type Badge struct {
-	label string
-}
-
-// NewBadge returns a badge with the text label, in upper case, on a
-// [TonePrimary] background. Without colors a badge is bold upper-case text.
-func NewBadge(label string) Badge {
-	return Badge{label: label}
-}
-
-// WithTone returns a copy of the badge with the background color tone.
-func (b Badge) WithTone(tone Tone) Badge {
-	return b
-}
-
-// Render prints the badge on the default output. See "Printing" in the package doc.
-func (b Badge) Render() {}
-
-// String returns what Render would print. See "Printing" in the package doc.
-func (b Badge) String() string {
-	return ""
-}
-
-// View returns the badge laid out for c. It makes Badge a [Viewer].
-func (b Badge) View(c Canvas) string {
-	return ""
-}
-
-// WriteTo writes the badge to w. See "Printing" in the package doc.
-func (b Badge) WriteTo(w io.Writer) (int64, error) {
-	return 0, nil
-}
-
 // A Chip is a quiet inline tag in brackets, such as [stable]. Unlike a
 // [Badge] it may repeat on a line. It is one line high and a [Viewer], so
 // it sits inside other text and in the cells of a [KeyValue] list:

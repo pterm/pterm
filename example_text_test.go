@@ -124,7 +124,11 @@ func ExampleParagraph() {
 }
 
 func ExampleBadge() {
-	pterm.Println(pterm.NewBadge("BETA").WithTone(pterm.ToneWarning), "Live reload")
+	// Without colors, as here, a badge is its label in capitals.
+	pterm.Println(pterm.NewBadge("beta").WithTone(pterm.ToneWarning), "Live reload")
+
+	// Output:
+	// BETA Live reload
 }
 
 func ExampleChip() {
