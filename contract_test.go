@@ -54,15 +54,47 @@ func contractViewers() map[string]stringViewer {
 		"columns/equal":  NewColumns(NewBox("a").WithExpand(true), NewBox("日本語のサービス")).WithEqualWidth(true),
 		"columns/widths": NewColumns(NewTable(rows), styled, "line one\nline two").WithWidths(24, 0, 12).WithGap(2),
 		"columns/width":  NewColumns(NewTable(rows), NewBox(styled)).WithWidth(30),
+
+		"keyvalue": NewKeyValue([]Pair{
+			{Key: "Status", Value: styled, Hint: "since 4d"},
+			{Key: "日本語のラベル", Value: "The file moved to the shared config in the last release."},
+			{Key: "Nested", Value: NewTable(rows).WithHeader(true)},
+			{Key: "a note between rows"},
+			{},
+		}),
+		"definitions": NewDefinitions([]Pair{
+			{Key: "--env <name>", Value: "Environment to deploy to. Defaults to the one named in acme.toml."},
+			{Key: "-y, --yes", Value: styled + " line one\nline two"},
+		}),
+		"list": NewListFromNodes([]Node{
+			{Text: "Build the image", Hint: "about 4 minutes", Children: []Node{{Text: "日本語のテキスト " + styled}}},
+			{Text: "The file moved to the shared config in the last release."},
+		}),
+		"list/ordered": NewList([]string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j"}).WithOrdered(true),
+		"tree": NewTree([]Node{{Text: "api", Children: []Node{
+			{Text: "cmd", Children: []Node{{Text: "server " + styled, Hint: "main package"}}},
+			{Text: "The file moved to the shared config in the last release.\nline two"},
+		}}}),
+		"checklist": NewChecklist([]CheckItem{
+			{Text: "Lint", State: CheckDone},
+			{Text: "日本語のテキスト", State: CheckFailed, Hint: "2 of 86 failed"},
+			{Text: "The file moved to the shared config in the last release.", State: CheckRunning},
+			{Text: styled, State: CheckSkipped},
+		}),
 	}
 }
 
 // zeroViewers returns the zero value of every static printer.
 func zeroViewers() map[string]stringViewer {
 	return map[string]stringViewer{
-		"Table":   Table{},
-		"Stack":   Stack{},
-		"Columns": Columns{},
+		"Table":       Table{},
+		"Stack":       Stack{},
+		"Columns":     Columns{},
+		"KeyValue":    KeyValue{},
+		"Definitions": Definitions{},
+		"List":        List{},
+		"Tree":        Tree{},
+		"Checklist":   Checklist{},
 	}
 }
 
