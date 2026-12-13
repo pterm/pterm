@@ -116,6 +116,31 @@ func ExampleInput_secret() {
 	_ = token
 }
 
+func ExampleInput_WithDefault() {
+	// With a default the prompt also answers where nobody can type: in a
+	// pipe, in CI and under an agent it prints its line and goes on.
+	name, err := pterm.NewInput("Project name").WithDefault("acme-api").Show()
+	if err != nil {
+		return
+	}
+
+	pterm.Info.Println("Creating", name)
+
+	// Output:
+	// ✓ Project name  acme-api  default
+	// ● Creating acme-api
+}
+
+func ExampleInput_multiline() {
+	// Enter starts a new line and ctrl+d finishes; the prompt says so.
+	notes, err := pterm.NewInput("Release notes").WithMultiline(true).Show()
+	if err != nil {
+		return
+	}
+
+	_ = notes
+}
+
 func ExampleInput_WithInitial() {
 	// The field starts with the current value, ready to be edited.
 	name, err := pterm.NewInput("Rename the project").WithInitial("acme-api").Show()
