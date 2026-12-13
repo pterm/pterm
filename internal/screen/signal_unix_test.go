@@ -15,23 +15,17 @@ import (
 	"testing"
 )
 
-// signalHelperEnv selects what the test binary does when it runs as the
-// child of TestSignal.
-const signalHelperEnv = "PTERM_SCREEN_SIGNAL_HELPER"
-
 // TestSignal sends a real signal to a process with open regions and looks at
 // what that process left on its terminal and how it ended.
 func TestSignal(t *testing.T) {
-	if mode := os.Getenv(signalHelperEnv); mode != "" {
-		signalHelper(mode)
-
-		return
-	}
-
 	tests := []struct {
 		name string
 		mode string
 		sig  syscall.Signal
+
+		// ignored starts the child with the signal ignored, as a shell does
+		// for a command behind "trap '' INT".
+		ignored bool
 
 		// wantSignaled says that the signal ends the child, as its default
 		// action does.
@@ -72,11 +66,30 @@ func TestSignal(t *testing.T) {
 			sig:      syscall.SIGTERM,
 			wantText: "log\nprompt interrupted\nspinner frame\nhandled terminated, raised 0",
 		},
+		{
+			// The program asked for the signal to do nothing, and nothing
+			// is what the screen does about it.
+			name:     "SIGINT that the program ignores",
+			mode:     "ignore",
+			sig:      syscall.SIGINT,
+			wantText: "log\nspinner frame\nprompt?\n> answer\nignored true, raised 0",
+		},
+		{
+			name:     "SIGINT that the program was started to ignore",
+			mode:     "inherit",
+			sig:      syscall.SIGINT,
+			ignored:  true,
+			wantText: "log\nspinner frame\nprompt?\n> answer\nignored true, raised 0",
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestSignal$") //nolint:gosec // the test binary runs itself
+			cmd := exec.CommandContext(t.Context(), os.Args[0]) //nolint:gosec // the test binary runs itself
+			if tt.ignored {
+				cmd = exec.CommandContext(t.Context(), "sh", "-c", `trap '' INT; exec "$0"`, os.Args[0]) //nolint:gosec // the test binary runs itself
+			}
+
 			// A child built with the race detector would otherwise sleep a
 			// second before it exits.
 			cmd.Env = append(os.Environ(), signalHelperEnv+"="+tt.mode, "GORACE=atexit_sleep_ms=0")
@@ -112,6 +125,13 @@ func TestSignal(t *testing.T) {
 
 			if err = cmd.Process.Signal(tt.sig); err != nil {
 				t.Fatal(err)
+			}
+
+			if tt.mode == "ignore" || tt.mode == "inherit" {
+				// Nothing ends this child but the end of its input.
+				if err = stdin.Close(); err != nil {
+					t.Fatal(err)
+				}
 			}
 
 			output, err := io.ReadAll(stdout)
@@ -161,7 +181,11 @@ func TestSignal(t *testing.T) {
 // signalHelper is the child of TestSignal: it opens regions on its standard
 // output and waits for the signal.
 func signalHelper(mode string) {
-	handler := mode != "default"
+	handler := mode == "handler" || mode == "handler-noreraise"
+
+	if mode == "ignore" {
+		signal.Ignore(os.Interrupt)
+	}
 
 	handled := make(chan os.Signal, 8)
 	if handler {
@@ -210,8 +234,19 @@ func signalHelper(mode string) {
 	}
 
 	// The default action of the signal ends the process while it reads. If
-	// the read returns instead, the parent has given up.
+	// the read returns instead, the parent has given up, or the signal was
+	// one that the program ignores.
 	_, _ = io.Copy(io.Discard, os.Stdin)
+
+	if mode == "ignore" || mode == "inherit" {
+		spinner.Finish(Text("spinner frame"))
+		prompt.Finish(Text("prompt?\n> answer"))
+
+		// A handler for the signal would have ended the ignoring.
+		fmt.Fprintf(w, "ignored %v, raised %d\n", signal.Ignored(os.Interrupt), raised.Load())
+
+		os.Exit(0)
+	}
 
 	os.Exit(3)
 }
