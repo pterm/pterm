@@ -659,9 +659,10 @@ func (r Ruler) tokens(dst []token, line string) []token {
 // In this package an escape sequence separates the clusters on either side
 // of it. Where the writer leaves a sequence out, or where callers put other
 // text next to a line, two clusters can meet that never met in the input and
-// join into one of a different width, such as a lone variation selector that
-// makes the character before it wide. The writer then puts a reset between
-// them, which changes no style but keeps them apart.
+// join into one of a different width: a lone variation selector makes the
+// character before it wide, and two regional indicators make one flag. The
+// writer then puts a reset between them, which changes no style but keeps
+// them apart.
 type lineWriter struct {
 	b       *strings.Builder
 	st      style
@@ -704,7 +705,7 @@ func (w *lineWriter) text(s string) {
 		w.open()
 		w.started = true
 
-	case w.gap && w.last != "" && (joinsPrevious(s) || joinsNext(w.last)):
+	case w.gap && joins(w.last, s):
 		w.b.WriteString(sgrReset)
 		w.open()
 	}
@@ -749,39 +750,97 @@ func (w *lineWriter) endLine() {
 	w.gap = false
 }
 
+// joins reports whether the grapheme clusters a and b stop being two
+// clusters of their own when b is written right after a.
+func joins(a, b string) bool {
+	if a == "" || b == "" || (a[len(a)-1] < utf8.RuneSelf && b[0] < utf8.RuneSelf) {
+		return false
+	}
+
+	// A stray UTF-8 continuation byte completes an incomplete sequence
+	// before it, and a stray lead byte takes the continuation bytes after it.
+	if (b[0] >= utf8.RuneSelf && b[0] < 0xc0) || (len(a) == 1 && a[0] >= 0xc0) {
+		return true
+	}
+
+	return merges(a, b)
+}
+
+// merges reports whether the segmenter finds another first cluster in a+b
+// than a. Both must be valid UTF-8.
+func merges(a, b string) bool {
+	it := displaywidth.StringGraphemes(a + b)
+	it.Next()
+
+	return len(it.Value()) != len(a)
+}
+
+// prepends reports whether the grapheme cluster g takes the cluster written
+// right after it, whatever that is, as prepended concatenation marks like
+// U+0600 do.
+func prepends(g string) bool {
+	return merges(g, "0")
+}
+
+// Text that the join guards probe with: a regional indicator, a pictograph
+// and Hangul syllables of a leading consonant and vowel, without and with a
+// trailing consonant.
+const (
+	probeRegional  = "\U0001F1E6"
+	probePictorial = "\U0001F467"
+	probeLV        = "\uAC00"
+	probeLVT       = "\uAC01"
+)
+
 // joinsPrevious reports whether the grapheme cluster g would become part of
-// a cluster written right before it, as a combining mark, a joiner or a
-// variation selector does. A stray UTF-8 continuation byte would complete
-// an incomplete sequence before it.
+// a cluster written right before it. That is true for text that depends on
+// what comes before: a combining mark, a joiner, a variation selector, and a
+// Hangul vowel or trailing consonant, which completes a syllable. A stray
+// UTF-8 continuation byte would complete an incomplete sequence before it.
+//
+// Text that stands on its own can still be taken by an unfinished cluster
+// before it, as a pictograph is by a joiner. joinsNext reports those from
+// the other side, so that ordinary text needs no guard.
 func joinsPrevious(g string) bool {
 	if g == "" || g[0] < utf8.RuneSelf {
 		return false
 	}
 
-	if g[0] < 0xc0 {
+	if g[0] < 0xc0 || merges("0", g) {
 		return true
 	}
 
-	it := displaywidth.StringGraphemes("0" + g)
-	it.Next()
+	// Only conjoining jamo complete a syllable, so nothing else is probed.
+	c, _ := utf8.DecodeRuneInString(g)
 
-	return len(it.Value()) > 1
+	return ((c >= 0x1160 && c <= 0x11ff) || (c >= 0xd7b0 && c <= 0xd7fb)) && merges(probeLV, g)
 }
 
 // joinsNext reports whether the grapheme cluster g would take a cluster
-// written right after it, as prepended concatenation marks like U+0600 do.
-// A stray UTF-8 lead byte would take the continuation bytes after it.
+// written right after it. That is true for text that is unfinished: a
+// prepended concatenation mark like U+0600, a regional indicator without its
+// partner, a pictograph followed by a joiner, and a Hangul leading consonant
+// without a vowel. A stray UTF-8 lead byte would take the continuation bytes
+// after it.
 func joinsNext(g string) bool {
 	if g == "" || g[len(g)-1] < utf8.RuneSelf {
 		return false
 	}
 
-	if len(g) == 1 && g[0] >= 0xc0 {
+	if (len(g) == 1 && g[0] >= 0xc0) || prepends(g) {
 		return true
 	}
 
-	it := displaywidth.StringGraphemes(g + "0")
-	it.Next()
+	// The last code point says which probe can match at all, so text that
+	// ends otherwise costs no further segmenting.
+	switch c, _ := utf8.DecodeLastRuneInString(g); {
+	case c >= 0x1f1e6 && c <= 0x1f1ff:
+		return merges(g, probeRegional)
+	case c == 0x200d:
+		return merges(g, probePictorial)
+	case (c >= 0x1100 && c <= 0x115f) || (c >= 0xa960 && c <= 0xa97c):
+		return merges(g, probeLVT)
+	}
 
-	return len(it.Value()) > len(g)
+	return false
 }
