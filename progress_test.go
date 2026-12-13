@@ -58,6 +58,9 @@ func firstFrames(screen string) string {
 	return strings.Join(lines, "\n")
 }
 
+// taskbarClear is the sequence that takes the progress off the taskbar.
+const taskbarClear = "\x1b]9;4;0;0\x1b\\"
+
 // noTaskbar hides the variables that make a progress bar show itself on
 // the taskbar, which the terminal running the tests may set.
 func noTaskbar(t *testing.T) {
@@ -1153,6 +1156,43 @@ func TestBarPartsFit(t *testing.T) {
 			t.Errorf("%s: fit(%d) = %q; want %q", tt.name, tt.room, got, tt.want)
 		}
 	}
+}
+
+// The taskbar shows a bar that still runs when another one ends, and
+// nothing once the last has ended.
+func TestProgressTaskbarOfSeveral(t *testing.T) {
+	noTaskbar(t)
+	t.Setenv("WT_SESSION", "f6a2a9c0")
+
+	synctest.Test(t, func(t *testing.T) {
+		out, vt := liveOutput(t, 60, 6)
+
+		first := NewProgress("First", 10).WithOutput(out).Start()
+		first.Add(5)
+		synctest.Sleep(screen.DefaultFrameInterval)
+
+		second := NewProgress("Second", 10).WithOutput(out).Start()
+		second.Add(2)
+		synctest.Sleep(screen.DefaultFrameInterval)
+
+		second.Success()
+		synctest.Sleep(5 * time.Second)
+
+		first.Success()
+
+		parts := strings.Split(vt.Output(), "\x1b]9;4;")[1:]
+		got := make([]string, 0, len(parts))
+
+		for _, part := range parts {
+			state, _, _ := strings.Cut(part, "\x1b\\")
+			got = append(got, state)
+		}
+
+		want := []string{"1;0", "1;50", "1;20", "1;50", "0;0"}
+		if strings.Join(got, " ") != strings.Join(want, " ") {
+			t.Errorf("taskbar states = %q; want %q", got, want)
+		}
+	})
 }
 
 // A stall hides the estimate instead of letting it grow, and the speed

@@ -479,13 +479,11 @@ type barState struct {
 	// and again from the first step after a stall.
 	clocked bool
 
-	// group holds the bars of the output, which line up. It is set before
-	// the line runs and not changed after.
-	group *barLineup
-
-	// taskbar shows the percentage outside the terminal, nil where the
-	// terminal does not.
-	taskbar *taskbar
+	// group holds the bars of the output, which line up, and taskbar says
+	// whether the terminal shows the percentage on its tab or taskbar.
+	// Both are set before the line runs and not changed after.
+	group   *barLineup
+	taskbar bool
 }
 
 // rateWindow is the shortest time between two samples of the speed.
@@ -506,30 +504,23 @@ const (
 	stallSteps  = 3
 )
 
-// show gives the bar the group of its output and puts it on the taskbar,
-// which w reaches. The line is not running yet, and its region may not be
-// open: the bar joins the group with its first frame, when the other bars
-// of the group can redraw it.
-func (b *barState) show(l *liveLine, w io.Writer) {
+// show gives the bar the group of its output and puts its percentage on
+// the taskbar. The region of the line is open and the line does not run
+// yet: the bar joins the group with its first frame.
+func (b *barState) show(l *liveLine) {
 	b.sampled = l.start
 	b.group = &l.t.shared.bars
 
-	if taskbarProgress(l.t.set.env()) {
-		b.taskbar = &taskbar{w: w}
-		b.taskbar.show(b.taskbarState())
+	if b.taskbar = taskbarProgress(l.t.set.env()); b.taskbar {
+		l.region.SetProgress(b.taskbarPercent())
 	}
 }
 
-// hide takes the bar out of its group and off the taskbar. It is safe to
-// call more than once, and on a nil bar.
+// hide takes the bar out of its group. The screen takes its percentage off
+// the taskbar with its region. It is safe to call more than once, and on a
+// nil bar.
 func (b *barState) hide(l *liveLine) {
-	if b == nil {
-		return
-	}
-
-	b.taskbar.clear()
-
-	if b.group == nil {
+	if b == nil || b.group == nil {
 		return
 	}
 
@@ -593,12 +584,14 @@ func (l *liveLine) move(change func(b *barState)) {
 		b.sampled, b.sampledPos, b.clocked = time.Now(), b.pos, true
 	}
 
-	state := b.taskbarState()
+	percent := b.taskbarPercent()
 	realign := wasBar != (b.total > 0)
 
 	l.mu.Unlock()
 
-	b.taskbar.show(state)
+	if b.taskbar {
+		l.region.SetProgress(percent)
+	}
 
 	if realign {
 		b.align(l)
@@ -1054,76 +1047,15 @@ func (g *barLineup) others(l *liveLine) []*liveLine {
 	return others
 }
 
-// A taskbar shows the state of a progress bar on the tab or the taskbar of
-// the terminal, with the sequence OSC 9;4. Its methods are safe for
-// concurrent use and do nothing on a nil taskbar.
-type taskbar struct {
-	mu sync.Mutex
-
-	// w is the terminal. The sequence moves no cursor and prints nothing,
-	// so it goes there directly and not through the screen, which would
-	// hold it back as an unfinished line.
-	w io.Writer
-
-	// last is the sequence written last, and done is set once the state
-	// is cleared: nothing is shown after that.
-	last string
-	done bool
-}
-
-// The states of OSC 9;4 that a progress bar uses.
-const (
-	taskbarClear         = "\x1b]9;4;0;0\x1b\\"
-	taskbarIndeterminate = "\x1b]9;4;3;0\x1b\\"
-)
-
-// taskbarState returns the sequence for the state of the bar. The caller
-// holds the lock.
-func (b *barState) taskbarState() string {
+// taskbarPercent returns the percentage the taskbar shows for the bar,
+// -1 for a bar without a total, which shows work of unknown length. The
+// caller holds the lock.
+func (b *barState) taskbarPercent() int {
 	if b.total <= 0 {
-		return taskbarIndeterminate
+		return -1
 	}
 
-	return "\x1b]9;4;1;" + strconv.Itoa(b.percent()) + "\x1b\\"
-}
-
-// show writes the state seq if it differs from the last one.
-func (tb *taskbar) show(seq string) {
-	if tb == nil {
-		return
-	}
-
-	tb.mu.Lock()
-	defer tb.mu.Unlock()
-
-	if tb.done || seq == tb.last {
-		return
-	}
-
-	tb.last = seq
-
-	// The state is a hint outside the terminal. A write that fails here
-	// fails for the screen as well, which reports it.
-	_, _ = io.WriteString(tb.w, seq)
-}
-
-// clear takes the state away, once.
-func (tb *taskbar) clear() {
-	if tb == nil {
-		return
-	}
-
-	tb.mu.Lock()
-	defer tb.mu.Unlock()
-
-	if tb.done {
-		return
-	}
-
-	tb.done = true
-
-	// See show for why the error does not matter.
-	_, _ = io.WriteString(tb.w, taskbarClear)
+	return b.percent()
 }
 
 // taskbarProgress reports whether the terminal shows OSC 9;4 as progress

@@ -112,12 +112,6 @@ func (s Spinner) openLine(bar *barState) *liveLine {
 
 	t.shared.live.Add(1)
 
-	if bar != nil && t.live {
-		// The bar is in its group and on the taskbar before the first
-		// frame asks for either.
-		bar.show(l, t.set.writer(live))
-	}
-
 	l.place = t.settle(pieceMark, func() {
 		l.region = t.sw.Open(screen.Options{
 			// A reader of piped output sees that the work started, unless
@@ -129,6 +123,11 @@ func (s Spinner) openLine(bar *barState) *liveLine {
 			},
 		})
 	})
+
+	if bar != nil && t.live {
+		// The percentage goes to the region, which is open now.
+		bar.show(l)
+	}
 
 	if t.live {
 		l.region.SetFunc(l.view)
