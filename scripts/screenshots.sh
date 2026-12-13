@@ -499,9 +499,9 @@ capture_set() {
 		  gifs: any(.[].files[]; endswith(".gif")),
 		  summary: {
 		    total: length,
-		    static: map(select(.kind == "static")) | length,
-		    live: map(select(.kind == "live")) | length,
-		    interactive: map(select(.kind == "interactive")) | length,
+		    static: map(select(.status != "failed" and .kind == "static")) | length,
+		    live: map(select(.status != "failed" and .kind == "live")) | length,
+		    interactive: map(select(.status != "failed" and .kind == "interactive")) | length,
 		    failed: map(select(.status == "failed")) | length
 		  },
 		  examples: .}' "${work_dir}/entries.jsonl" >"${manifest}.tmp"
