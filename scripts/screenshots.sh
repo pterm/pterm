@@ -40,6 +40,23 @@ usage() {
 		full, live and interactive ones as the last screen of ${live_rows} rows that held
 		something.
 
+		Key tapes:
+		  An interactive example types its keys from keys.tape in its folder, a VHS
+		  tape that also drives its GIF. The capture reads these commands:
+		    Type "text"            Type the text, one key per character
+		    Sleep <duration>       Wait, as 500ms or 1.5s; a bare number is seconds
+		    <Key> [count]          Press a key, count times. Keys: Enter, Tab, Space,
+		                           Backspace, Escape, Up, Down, Left, Right, Home, End,
+		                           PageUp, PageDown, Insert, Delete, F1 to F20, or one
+		                           character
+		    Ctrl+, Alt+, Shift+    Modifiers in front of a key, combined freely:
+		                           Ctrl+D, Ctrl+[, Alt+b, Shift+Tab, Ctrl+Shift+Left
+		  A command or key may carry a typing speed, as Down@100ms 3. Set, Output,
+		  Hide, Show, Wait and the other VHS commands that type nothing are skipped;
+		  anything else is an error. VHS plays only part of the keys: Home, End, the
+		  F keys, Shift with a named key and modifiers on arrow keys make it fail, so
+		  a tape with one of them gets PNGs but no GIF.
+
 		Modes:
 		  --capture                Render examples into the --out directory (default)
 		  --sheet <printer>        Compose a before/after sheet for one printer
@@ -54,7 +71,6 @@ usage() {
 		  --env <KEY=VALUE>        Set for every example; repeatable. {theme} in the
 		                           value becomes dark or light
 		  --interactive-env <K=V>  Set for interactive examples only; repeatable
-		                           (default: CI=true, which starts their key automation)
 		  --timeout <seconds>      Kill an example after this long (default: 120)
 		  --no-gif                 Skip the GIF recordings, which are also skipped
 		                           when vhs, ttyd or ffmpeg is missing
@@ -454,7 +470,6 @@ main() {
 	examples=()
 	env_pairs=()
 	interactive_env_pairs=()
-	interactive_env_set=0
 	sheet_printer=''
 	before_dir=''
 	after_dir=''
@@ -502,7 +517,6 @@ main() {
 		--interactive-env)
 			[[ ${2:-} == *=* ]] || die "--interactive-env needs KEY=VALUE, got: ${2:-}"
 			interactive_env_pairs+=("$2")
-			interactive_env_set=1
 			shift
 			;;
 		--timeout)
@@ -534,8 +548,6 @@ main() {
 		esac
 		shift
 	done
-
-	((interactive_env_set)) || interactive_env_pairs=('CI=true')
 
 	case "${mode}" in
 	capture) capture ;;
