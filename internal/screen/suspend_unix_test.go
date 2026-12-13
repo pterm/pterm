@@ -5,10 +5,12 @@ package screen
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"testing/synctest"
@@ -158,13 +160,24 @@ func TestSuspendWithoutStop(t *testing.T) {
 		// prints its final content, and the last one ends the live phase.
 		// It closes on its own goroutine: closing the last region waits
 		// for the handler.
-		atStop(t, func() { go r.Finish(Text("done")) })
+		var stopped atomic.Int32
+
+		atStop(t, func() {
+			stopped.Store(int32(v.writeCount())) //nolint:gosec // a handful of writes
+
+			go r.Finish(Text("done"))
+		})
 
 		suspend(t)
 		synctest.Wait()
 
 		if got, want := v.text(), "done"; got != want || v.cursorHidden() {
 			t.Errorf("after Finish during SIGTSTP: text = %q, cursor hidden = %v; want %q, false", got, v.cursorHidden(), want)
+		}
+
+		// The cursor shows since the stop. Nothing has to show it again.
+		if got, want := string(bytes.Join(v.writes[stopped.Load():], nil)), "\x1b[?2026hdone\r\n\x1b[J\x1b[?2026l"; got != want {
+			t.Errorf("bytes written by Finish during SIGTSTP = %q; want %q", got, want)
 		}
 
 		if watching() || openScreens() != 0 {
@@ -177,18 +190,33 @@ func TestSuspendWithoutStop(t *testing.T) {
 // does not know, and starts over as well.
 func TestContinueWithoutSuspend(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
+		var e echo
+
 		v := newVT(40, 10)
-		w := NewWriter(v, v.config())
+		cfg := v.config()
+		cfg.DisableEcho = e.disable
+		w := NewWriter(v, cfg)
 
 		r := w.Open(Options{})
 		r.Set(Text("spin"))
 
-		// The shell reported the stop behind the region and went on below.
-		fmt.Fprint(v, "\n[1]+  Stopped\n$ fg\n")
-
 		watch.Lock()
 		handler := watch.w
 		watch.Unlock()
+
+		// Nobody touched the terminal in between: the cursor is still
+		// behind the region, which is drawn again in its place.
+		handler.resume <- syscall.SIGCONT
+
+		synctest.Wait()
+
+		if got, want := v.text(), "spin"; got != want {
+			t.Errorf("text after SIGCONT on an untouched terminal = %q; want %q", got, want)
+		}
+
+		// The shell reported the stop behind the region, went on below, and
+		// left the cursor showing.
+		fmt.Fprint(v, "\n[1]+  Stopped\n$ fg\n\x1b[?25h")
 
 		handler.resume <- syscall.SIGCONT
 
@@ -198,6 +226,13 @@ func TestContinueWithoutSuspend(t *testing.T) {
 			t.Errorf("text after SIGCONT = %q; want %q", got, want)
 		}
 
+		if !v.cursorHidden() {
+			t.Error("cursor is visible after SIGCONT; want hidden")
+		}
+
+		// The echo was off all along and is turned on once, at the end.
+		e.want(t, "after SIGCONT", 1, 0)
+
 		r.Set(Text("spun"))
 		synctest.Sleep(DefaultFrameInterval)
 		r.Erase()
@@ -205,7 +240,132 @@ func TestContinueWithoutSuspend(t *testing.T) {
 		if got, want := v.text(), "spin\n[1]+  Stopped\n$ fg"; got != want {
 			t.Errorf("text after Erase = %q; want %q", got, want)
 		}
+
+		e.want(t, "after the region closed", 1, 1)
 	})
+}
+
+// The terminal may have another size when the process runs again, and
+// nothing but the frame after the stop says so. The views run for it.
+func TestResizeWhileStopped(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		v := newVT(40, 10)
+		cfg := v.config()
+		cfg.WatchSize = nil
+		w := NewWriter(v, cfg)
+
+		r := w.Open(Options{})
+		defer r.Erase()
+
+		r.SetFunc(func(size Size) Content { return Text(fmt.Sprintf("%d columns", size.Cols)) })
+		synctest.Sleep(DefaultFrameInterval)
+
+		atStop(t, func() { v.resize(20, 10) })
+
+		handler := suspend(t)
+
+		synctest.Wait()
+
+		handler.resume <- syscall.SIGCONT
+
+		synctest.Sleep(DefaultFrameInterval)
+
+		if got, want := v.text(), "20 columns"; got != want {
+			t.Errorf("text after the terminal was resized during the stop = %q; want %q", got, want)
+		}
+	})
+}
+
+// The frame that puts the cursor into a region may have failed. The shell
+// gets a cursor that shows all the same.
+func TestSuspendAfterFailedFrame(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		v := newVT(40, 10)
+		dest := &faulty{vt: v}
+		w := NewWriter(dest, v.config())
+
+		r := w.Open(Options{})
+		defer r.Erase()
+
+		synctest.Sleep(DefaultFrameInterval)
+
+		dest.failWith(errors.New("write failed"))
+		r.Set(Content{Text: "> name", Cursor: &Cell{Col: 2}})
+
+		stops := 0
+
+		atStop(t, func() {
+			stops++
+
+			if v.cursorHidden() {
+				t.Error("cursor is hidden when the process stops; want visible")
+			}
+		})
+
+		handler := suspend(t)
+
+		synctest.Wait()
+
+		if stops != 1 {
+			t.Fatalf("stops of the process after SIGTSTP = %d; want 1", stops)
+		}
+
+		handler.resume <- syscall.SIGCONT
+
+		synctest.Wait()
+	})
+}
+
+// A signal may arrive while the handler is on its way out, because the last
+// region just closed. If that region belonged to a writer with NoReraise,
+// the signal is not sent again, whether the handler notices the signal
+// first or its own end.
+func TestNoReraiseDuringHandlerRemoval(t *testing.T) {
+	raised := recordRaise(t)
+
+	for range 50 {
+		synctest.Test(t, func(t *testing.T) {
+			v := newVT(40, 10)
+			cfg := v.config()
+			cfg.NoReraise = true
+			w := NewWriter(v, cfg)
+
+			r := w.Open(Options{})
+			r.Set(Text("spin"))
+
+			// The handler is busy with a stop while the signal arrives and
+			// the region closes.
+			stopped, proceed := make(chan struct{}), make(chan struct{})
+
+			atStop(t, func() {
+				close(stopped)
+				<-proceed
+			})
+
+			handler := suspend(t)
+
+			<-stopped
+
+			handler.ch <- os.Interrupt
+
+			closed := make(chan struct{})
+
+			go func() {
+				defer close(closed)
+
+				r.Erase()
+			}()
+
+			synctest.Wait()
+			close(proceed)
+
+			<-closed
+		})
+	}
+
+	if got := raised(); len(got) != 0 {
+		t.Errorf("signals sent again for a writer with NoReraise = %v; want none", got)
+	}
 }
 
 // TestStopSignal stops a real process with SIGTSTP and continues it.
@@ -289,57 +449,5 @@ func TestStopSignal(t *testing.T) {
 
 	if v.cursorHidden() {
 		t.Error("cursor of the child's terminal is hidden; want visible")
-	}
-}
-
-// A signal may arrive while the handler is on its way out, because the last
-// region just closed. If that region belonged to a writer with NoReraise,
-// the signal is not sent again, whether the handler notices the signal
-// first or its own end.
-func TestNoReraiseDuringHandlerRemoval(t *testing.T) {
-	raised := recordRaise(t)
-
-	for range 50 {
-		synctest.Test(t, func(t *testing.T) {
-			v := newVT(40, 10)
-			cfg := v.config()
-			cfg.NoReraise = true
-			w := NewWriter(v, cfg)
-
-			r := w.Open(Options{})
-			r.Set(Text("spin"))
-
-			// The handler is busy with a stop while the signal arrives and
-			// the region closes.
-			stopped, proceed := make(chan struct{}), make(chan struct{})
-
-			atStop(t, func() {
-				close(stopped)
-				<-proceed
-			})
-
-			handler := suspend(t)
-
-			<-stopped
-
-			handler.ch <- os.Interrupt
-
-			closed := make(chan struct{})
-
-			go func() {
-				defer close(closed)
-
-				r.Erase()
-			}()
-
-			synctest.Wait()
-			close(proceed)
-
-			<-closed
-		})
-	}
-
-	if got := raised(); len(got) != 0 {
-		t.Errorf("signals sent again for a writer with NoReraise = %v; want none", got)
 	}
 }

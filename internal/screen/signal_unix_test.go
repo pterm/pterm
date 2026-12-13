@@ -10,7 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"runtime"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -179,15 +179,25 @@ func TestSignal(t *testing.T) {
 	}
 }
 
-// paused reports whether the regions of w are off the terminal for a stop
-// of the process.
-func paused(w *Writer) bool {
-	s := w.screen()
+// tap is the standard output of the child. It tells when the screen writes
+// to it for the first time after the process continued, which is the frame
+// that draws the regions again.
+type tap struct {
+	continued chan struct{} // closed when the process runs again after a stop
+	redrawn   chan struct{} // closed by the first write after that
+	once      sync.Once
+}
 
-	s.lock()
-	defer s.unlock()
+func (t *tap) Write(p []byte) (int, error) {
+	n, err := os.Stdout.Write(p)
 
-	return s.paused
+	select {
+	case <-t.continued:
+		t.once.Do(func() { close(t.redrawn) })
+	default:
+	}
+
+	return n, err
 }
 
 // signalHelper is the child of TestSignal: it opens regions on its standard
@@ -211,15 +221,14 @@ func signalHelper(mode string) {
 		raiseSignal(sig)
 	}
 
-	// continued is closed when the process runs again after a stop.
-	continued := make(chan struct{})
+	out := &tap{continued: make(chan struct{}), redrawn: make(chan struct{})}
 
 	stopSelf = func() {
 		stopProcess()
-		close(continued)
+		close(out.continued)
 	}
 
-	w := NewWriter(os.Stdout, Config{
+	w := NewWriter(out, Config{
 		Live:      true,
 		Size:      func() (int, int) { return 40, 10 },
 		Rows:      testRows,
@@ -261,11 +270,7 @@ func signalHelper(mode string) {
 	if mode == "suspend" {
 		// The process was stopped and continued in between. The parent
 		// expects the regions back on the terminal before they finish.
-		<-continued
-
-		for paused(w) {
-			runtime.Gosched()
-		}
+		<-out.redrawn
 
 		spinner.Finish(Text("spinner frame"))
 		prompt.Finish(Text("prompt?\n> answer"))

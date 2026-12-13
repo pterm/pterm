@@ -136,6 +136,13 @@ func TestStaticRegionOnLiveScreen(t *testing.T) {
 		r := static.Open(Options{Announce: true})
 		r.Set(Text("static start"))
 		r.Set(Text("static dropped"))
+		synctest.Sleep(DefaultFrameInterval)
+
+		// The content of a static region is no part of a frame.
+		if got, want := v.text(), "static start\nspinning"; got != want {
+			t.Errorf("text with an open static region on a live screen = %q; want %q", got, want)
+		}
+
 		fmt.Fprintln(static, "static write")
 		r.Finish(Text("static done"))
 
@@ -189,4 +196,46 @@ func TestFinishWithoutContent(t *testing.T) {
 			t.Errorf("text around regions that finished without content = %q; want %q", got, want)
 		}
 	})
+}
+
+// Restore and signals close live regions. A static region has nothing on the
+// terminal to take back, so it stays open for its owner to finish.
+func TestRestoreLeavesStaticRegions(t *testing.T) {
+	var out safeBuffer
+
+	w := NewWriter(&out, Config{})
+
+	called := false
+
+	r := w.Open(Options{OnInterrupt: func() { called = true }})
+	r.Set(Text("working"))
+
+	Restore()
+
+	if isDone(r) || out.String() != "" {
+		t.Errorf("after Restore: static region closed = %v, output = %q; want false and none", isDone(r), out.String())
+	}
+
+	// A signal for the live region of another terminal is no different.
+	raised := recordRaise(t)
+
+	live := NewWriter(newVT(40, 10), Config{Live: true})
+	spinner := live.Open(Options{})
+
+	deliver(t, os.Interrupt)
+
+	if !isDone(spinner) || isDone(r) || called || out.String() != "" {
+		t.Errorf("after a signal: live region closed = %v, static region closed = %v, its OnInterrupt called = %v, output = %q; want true, false, false and none",
+			isDone(spinner), isDone(r), called, out.String())
+	}
+
+	if got := len(raised()); got != 1 {
+		t.Errorf("signals passed on = %d; want 1", got)
+	}
+
+	r.Finish(Text("done"))
+
+	if got, want := out.String(), "done\n"; got != want {
+		t.Errorf("output after Finish = %q; want %q", got, want)
+	}
 }
