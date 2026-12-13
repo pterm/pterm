@@ -103,6 +103,12 @@ func (c Canvas) line(l line) string {
 	return lines[l].unicode
 }
 
+// clean returns caller text safe to lay out on this canvas, see
+// [look.clean]. A printer calls it once for each text it is given.
+func (c Canvas) clean(s string) string {
+	return c.lk().clean(s)
+}
+
 // Width returns the number of terminal cells a line may take, or 0 when
 // the width is unknown. With an unknown width nothing is wrapped, cut,
 // stretched or aligned: every line is as long as its content. That is the

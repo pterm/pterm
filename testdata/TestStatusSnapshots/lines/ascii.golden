@@ -1,0 +1,12 @@
+* Listening on :8080  pid 4821
++ Deployed api to production  1m 12s
+! Certificate expires in 6 days  api.acme.dev
+~ Cache hit  key=build/3f9a2c1 age=41s
+o Deploy
+- Smoke tests  skipped
+x Integration tests  2 of 86 failed
+* Pinned to the dashboard
+A status without a mark
++ Copied the build output of every package to the release directory on the
+  server  12 files
+

@@ -1,0 +1,12 @@
+| x Error
+| could not read config.yaml
+| -> Run acme doctor to see where acme looks for it
+| caused by: open /etc/acme/config.yaml
+| caused by: permission denied
+| x Fatal
+| Port 8080 is already in use
+| -> Stop the other process or pass --port
+| x Deploy failed
+| The rollout stopped after 2 of 5 replicas because the health check of the new
+| version did not pass in time.
+
