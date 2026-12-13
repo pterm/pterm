@@ -449,7 +449,12 @@ func (s *screen) frame(scroll []byte) error {
 			b = append(b, seqNewline...)
 		}
 
-		b = append(b, scroll...)
+		if len(scroll) > 0 {
+			// Normal output may hold cursor movement and end on a row
+			// that is not empty. The regions get clean rows either way.
+			b = append(b, scroll...)
+			b = append(b, seqEraseDown...)
+		}
 
 		for i := keep; i < len(lines); i++ {
 			if i > keep {

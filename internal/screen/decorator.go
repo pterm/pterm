@@ -142,13 +142,15 @@ func (s *screen) gutter(w *Writer, mark string) (first, rest string) {
 // Every line closes the styles and the hyperlink that it leaves open, and
 // the line after it opens them again behind its gutter. st is the style
 // that the first line continues, and holds the style behind the last line
-// afterwards; nil stands for content that starts in no style.
+// afterwards. A nil st stands for the content of a region or an entry: it
+// starts in no style and is sanitized, which normal output is not.
 func (s *screen) layout(w *Writer, c Content, cols int, st *style) []string {
-	lines := strings.Split(strings.TrimSuffix(c.Text, "\n"), "\n")
-
 	if st == nil {
 		st = &style{}
+		c = Content{Mark: w.sanitize(c.Mark), Text: w.sanitize(c.Text)}
 	}
+
+	lines := strings.Split(strings.TrimSuffix(c.Text, "\n"), "\n")
 
 	styled := *st != style{} || strings.IndexByte(c.Text, esc) >= 0
 

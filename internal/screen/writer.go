@@ -60,6 +60,14 @@ type Config struct {
 	// with it. Without it they count as zero cells wide.
 	Width func(s string) int
 
+	// Sanitize returns text without anything that moves the cursor in a way
+	// the screen cannot count: tabs become spaces, and control characters
+	// and escape sequences other than newlines, SGR and OSC 8 hyperlinks are
+	// removed. The screen passes the content of regions and entries through
+	// it, and never normal output. Without it, content must not contain
+	// such characters.
+	Sanitize func(text string) string
+
 	// More returns the marker line that stands for the last hidden lines of
 	// regions that are taller than the terminal.
 	More func(hidden int) string
@@ -141,6 +149,17 @@ func (w *Writer) screen() *screen {
 // Decorators hold an unfinished line back in the same way, because they
 // wrap whole lines.
 //
+// The bytes of p reach the terminal as they are, control characters and
+// escape sequences included. The screen never counts the rows of normal
+// output, so cursor movement in it cannot make a frame erase the wrong
+// rows: a frame takes the regions away, prints the output where the regions
+// started, and draws the regions again below the row on which the output
+// left the cursor, on rows it clears first. What the movement does to the
+// rows above is up to the program, as it is without regions. Two things
+// differ from a bare terminal: the output arrives in whole lines, so a
+// sequence waits for the newline behind it, and output that leaves the
+// cursor above its own last line loses what the regions then cover.
+//
 // The result reports the bytes accepted, which includes bytes held back.
 func (w *Writer) Write(p []byte) (int, error) {
 	s := w.enter()
@@ -198,6 +217,15 @@ func (w *Writer) width(s string) int {
 	}
 
 	return max(w.cfg.Width(s), 0)
+}
+
+// sanitize returns s as Config.Sanitize cleans it.
+func (w *Writer) sanitize(s string) string {
+	if w.cfg.Sanitize == nil || s == "" {
+		return s
+	}
+
+	return w.cfg.Sanitize(s)
 }
 
 // rows returns the number of terminal rows line takes at cols columns.

@@ -53,6 +53,7 @@ func withLayout(cfg Config) Config {
 	cfg.Rows = ruler.Rows
 	cfg.Width = ruler.Width
 	cfg.Wrap = func(line string, cols int) string { return ruler.Wrap(line, cols, layout.KeepSpaces) }
+	cfg.Sanitize = func(text string) string { return ruler.Sanitize(text, 0) }
 
 	return cfg
 }
