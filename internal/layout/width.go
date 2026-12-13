@@ -123,7 +123,7 @@ func printableASCII(s string) bool {
 func clusterWidth(opts displaywidth.Options, g string, width int) int {
 	for width == 0 {
 		_, n := utf8.DecodeRuneInString(g)
-		if n >= len(g) || !joinsNext(g[:n]) {
+		if n >= len(g) || !prepends(g[:n]) {
 			break
 		}
 

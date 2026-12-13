@@ -160,3 +160,86 @@ func TestJoinVertical(t *testing.T) {
 		})
 	}
 }
+
+// TestJoinGuard places text next to each other that would join into one
+// grapheme cluster and so lose columns: two regional indicators make a flag,
+// a joiner takes the pictograph after it, Hangul jamo make a syllable and a
+// virama takes the consonant after it.
+func TestJoinGuard(t *testing.T) {
+	var r Ruler
+
+	const (
+		ri1, ri2 = "🇩", "🇪"
+		lead     = "\u1100" // HANGUL CHOSEONG KIYEOK
+		vowel    = "\u1161" // HANGUL JUNGSEONG A
+		trail    = "\u11A8" // HANGUL JONGSEONG KIYEOK
+		syllable = "가"
+		woman    = "👩\u200d"
+		girl     = "👧"
+		halfKa   = "क\u094d"
+		ka       = "क"
+	)
+
+	tests := []struct {
+		name string
+		got  string
+		want int
+	}{
+		{"flag across a dropped escape", r.Pad(ri1+"\x1b"+ri2, 12, End), 12},
+		{"flag across a dropped escape, cut", r.Truncate(ri1+"\x1b"+ri2+"abc", 5, "", End), 5},
+		{"flag across a dropped escape, wrapped", r.Wrap(ri1+"\x1b"+ri2, 10, KeepSpaces), 4},
+		{"syllable across a dropped escape", r.Pad(lead+"\x1b"+vowel, 5, Start), 5},
+		{"emoji across a dropped escape", r.Pad(woman+"\x1b"+girl, 6, Center), 6},
+		{"conjunct across a dropped escape", r.Pad(halfKa+"\x1b"+ka, 4, Start), 4},
+		{"flag from two blocks", r.JoinHorizontal(Start, 0, ri1, ri2), 4},
+		{"flag from three blocks", r.JoinHorizontal(Start, 0, ri1, "", ri2), 4},
+		{"syllable from two blocks", r.JoinHorizontal(Start, 0, lead, vowel), 3},
+		{"syllable from a syllable and a jamo", r.JoinHorizontal(Start, 0, syllable, trail), 3},
+		{"emoji from two blocks", r.JoinHorizontal(Start, 0, woman, girl), 4},
+		{"conjunct from two blocks", r.JoinHorizontal(Start, 0, halfKa, ka), 2},
+		{"flag from two cells", r.Pad(ri1, 2, Start) + r.Pad(ri2, 2, Start), 4},
+		{"syllable from two cells", r.Pad(lead, 2, Start) + r.Pad(vowel, 1, Start), 3},
+		{"syllable from a syllable and a jamo cell", r.Pad(syllable, 2, Start) + r.Pad(trail, 1, Start), 3},
+		{"emoji from two cells", r.Pad(woman, 2, Start) + r.Pad(girl, 2, Start), 4},
+		{"flag from two lines", r.Wrap(ri1, 9, KeepSpaces) + r.Wrap(ri2, 9, KeepSpaces), 4},
+		{"flag from two slices", r.Slice(ri1+"x", 0, 2) + r.Slice("x"+ri2, 1, 3), 4},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := r.Width(tt.got); got != tt.want {
+				t.Errorf("width of %q = %d; want %d", tt.got, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestJoinGuardLeavesTextAlone checks that ordinary text, which joins
+// nothing, comes back without a guard: plain input stays free of escape
+// sequences.
+func TestJoinGuardLeavesTextAlone(t *testing.T) {
+	var r Ruler
+
+	for _, in := range []string{
+		"한국어 텍스트",
+		"가",
+		"🇩🇪 Germany 🇫🇷",
+		"👍 ok 👩\u200d👩\u200d👧",
+		"नमस्ते दुनिया",
+		"क्षि",
+		"日本語",
+		"cafe\u0301",
+	} {
+		if got := r.Wrap(in, 40, KeepSpaces); got != in {
+			t.Errorf("Wrap(%q, 40, KeepSpaces) = %q; want the input", in, got)
+		}
+
+		if got := r.Pad(in, r.Width(in), Start); got != in {
+			t.Errorf("Pad(%q, %d, Start) = %q; want the input", in, r.Width(in), got)
+		}
+
+		if got := r.JoinHorizontal(Start, 1, in, in); got != in+" "+in {
+			t.Errorf("JoinHorizontal(Start, 1, %q, %q) = %q; want %q", in, in, got, in+" "+in)
+		}
+	}
+}

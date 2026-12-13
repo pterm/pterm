@@ -178,18 +178,59 @@ func (r Ruler) JoinHorizontal(v Align, gap int, blocks ...string) string {
 			}
 		}
 
-		for i := range last {
-			line := at(i, row)
-			b.WriteString(line)
-			writeSpaces(&b, widths[i]-r.lineWidth(line)+gap)
-		}
+		// prev is the line that ends where the next one starts, with no
+		// padding in between.
+		prev := ""
 
-		if last >= 0 {
-			b.WriteString(at(last, row))
+		for i := 0; i <= last; i++ {
+			line := at(i, row)
+			if line != "" {
+				b.WriteString(r.seam(prev, line))
+				b.WriteString(line)
+
+				prev = line
+			}
+
+			if n := widths[i] - r.lineWidth(line) + gap; i < last && n > 0 {
+				writeSpaces(&b, n)
+
+				prev = ""
+			}
 		}
 	}
 
 	return b.String()
+}
+
+// seam returns what has to stand between the lines left and right when right
+// is written right after left: a reset where the last grapheme cluster of
+// left and the first of right would join into one, and nothing otherwise.
+// Both lines are self-contained, so the reset changes no style.
+func (r Ruler) seam(left, right string) string {
+	if left == "" || right == "" || (left[len(left)-1] < 0x80 && right[0] < 0x80) {
+		return ""
+	}
+
+	last := r.lastToken(left)
+	sc := r.scan(right)
+
+	if first, _ := sc.next(); !last.esc && !first.esc && joins(last.s, first.s) {
+		return sgrReset
+	}
+
+	return ""
+}
+
+// lastToken returns the last token of line.
+func (r Ruler) lastToken(line string) token {
+	var last token
+
+	sc := r.scan(line)
+	for t, ok := sc.next(); ok; t, ok = sc.next() {
+		last = t
+	}
+
+	return last
 }
 
 // JoinVertical stacks blocks and aligns each block as a whole within the

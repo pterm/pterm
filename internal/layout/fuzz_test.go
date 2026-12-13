@@ -38,6 +38,10 @@ var fuzzSeeds = []string{
 	"a" + reset + "\uFE0F orphan",
 	"b" + red + "\u0301 mark",
 	"\u0600prepend",
+	"🇩\x1b🇪 lone indicators 🇩",
+	"\u1100\x1b\u1161 jamo 가\u11A8 \u1100",
+	"👩\u200d\x1b👧 joiner 👩\u200d",
+	"क\u094d\x1bक virama क\u094d",
 	"bidi \u202Eoverride\u202C and \u2066isolate\u2069",
 	"multi\nline\n\ntext\n",
 }
@@ -64,6 +68,16 @@ func overflowsAlone(r Ruler, line string, width int) bool {
 	}
 
 	return n == 1 && widest > width
+}
+
+// endsInLinker reports whether the text of line ends in a cluster that takes
+// an Indic consonant written after it, as a consonant with a virama does.
+// Lines do not guard against that join: ordinary Malayalam and Telugu words
+// end this way, and a guard would put an escape sequence after each of them.
+func endsInLinker(r Ruler, line string) bool {
+	last := r.lastToken(Strip(line)).s
+
+	return utf8.ValidString(last) && last != "" && merges(last, "क")
 }
 
 func FuzzWrap(f *testing.F) {
@@ -176,6 +190,11 @@ func FuzzPad(f *testing.F) {
 
 			if err := unbalanced(line); err != nil {
 				t.Fatalf("Pad(%q, %d, %d) has line %q: %v", s, w, a, line, err)
+			}
+
+			// Cells side by side keep their widths.
+			if lw := r.Width(line + line); lw != 2*w && !endsInLinker(r, line) {
+				t.Fatalf("Pad(%q, %d, %d) has line %q, which is %d wide twice in a row; want %d", s, w, a, line, lw, 2*w)
 			}
 		}
 	})
@@ -378,6 +397,20 @@ func FuzzJoin(f *testing.F) {
 
 		if want := max(strings.Count(a, "\n"), strings.Count(b, "\n")) + 1; len(lines) != want {
 			t.Fatalf("JoinHorizontal(%d, %d, %q, %q) = %q; %d lines, want %d", al, g, a, b, out, len(lines), want)
+		}
+
+		// Blocks of one line each keep their widths side by side. The
+		// padding after the first block is left out when nothing is left
+		// of the second.
+		if len(lines) == 1 {
+			want := r.Width(a)
+			if r.normalize(b) != "" {
+				want += g + r.Width(b)
+			}
+
+			if lw := r.Width(out); lw != want {
+				t.Fatalf("JoinHorizontal(%d, %d, %q, %q) = %q of width %d; want %d", al, g, a, b, out, lw, want)
+			}
 		}
 
 		limit := r.Width(a) + g + r.Width(b)
