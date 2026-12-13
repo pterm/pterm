@@ -21,6 +21,10 @@ type Decorator struct {
 	// the given mark, in place of Prefix. A rail puts the glyph of a status
 	// line where its own glyph would be. The result must be as wide as
 	// Prefix. Without Mark, the mark follows Prefix.
+	//
+	// Mark is called with a lock of this package held, like the functions
+	// of a [Config]. It must not call into the package, [Writer.Width]
+	// included, or it waits for that lock forever.
 	Mark func(mark string) string
 }
 
