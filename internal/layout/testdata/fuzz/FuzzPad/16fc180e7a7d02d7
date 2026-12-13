@@ -1,0 +1,5 @@
+go test fuzz v1
+string("\xd7\x1b\x81")
+byte('\f')
+byte('\x04')
+bool(true)

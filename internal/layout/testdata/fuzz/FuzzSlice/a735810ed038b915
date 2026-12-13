@@ -1,0 +1,4 @@
+go test fuzz v1
+string("000000000\x1b️")
+byte('\x06')
+byte('\t')

@@ -1,0 +1,6 @@
+go test fuzz v1
+string("0000\x1b️0000")
+string("0")
+byte('\b')
+byte('\x03')
+bool(false)
