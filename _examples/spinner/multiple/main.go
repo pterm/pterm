@@ -21,8 +21,8 @@ func main() {
 
 	var wg sync.WaitGroup
 
-	// Spinners stack in the order they started, and each collapses where
-	// it stands.
+	// Spinners stack in the order they started. One that ends leaves its
+	// line above the ones that still run.
 	for _, image := range images {
 		s := pterm.NewSpinner("Pulling " + image.name).Start()
 

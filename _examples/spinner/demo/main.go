@@ -9,26 +9,31 @@ import (
 )
 
 func main() {
-	// The short form: Run shows the spinner while the function runs.
-	_ = pterm.NewSpinner("Installing dependencies").
+	// The short form: Run shows the spinner while the function runs. The
+	// function cannot fail, so Run returns nil unless a signal ended the
+	// spinner, and then the program ends with the signal anyway.
+	err := pterm.NewSpinner("Installing dependencies").
 		WithSuccessText("Installed 214 packages").
 		Run(func() error {
 			time.Sleep(2200 * time.Millisecond)
 
 			return nil
 		})
+	if err != nil {
+		return
+	}
 
 	// The long form: a handle to update and to end.
-	s := pterm.NewSpinner("Connecting").Start()
+	connect := pterm.NewSpinner("Connecting").Start()
 
 	time.Sleep(1200 * time.Millisecond)
-	s.Update("Authenticating")
-	s.SetHint("token from keychain")
+	connect.Update("Authenticating")
+	connect.SetHint("token from keychain")
 	time.Sleep(1200 * time.Millisecond)
-	s.Success("Connected to ", pterm.Accent("eu-west-1"))
+	connect.Success("Connected to ", pterm.Accent("eu-west-1"))
 
 	// Run ends with the failure line and returns the error to print.
-	err := pterm.NewSpinner("Running the migrations").
+	err = pterm.NewSpinner("Running the migrations").
 		WithFailText("Migration 0042 failed").
 		Run(func() error {
 			time.Sleep(1400 * time.Millisecond)
@@ -39,13 +44,13 @@ func main() {
 		pterm.Error.Println(err)
 	}
 
-	w := pterm.NewSpinner("Compiling").Start()
+	compile := pterm.NewSpinner("Compiling").Start()
 
 	time.Sleep(1100 * time.Millisecond)
-	w.Warning("Compiled with 2 warnings")
+	compile.Warning("Compiled with 2 warnings")
 
-	t := pterm.NewSpinner("Watching for changes").Start()
+	watch := pterm.NewSpinner("Watching for changes").Start()
 
 	time.Sleep(1300 * time.Millisecond)
-	t.Stop()
+	watch.Stop()
 }
