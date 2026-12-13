@@ -79,9 +79,9 @@ func (s *screen) pop(w *Writer, dec *decoration) {
 			out = "\n" + out
 		}
 
-		// Popping has no error path; a broken destination fails the next
-		// Write through the writer.
-		_, _ = w.dest().Write([]byte(out))
+		// Popping has no error path, so the next Write reports a failure.
+		_, err := s.direct(w.dest(), []byte(out))
+		s.report(err)
 
 		s.mid = true
 	}
