@@ -1,0 +1,41 @@
+// Package layout measures and arranges terminal text. It is the one place
+// where PTerm computes display widths, wraps, cuts, pads, aligns and joins
+// lines; printers build their output with it and never count bytes or runes.
+//
+// # Model
+//
+// Text is a sequence of lines separated by '\n'. Each line is a sequence of
+// grapheme clusters and escape sequences. A grapheme cluster is as wide as
+// [github.com/clipperhouse/displaywidth] reports; escape sequences and C0
+// controls take no columns. Use [Ruler.Sanitize] on untrusted input first,
+// so tabs, carriage returns and cursor movement cannot break the layout.
+//
+// The scanner recognizes these escape sequences, following ECMA-48:
+//
+//   - CSI: ESC '[' parameter bytes, intermediate bytes, one final byte.
+//   - OSC, DCS, SOS, PM and APC strings: ESC followed by ']', 'P', 'X', '^'
+//     or '_', ended by BEL or by ST (ESC '\').
+//   - Other escapes: ESC, intermediate bytes, one final byte (ESC 7, ESC ( B).
+//
+// A sequence never spans a line: a string sequence without a terminator ends
+// at the end of its line, and a CSI broken by an invalid byte ends before that
+// byte. Malformed input therefore degrades the same way in every function.
+// Functions that rewrite lines drop such incomplete sequences, as they would
+// take the text written after them. Each byte that is not valid UTF-8 counts
+// as a cluster one column wide.
+//
+// # Styles
+//
+// The package has no notion of colors. It tracks SGR sequences (CSI ... m)
+// and OSC 8 hyperlinks as opaque bytes, only to keep them balanced: every line
+// that a function in this package produces closes the styles and hyperlinks it
+// opens, and re-opens the ones a previous line left active. Lines can then be
+// cut, reordered and placed side by side without colors bleeding into each
+// other.
+//
+// # Width limits
+//
+// A width below 1 means the width is unknown. [Ruler.Wrap], [Ruler.Truncate]
+// and [Ruler.Pad] then return their input unchanged, and [Ruler.Rows] counts
+// one row per line, so static output is never cut.
+package layout

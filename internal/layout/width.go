@@ -1,0 +1,188 @@
+package layout
+
+import (
+	"strings"
+	"unicode/utf8"
+
+	"github.com/clipperhouse/displaywidth"
+)
+
+// Ruler measures and arranges text. All width questions go through a Ruler,
+// so one setting decides how wide every character is.
+//
+// The zero value counts East Asian ambiguous characters as one column, which
+// matches most terminals.
+type Ruler struct {
+	// EastAsian counts East Asian ambiguous characters, such as box drawing
+	// characters, block elements and some accented Latin letters, as two
+	// columns. Terminals in CJK locales often render them that way.
+	EastAsian bool
+}
+
+func (r Ruler) options() displaywidth.Options {
+	return displaywidth.Options{EastAsianWidth: r.EastAsian}
+}
+
+// Width returns the number of columns the widest line of s occupies.
+// Escape sequences and control characters take no columns.
+func (r Ruler) Width(s string) int {
+	widest := 0
+	for line := range strings.SplitSeq(s, "\n") {
+		widest = max(widest, r.lineWidth(line))
+	}
+
+	return widest
+}
+
+// lineWidth returns the width of one line. It measures the same runs as
+// scanner, so it agrees with the sum of the token widths.
+func (r Ruler) lineWidth(line string) int {
+	opts := r.options()
+	w := 0
+
+	for line != "" {
+		switch {
+		case line[0] == esc:
+			line = line[escapeLen(line):]
+		case invalidAt(line):
+			w++
+			line = line[1:]
+		default:
+			n := runLen(line)
+			w += opts.String(line[:n])
+			line = line[n:]
+		}
+	}
+
+	return w
+}
+
+// Rows returns the number of terminal rows s occupies when printed at the
+// start of a row in a terminal that is width columns wide and wraps long
+// lines. A grapheme cluster that does not fit into the rest of a row moves
+// to the next row whole, as terminals do with wide characters. Every line
+// takes at least one row, and a line that fills a row exactly takes one row.
+// A width below 1 counts one row per line.
+func (r Ruler) Rows(s string, width int) int {
+	rows := 0
+	for line := range strings.SplitSeq(s, "\n") {
+		rows += r.lineRows(line, width)
+	}
+
+	return rows
+}
+
+func (r Ruler) lineRows(line string, width int) int {
+	if width < 1 || r.lineWidth(line) <= width {
+		return 1
+	}
+
+	rows, col := 1, 0
+	sc := r.scan(line)
+
+	for t, ok := sc.next(); ok; t, ok = sc.next() {
+		if t.width > 0 && col > 0 && col+t.width > width {
+			rows++
+			col = 0
+		}
+
+		col += t.width
+	}
+
+	return rows
+}
+
+// Strip returns s without escape sequences.
+func Strip(s string) string {
+	i := strings.IndexByte(s, esc)
+	if i < 0 {
+		return s
+	}
+
+	var b strings.Builder
+	b.Grow(len(s))
+
+	for i >= 0 {
+		b.WriteString(s[:i])
+		s = s[i+escapeLen(s[i:]):]
+		i = strings.IndexByte(s, esc)
+	}
+
+	b.WriteString(s)
+
+	return b.String()
+}
+
+// Sanitize makes untrusted text safe to lay out. It expands tabs to spaces up
+// to the next multiple of tabWidth (8 when tabWidth is below 1), removes
+// carriage returns and all other C0 and C1 controls except '\n', removes
+// escape sequences other than SGR and OSC 8 hyperlinks (and hyperlinks whose
+// URI is not valid UTF-8), and replaces every
+// byte that is not valid UTF-8 with U+FFFD. Use [Ruler.SanitizeLine] where
+// the text must stay on one line.
+func (r Ruler) Sanitize(s string, tabWidth int) string {
+	if tabWidth < 1 {
+		tabWidth = 8
+	}
+
+	var b strings.Builder
+	b.Grow(len(s))
+
+	first := true
+	for line := range strings.SplitSeq(s, "\n") {
+		if !first {
+			b.WriteByte('\n')
+		}
+
+		first = false
+
+		r.sanitizeLine(&b, line, tabWidth)
+	}
+
+	return b.String()
+}
+
+// SanitizeLine is like [Ruler.Sanitize], and also replaces every '\n' with
+// a space.
+func (r Ruler) SanitizeLine(s string, tabWidth int) string {
+	return r.Sanitize(strings.ReplaceAll(s, "\n", " "), tabWidth)
+}
+
+func (r Ruler) sanitizeLine(b *strings.Builder, line string, tabWidth int) {
+	col := 0
+	sc := r.scan(line)
+
+	for t, ok := sc.next(); ok; t, ok = sc.next() {
+		switch {
+		case t.esc:
+			var st style
+			if st.apply(t.s) && utf8.ValidString(t.s) {
+				b.WriteString(t.s)
+			}
+
+		case t.s == "\t":
+			n := tabWidth - col%tabWidth
+			b.WriteString(strings.Repeat(" ", n))
+			col += n
+
+		case isControl(t.s):
+		case invalidAt(t.s):
+			col += r.lineWidth(replacement)
+			b.WriteString(replacement)
+		default:
+			b.WriteString(t.s)
+			col += t.width
+		}
+	}
+}
+
+// replacement is U+FFFD, which Sanitize writes for each invalid byte.
+const replacement = "\uFFFD"
+
+// isControl reports whether the grapheme cluster g starts with a C0 or C1
+// control or DEL. Controls form clusters of their own.
+func isControl(g string) bool {
+	c, _ := utf8.DecodeRuneInString(g)
+
+	return c < 0x20 || (c >= 0x7f && c < 0xa0)
+}
