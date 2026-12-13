@@ -481,7 +481,15 @@ func (t *target) config(w io.Writer, in io.Reader, env term.Env) screen.Config {
 		Width: ruler.Width,
 		Wrap:  func(line string, cols int) string { return ruler.Wrap(line, cols, layout.KeepSpaces) },
 		More: func(hidden int) string {
-			return lk.apply(Style{fg: ToneFaint}, lk.glyphs.form(GlyphEllipsis, lk.ascii)+" "+strconv.Itoa(hidden)+" more")
+			more := lk.apply(Style{fg: ToneFaint}, lk.glyphs.form(GlyphEllipsis, lk.ascii)+" "+strconv.Itoa(hidden)+" more")
+
+			// The lines of the region are laid out for a pinned width, which
+			// the screen does not know; the marker follows them.
+			if pinned := t.pinned; pinned > 0 {
+				more = ruler.Wrap(more, pinned, layout.KeepSpaces)
+			}
+
+			return more
 		},
 		DisableEcho: func() func() { return term.DisableEcho(in) },
 		NoReraise:   t.set.noReraise,
