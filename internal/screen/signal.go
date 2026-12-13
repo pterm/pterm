@@ -11,6 +11,7 @@ import (
 // watch is the signal handling of the package. A handler for SIGINT and
 // SIGTERM is installed exactly while live regions are open, on any screen:
 // a program that draws nothing keeps the signal behavior it chose itself.
+// A signal that the program ignores gets no handler.
 var watch struct {
 	sync.Mutex
 
@@ -137,7 +138,12 @@ func startWatcher() {
 	}
 	watch.w = w
 
-	signal.Notify(w.ch, os.Interrupt, syscall.SIGTERM)
+	// A signal that the program ignores stays ignored: a handler would
+	// replace the ignoring, and the program would lose its regions to a
+	// signal it asked not to get. Notify without signals means all of them.
+	if sigs := notIgnored(os.Interrupt, syscall.SIGTERM); len(sigs) > 0 {
+		signal.Notify(w.ch, sigs...)
+	}
 
 	// The goroutine ends after one signal, or when unwatchRegion closes stop.
 	go w.run()
@@ -159,6 +165,11 @@ func (w *watcher) run() {
 		default:
 		}
 	}
+}
+
+// notIgnored returns those of sigs that the program does not ignore.
+func notIgnored(sigs ...os.Signal) []os.Signal {
+	return slices.DeleteFunc(sigs, signal.Ignored)
 }
 
 // pass sends a received signal to the process again, unless the program
