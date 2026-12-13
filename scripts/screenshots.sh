@@ -200,6 +200,9 @@ capture_one() {
 			-status "${work_dir}/status" -out "${out_dir}/${raw}" -- "${bin}") 2>"${err}"; then
 			status='failed'
 			error_text="run (${theme}): $(tail -n 5 "${err}")"
+		elif [[ -s ${err} ]]; then
+			# The helper reports replies it dropped because they came too late.
+			debug "${name} (${theme}): $(<"${err}")"
 		fi
 		((dry_run)) || exit_code="$(<"${work_dir}/status")"
 		files+=("${raw}")

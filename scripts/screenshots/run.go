@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -96,10 +97,11 @@ func capture(argv []string, p *palette, cols, rows int, timeout time.Duration, k
 	// Closing the emulator ends its Read, which ends the reply goroutine below.
 	defer func() { _ = term.Close() }()
 
+	var exited atomic.Bool
+
 	// Replies to queries such as a cursor position request go back to the
-	// program, which may block until it gets one. A failed write means the
-	// program has exited, which the wait below reports.
-	go func() { _, _ = io.Copy(ptmx, term) }()
+	// program, which may block until it gets one.
+	go forwardReplies(ptmx, term, &exited)
 
 	// typeKeys returns after the last key or at the first failed write.
 	go typeKeys(ptmx, keys)
@@ -147,6 +149,8 @@ func capture(argv []string, p *palette, cols, rows int, timeout time.Duration, k
 
 	select {
 	case err := <-waited:
+		exited.Store(true)
+
 		var exitErr *exec.ExitError
 
 		switch {
@@ -161,6 +165,7 @@ func capture(argv []string, p *palette, cols, rows int, timeout time.Duration, k
 		_ = cmd.Process.Signal(syscall.SIGKILL)
 
 		<-waited //nolint:errcheck // the timeout is the error worth reporting
+		exited.Store(true)
 
 		code = -1
 		runErr = fmt.Errorf("%s: timed out after %s", argv[0], timeout)
@@ -180,6 +185,36 @@ func capture(argv []string, p *palette, cols, rows int, timeout time.Duration, k
 	// cycles through pages, leaves nothing to show. The last screen that held
 	// something stands in for it.
 	return lastShown, code, runErr
+}
+
+// forwardReplies writes what the terminal answers to the program's queries
+// into the pty, until the terminal is closed.
+//
+// A program that asks the terminal something reads the answer with the echo
+// off and gives up after a timeout, PTerm after 50ms. An answer that comes
+// later finds the echo on again, and the pty echoes it into the screenshot as
+// text like ^[]11;rgb:...^G. On a loaded machine the helper can take that
+// long, so such an answer is dropped instead, and so is one that comes after
+// the program exited. The program then falls back to COLORFGBG, which the
+// script sets to match the palette. A dropped answer is reported on stderr.
+func forwardReplies(ptmx *os.File, term io.Reader, exited *atomic.Bool) {
+	buf := make([]byte, 4096)
+
+	for {
+		// Read fails once the emulator is closed, which ends the loop.
+		n, err := term.Read(buf)
+		if n > 0 {
+			if exited.Load() || echoes(ptmx) {
+				fmt.Fprintf(os.Stderr, "vtcapture: dropped a late terminal reply %q\n", buf[:n])
+			} else if _, werr := ptmx.Write(buf[:n]); werr != nil {
+				return
+			}
+		}
+
+		if err != nil {
+			return
+		}
+	}
 }
 
 // screenLines returns copies of the scrollback lines, oldest first, followed
