@@ -190,7 +190,14 @@ func (w *Writer) Open(o Options) *Region {
 	s := w.enter()
 	defer s.unlock()
 
-	r := &Region{w: w, s: s, live: w.cfg.Live, announce: o.Announce, onInterrupt: o.OnInterrupt}
+	r := &Region{
+		w:           w,
+		s:           s,
+		live:        w.cfg.Live,
+		announce:    o.Announce,
+		onInterrupt: o.OnInterrupt,
+		done:        make(chan struct{}),
+	}
 
 	s.hold()
 	s.open(r)

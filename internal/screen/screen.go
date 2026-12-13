@@ -247,6 +247,8 @@ func (s *screen) open(r *Region) {
 func (s *screen) close(r *Region, final Content, keep bool) {
 	r.closed = true
 	r.view = nil
+	close(r.done)
+
 	s.regions = slices.DeleteFunc(s.regions, func(x *Region) bool { return x == r })
 
 	if r.live {

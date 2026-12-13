@@ -519,3 +519,94 @@ func TestInterruptWithBlockingCallback(t *testing.T) {
 		}
 	})
 }
+
+// isDone reports whether the channel of r.Done is closed.
+func isDone(r *Region) bool {
+	select {
+	case <-r.Done():
+		return true
+	default:
+		return false
+	}
+}
+
+// The owner of a region learns from Done that the region is closed, whoever
+// closed it.
+func TestRegionDone(t *testing.T) {
+	recordRaise(t)
+
+	synctest.Test(t, func(t *testing.T) {
+		v := newVT(40, 10)
+		w := NewWriter(v, v.config())
+
+		finished, erased, interrupted, panicked := w.Open(Options{}), w.Open(Options{}), w.Open(Options{}), w.Open(Options{})
+
+		// A ticker that drives a region ends with it.
+		ticks := make(chan int)
+
+		go func() {
+			n := 0
+
+			for {
+				select {
+				case <-interrupted.Done():
+					ticks <- n
+
+					return
+
+				case <-time.After(time.Second):
+					n++
+				}
+			}
+		}()
+
+		for _, r := range []*Region{finished, erased, interrupted, panicked} {
+			if isDone(r) {
+				t.Fatal("Done is closed for an open region")
+			}
+		}
+
+		finished.Finish(Text("done"))
+		erased.Erase()
+
+		if !isDone(finished) || !isDone(erased) {
+			t.Errorf("Done after Finish and Erase: closed = %v, %v; want true, true", isDone(finished), isDone(erased))
+		}
+
+		synctest.Sleep(3 * time.Second)
+		Interrupt(os.Interrupt)
+
+		if got := <-ticks; got != 3 {
+			t.Errorf("ticks before the region was closed by a signal = %d; want 3", got)
+		}
+
+		if !isDone(panicked) {
+			t.Error("Done is open for a region that a signal closed")
+		}
+
+		// A view that panics closes all live regions.
+		a, b := w.Open(Options{}), w.Open(Options{})
+
+		func() {
+			defer func() { _ = recover() }()
+
+			a.SetFunc(func(int) Content { panic("view failed") })
+		}()
+
+		if !isDone(a) || !isDone(b) {
+			t.Errorf("Done after a view panicked: closed = %v, %v; want true, true", isDone(a), isDone(b))
+		}
+
+		// Static regions have a Done too, and the zero Region is closed.
+		static := NewWriter(&safeBuffer{}, Config{}).Open(Options{})
+		if isDone(static) {
+			t.Error("Done is closed for an open static region")
+		}
+
+		static.Erase()
+
+		if !isDone(static) || !isDone(&Region{}) {
+			t.Errorf("Done of a closed static region and of the zero Region: closed = %v, %v; want true, true", isDone(static), isDone(&Region{}))
+		}
+	})
+}
