@@ -17,7 +17,8 @@
 // output so the terminal shows it at once. A frame moves the cursor up by the
 // number of rows the regions take at the current width, so lines that the
 // terminal wraps are erased completely. When the width changed since the last
-// frame, the row count of what is drawn is unknown; the screen leaves it
+// frame and a drawn line takes more than one row at the old or the new
+// width, the row count of what is drawn is unknown; the screen leaves it
 // where it is and draws below it.
 //
 // The regions never take more rows than the terminal has, because a row

@@ -440,6 +440,40 @@ func TestResizeWithoutWatcher(t *testing.T) {
 	})
 }
 
+// A new width at which no drawn line wraps leaves the rows of the regions as
+// they were, so the next frame erases them exactly.
+func TestResizeWithoutRewrap(t *testing.T) {
+	for _, cols := range []int{30, 12, 4} {
+		t.Run(fmt.Sprintf("cols=%d", cols), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				v := newVT(20, 10)
+				w := NewWriter(v, v.config())
+
+				fmt.Fprintln(w, "head")
+
+				r := w.Open(Options{})
+				r.Set(Text("spin\nbar"))
+
+				v.resize(cols, 10)
+				synctest.Sleep(resizeSettle)
+
+				r.Set(Text("spon\nbar"))
+				synctest.Sleep(DefaultFrameInterval)
+
+				if got, want := v.text(), "head\nspon\nbar"; got != want {
+					t.Errorf("text after a resize from 20 to %d columns = %q; want %q", cols, got, want)
+				}
+
+				r.Erase()
+
+				if got, want := v.text(), "head"; got != want {
+					t.Errorf("text after Erase = %q; want %q", got, want)
+				}
+			})
+		})
+	}
+}
+
 // Without a watcher, a write is the first to see the new width. The views
 // still have to run for it.
 func TestWriteAtNewWidthRunsViews(t *testing.T) {
@@ -455,7 +489,7 @@ func TestWriteAtNewWidthRunsViews(t *testing.T) {
 		fmt.Fprintln(w, "log")
 		synctest.Sleep(DefaultFrameInterval)
 
-		if got, want := v.text(), "width 20\nlog\nwidth 12"; got != want {
+		if got, want := v.text(), "log\nwidth 12"; got != want {
 			t.Errorf("text after a write at a new width = %q; want %q", got, want)
 		}
 

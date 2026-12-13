@@ -428,7 +428,7 @@ func (s *screen) frame(scroll []byte) error {
 	b = append(b, s.lead...)
 	s.lead = nil
 
-	if len(s.lines) > 0 && cols != s.cols {
+	if cols != s.cols && s.rewrapped(cols) {
 		// The terminal rewrapped or cut what is drawn, so the rows it takes
 		// now are unknown. It stays where it is and the regions start over
 		// below it.
@@ -527,6 +527,19 @@ func (s *screen) frame(scroll []byte) error {
 	_, err := lw.dest().Write(b)
 
 	return err
+}
+
+// rewrapped reports whether a change of the width to cols columns may have
+// changed the rows that the drawn lines take. A line that fits into one row
+// at both widths is a line that no terminal touches.
+func (s *screen) rewrapped(cols int) bool {
+	for i, line := range s.lines {
+		if s.counts[i] != 1 || s.lw.rows(line, cols) != 1 {
+			return true
+		}
+	}
+
+	return false
 }
 
 // compose returns the lines of all live regions and the rows each line
