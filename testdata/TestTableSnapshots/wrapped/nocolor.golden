@@ -1,0 +1,8 @@
+KIND   TARGET                       SIZE   WHY
+─────────────────────────────────────────────────────────────────────────
+link   ~/.config/acme/profiles/   1.2 kB   The file moved to the shared
+       production/settings.json            config in the last release.
+─────────────────────────────────────────────────────────────────────────
+copy   ~/.local/share/acme/        48 MB   Rebuilt from the registry.
+       cache/index.db
+

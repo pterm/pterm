@@ -2,6 +2,7 @@ package pterm
 
 import (
 	"fmt"
+	"io"
 	"reflect"
 	"strings"
 
@@ -36,6 +37,42 @@ import (
 // resolving the output, the canvas, the newline and the write error exist
 // once. A printer that leads with a mark (a status line, a live line) is no
 // Viewer: it hands mark and text to the screen separately, see [Status].
+
+// render prints v on the default output, followed by a newline. It is the
+// Render of every static printer.
+func render(v Viewer) {
+	Default().Println(v)
+}
+
+// sprint returns v laid out for the default output: what [render] prints,
+// without the newline. It is the String of every static printer.
+func sprint(v Viewer) string {
+	return v.View(Default().Canvas())
+}
+
+// writeTo writes v and a newline to w. It is the WriteTo of every static
+// printer. An [Output] prints v like its Println does. Any other writer
+// gets v on the plain canvas: no escape sequences, Unicode glyphs and an
+// unknown width, whatever the terminal and the environment say.
+func writeTo(v Viewer, w io.Writer) (int64, error) {
+	if o, ok := w.(*Output); ok {
+		t := o.target(streamOut)
+		if t.set.quiet {
+			return 0, nil
+		}
+
+		text := v.View(t.canvas()) + "\n"
+
+		n, err := io.WriteString(t.sw, text)
+		t.shared.fail(err)
+
+		return int64(n), err
+	}
+
+	n, err := io.WriteString(w, v.View(Canvas{})+"\n")
+
+	return int64(n), err
+}
 
 // print formats the operands a with format and prints the result as normal
 // output. Operands that are Viewers are rendered for the output first.
@@ -142,4 +179,35 @@ func (o *Output) link(text, url string) string {
 	styled := t.look.apply(Style{fg: ToneInfo, underline: true}, text)
 
 	return color.Hyperlink(t.look.level, styled, url)
+}
+
+// ownWidth returns the width a printer with a WithWidth option of its own
+// lays out for on c. Its own width holds where the canvas has none, and
+// never makes the printer wider than a canvas that has one. Without an own
+// width it is the width of the canvas, and 0 means that nothing is fitted.
+func ownWidth(c Canvas, own int) int {
+	width := c.Width()
+
+	if own <= 0 {
+		return width
+	}
+
+	if width > 0 {
+		return min(own, width)
+	}
+
+	return own
+}
+
+// clip returns s with every line that is wider than width cells cut there,
+// without a mark. It is the last resort of a printer whose frame alone can
+// be wider than a very narrow canvas: the promise of a [Viewer] that no
+// line is wider than its canvas comes before a whole frame. A width of 0
+// cuts nothing.
+func clip(c Canvas, s string, width int) string {
+	if width <= 0 || c.Cells(s) <= width {
+		return s
+	}
+
+	return c.lk().laid(c.lk().ruler.Slice(s, 0, width))
 }

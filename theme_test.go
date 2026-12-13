@@ -1,6 +1,7 @@
 package pterm
 
 import (
+	"bytes"
 	"io"
 	"strings"
 	"testing"
@@ -109,6 +110,59 @@ func TestStyle(t *testing.T) {
 }
 
 func c16() Canvas { return pinned(io.Discard).WithColorLevel(color.Level16).Canvas() }
+
+func TestThemeOptions(t *testing.T) {
+	brand := color.Adaptive{Light: color.Hex(0x111111), Dark: color.Hex(0xEEEEEE)}
+	theme := ThemeAuto().
+		WithAdaptive(TonePrimary, brand).
+		WithColor(ToneAccent, color.Hex(0x0000FF).With16(color.Magenta)).
+		WithColor(ToneDefault, color.Red).
+		WithColor(FixedTone(color.Blue), color.Red).
+		WithSpace(SpaceColumnGap, 2).
+		WithSpace(SpaceIndent, -4).
+		WithSpace(Space(0), 9).
+		WithSpace(Space(42), 9)
+
+	on := func(base Theme, level color.Level) Canvas {
+		base.colors, base.custom, base.spaces, base.spaced = theme.colors, theme.custom, theme.spaces, theme.spaced
+
+		return pinned(io.Discard).WithTheme(base).WithColorLevel(level).Canvas()
+	}
+
+	if got := params(on(ThemeDark(), color.LevelTrueColor).Sprint(TonePrimary, "x")); got != "38;2;238;238;238" {
+		t.Errorf("adaptive color on the dark theme: SGR %q; want the dark color", got)
+	}
+
+	if got := params(on(ThemeLight(), color.LevelTrueColor).Sprint(TonePrimary, "x")); got != "38;2;17;17;17" {
+		t.Errorf("adaptive color on the light theme: SGR %q; want the light color", got)
+	}
+
+	if got := params(on(ThemeDark(), color.Level16).Sprint(ToneAccent, "x")); got != "35" {
+		t.Errorf("a theme color with a 16-color fallback: SGR %q; want 35", got)
+	}
+
+	if got := on(ThemeDark(), color.LevelTrueColor).Sprint(ToneDefault, "x"); got != "x" {
+		t.Errorf("ToneDefault after WithColor(ToneDefault, red) = %q; want plain text", got)
+	}
+
+	c := on(ThemeDark(), color.LevelNone)
+	if c.Space(SpaceColumnGap) != 2 || c.Space(SpaceIndent) != 0 || c.Space(SpaceBlockGap) != 4 {
+		t.Errorf("spaces = %d, %d, %d; want 2, 0, 4", c.Space(SpaceColumnGap), c.Space(SpaceIndent), c.Space(SpaceBlockGap))
+	}
+
+	// The theme of the table changes the gap of every table.
+	var buf bytes.Buffer
+
+	pinned(&buf).WithTheme(ThemeDark().WithSpace(SpaceColumnGap, 1)).Println(NewTable([][]string{{"a", "b"}}))
+
+	if got, want := buf.String(), "a b\n"; got != want {
+		t.Errorf("a table with a column gap of 1 printed %q; want %q", got, want)
+	}
+
+	if ThemeAuto() != (Theme{}) {
+		t.Errorf("ThemeAuto() is not the zero Theme")
+	}
+}
 
 func TestGlyphs(t *testing.T) {
 	base := GlyphsAuto().WithGlyph(GlyphError, "×", "X")

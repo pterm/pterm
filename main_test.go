@@ -79,7 +79,42 @@ func snapshot(t *testing.T, name string, show func(out *Output)) {
 	})
 }
 
+// snapshotView is [snapshot] for a [Viewer].
+func snapshotView(t *testing.T, name string, v Viewer) {
+	t.Helper()
+
+	snapshot(t, name, func(out *Output) { out.Println(v) })
+}
+
 // pinned returns a static output on w without colors, 80 columns wide.
 func pinned(w io.Writer) *Output {
 	return variantOutput(w, vttest.Variant{Width: 80})
+}
+
+// captureStdout returns what f writes to os.Stdout.
+func captureStdout(t *testing.T, f func()) string {
+	t.Helper()
+
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	old := os.Stdout
+	os.Stdout = w
+
+	f()
+
+	os.Stdout = old
+
+	if err = w.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return string(out)
 }
