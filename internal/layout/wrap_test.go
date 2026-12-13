@@ -107,6 +107,46 @@ func TestWrap(t *testing.T) {
 	}
 }
 
+func TestWrapHyphensAndSlashes(t *testing.T) {
+	tests := []struct {
+		name  string
+		in    string
+		width int
+		want  string
+	}{
+		{"after hyphens", "state-of-the-art design", 8, "state-\nof-the-\nart\ndesign"},
+		{"fits whole", "state-of-the-art", 16, "state-of-the-art"},
+		{"after slashes", "/usr/local/share/doc", 11, "/usr/local/\nshare/doc"},
+		{"after a run", "either--or and//or", 8, "either--\nor and//\nor"},
+		{"collapse", "a  well-known   fact", 6, "a\nwell-\nknown\nfact"},
+		{"not after a leading hyphen", "x --verbose-mode", 10, "x\n--verbose-\nmode"},
+		{"not after a lone hyphen", "a - b -c", 3, "a -\nb\n-c"},
+		{"not before a digit", "covid-19 1/2 a-1 b", 8, "covid-19\n1/2 a-1\nb"},
+		{"not before punctuation", "ab <br/> cd", 7, "ab\n<br/>\ncd"},
+		{"not after punctuation", "ab </em> cd", 7, "ab\n</em>\ncd"},
+		{"not at the end of a word", "ab- cd/ ef", 4, "ab-\ncd/\nef"},
+		{"after a digit", "v2-beta", 4, "v2-\nbeta"},
+		{"letters of other scripts", "über-größe", 6, "über-\ngröße"},
+		{"url kept whole", "a https://a.io/x-y/z b", 18, "a\nhttps://a.io/x-y/z\nb"},
+		{"word after a url breaks again", "x://y-z a-b", 7, "x://y-z\na-b"},
+		{"scheme inside a link target is no url", link("https://pterm.sh", "well-known"), 6, "\x1b]8;;https://pterm.sh\x1b\\well-" + linkClose + "\n\x1b]8;;https://pterm.sh\x1b\\known" + linkClose},
+		{"style closed before the break", red + "well-" + reset + "known", 6, red + "well-" + reset + "\nknown"},
+		{"style opened before the break", "well-" + red + "known" + reset, 6, "well-" + red + reset + "\n" + red + "known" + reset},
+		{"hyphen after a wide cluster", "日本-語", 4, "日\n本-\n語"},
+		{"long part keeps its hyphen", "abcdefgh-ij", 8, "abcdefg\nh-ij"},
+		{"long part keeps its hyphens", "abcdefgh--ij", 8, "abcdefg\nh--ij"},
+		{"hyphens wider than a line", "ab------cd", 4, "ab--\n----\ncd"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := (Ruler{}).Wrap(tt.in, tt.width, CollapseSpaces); got != tt.want {
+				t.Errorf("Wrap(%q, %d, CollapseSpaces) = %q; want %q", tt.in, tt.width, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestWrapEastAsian(t *testing.T) {
 	r := Ruler{EastAsian: true}
 	in := "── ──"
