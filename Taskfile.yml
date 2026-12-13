@@ -28,8 +28,10 @@ tasks:
 
   update-snapshots:
     desc: Rewrite the golden files from the current output (review the diff before committing)
+    env:
+      PTERM_UPDATE_GOLDEN: 1
     cmds:
-      - '{{if .GO_PACKAGES}}go test ./... -update{{else}}echo "No Go packages yet, nothing to update."{{end}}'
+      - '{{if .GO_PACKAGES}}go test ./...{{else}}echo "No Go packages yet, nothing to update."{{end}}'
 
   lint:
     desc: Run golangci-lint at the version in .golangci-lint-version
