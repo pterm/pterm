@@ -52,6 +52,13 @@ func TestLiveSignal(t *testing.T) {
 	}{
 		{"progress", true, "▲ Uploading  interrupted", "", []string{taskbarClear}},
 		{"progress-handler", false, "▲ Uploading  interrupted", "○ Uploading  stopped at 3 of 10", []string{taskbarClear, "handled interrupt"}},
+
+		// An area keeps its last frame, and a fullscreen area leaves the
+		// alternate screen.
+		{"area", true, "CPU   42%", "", nil},
+		{"area-handler", false, "CPU   42%", "", []string{"handled interrupt"}},
+		{"fullscreen", true, "", "", []string{altScreenEnter, altScreenLeave}},
+		{"fullscreen-handler", false, "", "", []string{altScreenLeave + "handled interrupt"}},
 	}
 
 	for _, tt := range tests {
@@ -113,7 +120,7 @@ func TestLiveSignal(t *testing.T) {
 
 			got := string(output)
 
-			if !strings.Contains(got, tt.final+"\r\n") && (tt.finalOr == "" || !strings.Contains(got, tt.finalOr+"\r\n")) {
+			if tt.final != "" && !strings.Contains(got, tt.final+"\r\n") && (tt.finalOr == "" || !strings.Contains(got, tt.finalOr+"\r\n")) {
 				t.Errorf("child output %q does not end the printer with %q", got, tt.final)
 			}
 
@@ -151,11 +158,18 @@ func liveSignalChild(mode string) {
 
 	var stop func()
 
-	if printer == "progress" {
+	switch printer {
+	case "progress":
 		bar := NewProgress("Uploading", 10).WithOutput(out).Start()
 		bar.Add(3)
 
 		stop = bar.Stop
+
+	case "area", "fullscreen":
+		area := NewArea().WithFullscreen(printer == "fullscreen").WithOutput(out).Start()
+		area.Update("CPU   42%")
+
+		stop = area.Stop
 	}
 
 	fmt.Fprintln(os.Stderr, "ready")

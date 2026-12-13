@@ -207,12 +207,7 @@ func (l *liveLine) view(size screen.Size) screen.Content {
 
 	c := l.c
 
-	// The screen redraws by the real size of the terminal. A layout width
-	// that is pinned below it still limits the line.
-	cols := size.Cols
-	if pinned := l.t.pinned; pinned > 0 && (cols == 0 || pinned < cols) {
-		cols = pinned
-	}
+	cols := viewCols(l.t, size)
 
 	frames := l.frameSet().frames
 	mark := c.SprintStyle(Style{fg: l.tone(), bold: true}, frames[l.frame%len(frames)]) + " "

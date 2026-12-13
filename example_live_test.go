@@ -281,13 +281,38 @@ func ExampleArea() {
 	area := pterm.NewArea().Start()
 	defer area.Stop()
 
+	// Each update replaces what the area shows. Where nothing can be
+	// redrawn, as here, only the last content is printed, when the area
+	// stops.
 	for i := range 5 {
 		area.Update(
-			pterm.NewMeter(float64(i+1), 5).WithLabel("Cache").WithHint("warming up"),
+			pterm.NewTable([][]string{
+				{"Requests", fmt.Sprint(1280 + i)},
+				{"Errors", "0.02%"},
+			}),
 			pterm.Muted("refresh ", i+1, " of 5"),
 		)
 		work()
 	}
+
+	// Output:
+	// Requests    1284
+	// Errors     0.02%
+	// refresh 5 of 5
+}
+
+func ExampleArea_WithTransient() {
+	// A transient area leaves nothing when it stops.
+	area := pterm.NewArea().WithTransient(true).Start()
+
+	area.Update("Waiting for the first request")
+	work()
+	area.Stop()
+
+	pterm.Success.Println("Served the first request")
+
+	// Output:
+	// ✓ Served the first request
 }
 
 func ExampleRunningSpinner_Write() {
