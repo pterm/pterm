@@ -1,9 +1,7 @@
-//nolint:revive // stub bodies leave their parameters unused; remove with the implementation
 package pterm
 
 import (
 	"fmt"
-	"io"
 	"reflect"
 
 	"github.com/pterm/pterm/internal/layout"
@@ -151,83 +149,4 @@ func blankAfter(prev, next any) bool {
 	}
 
 	return false
-}
-
-// Columns places content side by side, top aligned and four columns apart:
-// a row of a grid. Each cell is as wide as its content, and content that
-// is a [Viewer] is rendered to fit the share its cell gets.
-//
-//	pterm.NewColumns(
-//		pterm.NewBox(left).WithTitle("Before"),
-//		pterm.NewBox(right).WithTitle("After"),
-//	).Render()
-//
-// The lines of a cell are padded to the width of the cell, so a cell may
-// have ragged lines and cells of different heights line up. Cells that do
-// not fit side by side, even narrowed, are stacked instead, one blank line
-// apart. For a grid, render one Columns value per row and give all of
-// them the same [Columns.WithWidths].
-//
-// The zero Columns has no cells and prints nothing.
-type Columns struct {
-	cells []any
-}
-
-// NewColumns returns a layout with one column for each cell, from left to
-// right.
-//
-// The operands are content operands: strings and Viewers, and any other
-// value formatted like [fmt.Sprint] does. To put several things into one
-// cell, wrap them in a [Stack] or a [Box]. Options set the gap and the
-// widths of the cells.
-func NewColumns(cells ...any) Columns {
-	return Columns{cells: cells}
-}
-
-// WithGap returns a copy of the layout with gap blank terminal columns
-// between cells. The default is the theme's [SpaceBlockGap], 4.
-func (cs Columns) WithGap(gap int) Columns {
-	return cs
-}
-
-// WithEqualWidth returns a copy of the layout that gives every cell the
-// same width when on is true. By default a cell is as wide as its content
-// needs, and only cells that do not fit are narrowed.
-func (cs Columns) WithEqualWidth(on bool) Columns {
-	return cs
-}
-
-// WithWidths returns a copy of the layout whose cells have the given
-// widths in terminal columns, from left to right. A width of 0, and every
-// cell past the end of the list, stays as wide as its content needs.
-// Fixed widths win over [Columns.WithEqualWidth].
-//
-//	pterm.NewColumns(sidebar, body).WithWidths(24) // sidebar 24, body the rest
-func (cs Columns) WithWidths(columns ...int) Columns {
-	return cs
-}
-
-// WithWidth returns a copy of the layout that fits into columns terminal
-// columns instead of the width it is given. The default is 0, the width it
-// is given.
-func (cs Columns) WithWidth(columns int) Columns {
-	return cs
-}
-
-// Render prints the columns on the default output. See "Printing" in the package doc.
-func (cs Columns) Render() {}
-
-// String returns what Render would print. See "Printing" in the package doc.
-func (cs Columns) String() string {
-	return ""
-}
-
-// View returns the columns laid out for c. It makes Columns a [Viewer].
-func (cs Columns) View(c Canvas) string {
-	return ""
-}
-
-// WriteTo writes the columns to w. See "Printing" in the package doc.
-func (cs Columns) WriteTo(w io.Writer) (int64, error) {
-	return 0, nil
 }

@@ -53,14 +53,23 @@ func ExampleColumns() {
 	after := pterm.NewBox("replicas: 3\nimage: api:1.5").WithTitle("After").WithExpand(true).WithTone(pterm.ToneSuccess)
 
 	pterm.NewColumns(before, after).WithEqualWidth(true).Render()
+	// Output:
+	// ╭─ Before ───────────────────────────╮    ╭─ After ────────────────────────────╮
+	// │ replicas: 2                        │    │ replicas: 3                        │
+	// │ image: api:1.4                     │    │ image: api:1.5                     │
+	// ╰────────────────────────────────────╯    ╰────────────────────────────────────╯
 }
 
 func ExampleColumns_widths() {
-	// A sidebar of 24 columns; the body takes the rest.
-	sidebar := pterm.NewList([]string{"Overview", "Deployments", "Settings"})
-	body := pterm.NewParagraph("Deployments roll out one replica at a time and stop at the first failed health check.")
+	// A sidebar of 24 columns; the body takes the rest and wraps there.
+	sidebar := "Overview\nDeployments\nSettings"
+	body := "Deployments roll out one replica at a time and stop at the first failed health check, so a broken image never reaches every replica."
 
 	pterm.NewColumns(sidebar, body).WithWidths(24).Render()
+	// Output:
+	// Overview                    Deployments roll out one replica at a time and stop
+	// Deployments                 at the first failed health check, so a broken image
+	// Settings                    never reaches every replica.
 }
 
 func ExampleStack() {

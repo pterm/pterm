@@ -1,0 +1,6 @@
+✓ api          NAME        REPLICAS    Rollouts stop at the first failed health
+✓ worker       ────────────────────    check, so a broken image never reaches
+▲ scheduler    api                5    every replica.
+               worker             3
+               scheduler          1
+
