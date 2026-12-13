@@ -172,7 +172,8 @@ func (w *Writer) screen() *screen {
 // closes, because the regions take the rows below the last complete line.
 // Decorators hold an unfinished line back in the same way, because they
 // wrap whole lines. A line that is still unfinished after 64 KiB is printed
-// as it is.
+// as it is. Sequences that only change the style begin no line: a color
+// that ends behind the newline of its line holds nothing back.
 //
 // While regions are drawn, the first line after a pause reaches the terminal
 // at once, and lines that follow within a frame interval are collected and
