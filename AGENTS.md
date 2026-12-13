@@ -25,15 +25,15 @@ The last v0.12 release is `v0.12.85`. Read its code, tests and linked issues wit
 
 Settled; the details come from the API spec of each unit.
 
-- One root package, `pterm`, on Go 1.27. No compatibility shims to v0.12.
+- One root package, `pterm`, on Go 1.27, and one helper package for tests, `ptermtest`. No compatibility shims to v0.12.
 - Types are short nouns (`Table`, `Spinner`, `Confirm`, `Select[T]`). Constructors take the required input and start with `New` (`NewTable(rows)`, `NewTableFromCSV(r)`).
 - Config values are opaque. Options are `With*` methods on value receivers that return a new value. Boolean options take a `bool`, enum options a constant.
 - Text printers are fmt-style package values: `pterm.Info.Println(...)`.
-- `Render()` prints and returns nothing, `String()` returns the rendered text, `WriteTo(w) (int64, error)` is the path for write errors and other writers.
-- Composition goes through `type Viewer interface { View(width int) string }`.
+- `Render()` prints and returns nothing, `String()` returns the rendered text, `WriteTo(w) (int64, error)` is the path for write errors and other writers. Static printers have no `WithOutput`: `o.Println(v)` prints through another output.
+- Composition goes through `type Viewer interface { View(c Canvas) string }`. The `Canvas` carries the width and the look of the output it renders for, and a nested view gets it passed on.
 - Live printers: `Start()` returns a separate handle type with `Update`, `Success`, `Fail`, `Stop`; `Run(fn)` wraps start and stop. Prompts: `Show() (T, error)`. Every blocking call has a `Context` variant.
 - Errors are sentinels (`ErrCanceled`, `ErrInterrupted`, `ErrNotInteractive`) checked with `errors.Is`.
-- The only mutable package state is one default output (`pterm.Default()`, `pterm.SetDefault(o)`); `pterm.New(w)` makes an isolated one. PTerm has no color constants: raw colors come from `atomicgo.dev/color`, styling goes through theme roles.
+- The only mutable package state is one default output (`pterm.Default()`, `pterm.SetDefault(o)`); `pterm.New(w)` makes an isolated one. The status values (`pterm.Info`) and the role tones (`pterm.ToneAccent`) are package variables that nothing assigns to. PTerm has no color constants: raw colors come from `atomicgo.dev/color`, styling goes through theme roles.
 
 ## Layout
 
@@ -41,6 +41,7 @@ The target layout. Directories appear as their units land.
 
 ```
 /                 package pterm: about 12 family files, tests and godoc examples beside them
+ptermtest/        public test helpers: a pinned output, named keys, screen assertions
 internal/
   term/           per-writer capabilities: tty, size, env, agent detection, Windows
   layout/         display width, wrap, truncate, pad, align, ANSI-aware slicing, table layout

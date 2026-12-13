@@ -98,7 +98,7 @@ Decided on purpose. Reviewers do not flag these.
 
 - **D1.** Options are `With*` methods on value receivers that return a new value. No functional options, no exported config fields. Why: one chainable style everywhere, and configs stay immutable and safe to share (standard library precedent: `netip.Addr.WithZone`, `slog.Logger.With`).
 - **D2.** `Render()` and the `Print*` methods return nothing; `WriteTo(w) (int64, error)` is the error path. Why: terminal write errors are rarely actionable, the same call `log` and `slog` made.
-- **D3.** Package-level printer values like `pterm.Info` and one default output exist. Why: zero-setup use. The printer values are stateless and documented as constants, they resolve the default output at call time, and `pterm.New(w)` gives an isolated output.
+- **D3.** Package-level printer values like `pterm.Info`, the role tones like `pterm.ToneAccent`, and one default output exist. Why: zero-setup use, and a tone is a struct that is either a role or a fixed color, which Go cannot declare as a constant. The values are stateless and documented as constants, nothing assigns to them, the printer values resolve the default output at call time, and `pterm.New(w)` gives an isolated output.
 - **D4.** `Fatal` ends the process, through a swappable exit function. Why: that is its documented purpose; nothing else in the library exits.
 
 ## Review checks
