@@ -1,225 +1,62 @@
 # Contributing to PTerm
 
-> This document explains how to participate in the development of PTerm.\
-If your goal is to report a bug instead of programming PTerm, you can do so [here](https://github.com/pterm/pterm/issues?q=is%3Aissue+is%3Aopen+sort%3Aupdated-desc).
+This guide is for changes to PTerm itself. To report a bug or propose a feature, open an [issue](https://github.com/pterm/pterm/issues). For questions, use [GitHub Discussions](https://github.com/pterm/pterm/discussions) or the [Discord server](https://discord.gg/vE2dNkfAmF).
 
-## Best practise
+## Before you start
 
-We enforce some best practises, especially made for PTerm, to provide a clean and consistent user experience.
+Open an issue before you write a larger change, or comment on the one that exists. A pull request without an issue may be closed. Discuss a new printer or a new option before you build it, because the exported API is small on purpose.
 
-### Styles
+A typo, a wrong doc comment or a failing example needs no issue.
 
-Styles should always be consumed as pointers. That way, the user can change the style of printers globally.
+## Set up
 
-## Creating a new printer
+You need Go 1.27 or newer and [Task](https://taskfile.dev). The tasks install the linter at the version in `.golangci-lint-version` themselves.
 
-> In this chapter we will show you how to create a new printer.
+| Command | What it does |
+|---|---|
+| `task test` | Runs all tests with the race detector |
+| `task lint` | Runs `golangci-lint` with the set in `.golangci.yml` |
+| `task fmt` | Formats the code and applies the lint fixes |
+| `task examples` | Builds every program under `_examples/` and runs the ones that need no keys |
+| `task update-snapshots` | Rewrites the golden files from the current output |
+| `task screenshots` | Renders the examples to images, for the before and after of a change to the look |
+| `task skills` | Checks the agent skills and compiles their Go blocks |
 
-### `TextPrinter` Template
-```go
-package pterm
+`task --list` shows the rest.
 
-type TemplatePrinter struct{
-	// TODO: Add printer settings here
-}
+## Where the rules are
 
-// Sprint formats using the default formats for its operands and returns the resulting string.
-// Spaces are added between operands when neither is a string.
-func (p TemplatePrinter) Sprint(a ...any) string {
-	panic("write printer code here")
-}
+The rules for code in this repository are written down once, in files that people and coding agents both read:
 
-// Sprintln formats using the default formats for its operands and returns the resulting string.
-// Spaces are always added between operands and a newline is appended.
-func (p TemplatePrinter) Sprintln(a ...any) string {
-	return Sprintln(p.Sprint(a...))
-}
+- [`AGENTS.md`](AGENTS.md) describes the API shape, the layout of the repository and the rules every change follows.
+- [`.agents/skills/`](.agents/skills) holds one guide per kind of work. Read the one that fits before you start:
 
-// Sprintf formats according to a format specifier and returns the resulting string.
-func (p TemplatePrinter) Sprintf(format string, a ...any) string {
-	return p.Sprint(Sprintf(format, a...))
-}
+| Guide | Read it before you |
+|---|---|
+| [`go-style`](.agents/skills/go-style/SKILL.md) | write or review any Go code |
+| [`add-printer`](.agents/skills/add-printer/SKILL.md) | add a printer or a component type |
+| [`change-printer-look`](.agents/skills/change-printer-look/SKILL.md) | change what a printer prints: colors, glyphs, spacing, wording |
+| [`writing-examples`](.agents/skills/writing-examples/SKILL.md) | write a program under `_examples/` or a godoc example |
+| [`internal-tests`](.agents/skills/internal-tests/SKILL.md) | write or fix a test, a golden file or a fuzz target |
 
-// Print formats using the default formats for its operands and writes to standard output.
-// Spaces are added between operands when neither is a string.
-// It returns the number of bytes written and any write error encountered.
-func (p TemplatePrinter) Print(a ...any) *TextPrinter {
-	Print(p.Sprint(a...))
-	tp := TextPrinter(p)
-	return &tp
-}
+A coding agent that works in this repository loads these guides by itself. If you use one, review its work as you would review your own.
 
-// Println formats using the default formats for its operands and writes to standard output.
-// Spaces are always added between operands and a newline is appended.
-// It returns the number of bytes written and any write error encountered.
-func (p TemplatePrinter) Println(a ...any) *TextPrinter {
-	Println(p.Sprint(a...))
-    tp := TextPrinter(p)
-    return &tp
-}
+## What a change needs
 
-// Printf formats according to a format specifier and writes to standard output.
-// It returns the number of bytes written and any write error encountered.
-func (p TemplatePrinter) Printf(format string, a ...any) *TextPrinter {
-	Print(p.Sprintf(format, a...))
-	tp := TextPrinter(p)
-	return &tp
-}
-```
+- **Tests.** A fix comes with a test that fails without it. A printer is tested in every output mode through golden files. `internal-tests` says how.
+- **Golden files you have read.** When `task update-snapshots` changes a golden file, read the diff. Commit only the changes you meant to make.
+- **An example.** Each printer has a godoc example and a program under `_examples/`. A new option gets its own example when it changes what a reader sees.
+- **Screenshots**, when the look changes. Put the before and the after into the pull request. `change-printer-look` gives the commands.
+- **No new dependency.** The dependency set is fixed in `AGENTS.md`. Ask in the issue first if you think a change needs one.
+- **A stable API.** PTerm is a library, and programs break when an exported name changes. Say in the pull request why a breaking change is needed.
 
-### `RenderablePrinter` Template
+The library never panics and never calls `os.Exit`. The one exception is `Fatal`.
 
-```go
-package pterm
+## Commits and pull requests
 
-type TemplatePrinter struct{
-	// TODO: Add printer settings here
-}
+1. Write [Conventional Commits](https://www.conventionalcommits.org): `feat(table): ...`, `fix(spinner): ...`, `docs(examples): ...`. The types and scopes are in `conventionalcommit.json`. One commit holds one logical change, and every commit builds and passes the tests.
+2. Run `task fmt`, `task lint`, `task test` and `task examples`.
+3. Open the pull request against `main` and link the issue with `Fixes #123`.
+4. When a review asks for a change, amend the commit the change belongs to and push again. The history of a pull request stays free of "fix review" commits.
 
-// Srender renders the Template as a string.
-func (p TemplatePrinter) Srender() (string, error) {
-	var ret strings.Builder
-
-    return ret.String(), nil
-}
-
-// Render prints the Template to the terminal.
-func (p TemplatePrinter) Render() error {
-	s, err := p.Srender()
-    if err != nil {
-        return err
-    }
-    Println(s)
-
-    return nil
-}
-```
-
-### `LivePrinter` Template
-
-```go
-// Start the TemplatePrinter.
-package pterm
-import "github.com/pterm/pterm"
-
-type TemplatePrinter struct{
-
-}
-
-
-func (s TemplatePrinter) Start(text...any) (*TemplatePrinter, error) { // TODO: Replace Template with actual printer.
-	// TODO: start logic
-	return &s, nil
-}
-
-// Stop terminates the TemplatePrinter immediately.
-// The TemplatePrinter will not resolve into anything.
-func (s *TemplatePrinter) Stop() error {
-	// TODO: stop logic
-    return nil
-}
-
-// GenericStart runs Start, but returns a LivePrinter.
-// This is used for the interface LivePrinter.
-// You most likely want to use Start instead of this in your program.
-func (s *TemplatePrinter) GenericStart() (*LivePrinter, error) {
-	_, err := s.Start()
-	lp := LivePrinter(s)
-	return &lp, err
-}
-
-// GenericStop runs Stop, but returns a LivePrinter.
-// This is used for the interface LivePrinter.
-// You most likely want to use Stop instead of this in your program.
-func (s *TemplatePrinter) GenericStop() (*LivePrinter, error) {
-	err := s.Stop()
-	lp := LivePrinter(s)
-	return &lp, err
-}
-```
-
-## Writing Tests
-
-> Each method of PTerm must be tested.
-
-### Required tests for every printer
-
-#### Nil Check
-
-> This ensures that a printer without set values will not produce errors.
-
-```go
-func TestTemplatePrinterNilPrint(t *testing.T) { // TODO: Replace "Template" with actual printer name.
-	p := TemplatePrinter{} // TODO: Replace "Template" with actual printer name.
-	p.Println("Hello, World!")
-}
-```
-
-#### `WithXxx()` Methods
-
-> Each method, which starts with `With` can be tested by checking if it actually creates a new printer and sets the value.
-
-Example from `SectionPrinter`:
-
-```go
-func TestSectionPrinter_WithStyle(t *testing.T) {
-	p := SectionPrinter{}
-	s := NewStyle(FgRed, BgRed, Bold)
-	p2 := p.WithStyle(s)
-
-	assert.Equal(t, s, p2.Style)
-	assert.Empty(t, p.Style)
-}
-
-func TestSectionPrinter_WithTopPadding(t *testing.T) {
-	p := SectionPrinter{}
-	p2 := p.WithTopPadding(1337)
-
-	assert.Equal(t, 1337, p2.TopPadding)
-	assert.Empty(t, p.TopPadding)
-}
-```
-
-### `TextPrinter` Tests Template
-
-```go
-func TestTemplatePrinterPrintMethods(t *testing.T) { // TODO: Replace "Template" with actual printer name.
-	p := DefaultTemplate // TODO: Replace "Template" with actual printer name.
-
-	t.Run("Print", func(t *testing.T) {
-		testPrintContains(t, func(w io.Writer, a any) {
-			p.Print(a)
-		})
-	})
-
-	t.Run("Printf", func(t *testing.T) {
-		testPrintfContains(t, func(w io.Writer, format string, a any) {
-			p.Printf(format, a)
-		})
-	})
-
-	t.Run("Println", func(t *testing.T) {
-		testPrintlnContains(t, func(w io.Writer, a any) {
-			p.Println(a)
-		})
-	})
-
-	t.Run("Sprint", func(t *testing.T) {
-		testSprintContains(t, func(a any) string {
-			return p.Sprint(a)
-		})
-	})
-
-	t.Run("Sprintf", func(t *testing.T) {
-		testSprintfContains(t, func(format string, a any) string {
-			return p.Sprintf(format, a)
-		})
-	})
-
-	t.Run("Sprintln", func(t *testing.T) {
-		testSprintlnContains(t, func(a any) string {
-			return p.Sprintln(a)
-		})
-	})
-}
-```
+CI runs the tests on Linux, macOS and Windows. A change that touches terminal handling often passes on one system and fails on another, so read all three results.
