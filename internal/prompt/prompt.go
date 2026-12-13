@@ -13,9 +13,7 @@ import (
 	"errors"
 	"io"
 	"os"
-	"os/signal"
 	"sync"
-	"syscall"
 
 	"github.com/pterm/pterm/internal/input"
 	"github.com/pterm/pterm/internal/screen"
@@ -90,10 +88,10 @@ type Config struct {
 	// Input is where the keys come from.
 	Input *input.Source
 
-	// Reraise sends Ctrl+C and SIGHUP on to the process once the terminal
-	// is restored, so that a program without signal handling ends as it
-	// would without the prompt. SIGINT and SIGTERM from outside are passed
-	// on by the screen, see [screen.Config.NoReraise].
+	// Reraise sends Ctrl+C on to the process once the terminal is
+	// restored, so that a program without signal handling ends as it would
+	// without the prompt. Signals from outside are passed on by the
+	// screen, see [screen.Config.NoReraise].
 	Reraise bool
 
 	// Final returns what stays on the screen after the ending e. The zero
@@ -136,12 +134,11 @@ type run struct {
 	// ctrlC says that Ctrl+C ended the prompt.
 	ctrlC bool
 
-	// hangup is set when SIGHUP arrived, and outside when the screen
-	// reported SIGINT or SIGTERM, which it passes on by itself. Both are
-	// set whatever decided the ending. handled is closed when the screen
-	// is done with the signal it reported.
-	hangup, outside bool
-	handled         <-chan struct{}
+	// outside is set when the screen reported a signal, which it passes on
+	// by itself, whatever decided the ending. handled is closed when the
+	// screen is done with the signal.
+	outside bool
+	handled <-chan struct{}
 
 	// queue holds the keys that the listener read and the model has not
 	// handled, oldest first.
@@ -174,7 +171,6 @@ type run struct {
 	finishing bool
 	finished  chan struct{}
 
-	unwatch func()
 	closing sync.Once
 }
 
@@ -202,10 +198,10 @@ type run struct {
 // hands the interrupt to the screen, which ends the process the way the
 // signal would have.
 //
-// SIGINT and SIGTERM from outside reach the region through the screen,
-// and SIGHUP through a handler of Run; the prompt ends as [Interrupted]
-// with its terminal restored, and the signal is passed on as for Ctrl+C,
-// also when a key ended the prompt in the same moment. Run returns only if
+// Signals from outside, such as SIGINT, SIGTERM and SIGHUP, reach the
+// region through the screen; the prompt ends as [Interrupted] with its
+// terminal restored, and the screen passes the signal on, also when a key
+// ended the prompt in the same moment. Run returns only if
 // the process survives the signal, once the screen has passed it on and
 // given it the time to end a process that has no handler for it. A signal
 // that cannot be caught, such as SIGKILL, leaves the terminal as it is.
@@ -215,7 +211,7 @@ func Run(ctx context.Context, cfg Config, m Model) Ending {
 
 // newRun returns the prompt m before it opens.
 func newRun(cfg Config, m Model) *run {
-	return &run{cfg: cfg, model: m, ended: make(chan struct{}), listened: make(chan struct{}), finished: make(chan struct{}), unwatch: func() {}}
+	return &run{cfg: cfg, model: m, ended: make(chan struct{}), listened: make(chan struct{}), finished: make(chan struct{})}
 }
 
 // loop is [Run] for r.
@@ -251,9 +247,6 @@ func (r *run) loop(ctx context.Context) Ending {
 	var listenCtx context.Context
 	listenCtx, r.stop = context.WithCancel(ctx)
 
-	// The handler is in place before anything is drawn, so a hangup
-	// cannot end the process with the terminal in raw mode.
-	r.unwatch = r.watchHangup()
 	r.region = cfg.Writer.Open(screen.Options{OnInterrupt: r.interrupted})
 
 	// close runs however loop leaves, also for a panic of the first view.
@@ -282,14 +275,11 @@ func (r *run) loop(ctx context.Context) Ending {
 		}
 	}
 
-	// The handler has seen every SIGHUP that arrived up to here.
-	r.unwatch()
-
 	r.mu.Lock()
 
 	switch {
 	case r.decided:
-	case r.hangup, r.outside:
+	case r.outside:
 		r.decide(Interrupted)
 	case ctx.Err() != nil:
 		r.decide(endingOf(ctx))
@@ -315,15 +305,14 @@ func (r *run) loop(ctx context.Context) Ending {
 	return ending
 }
 
-// passOn passes the signals on that reached the prompt, with cfg.Reraise,
-// and returns when they are delivered. Nobody has seen a signal for
-// Ctrl+C, which arrived as a key, or for SIGHUP, which only Run handled.
-// The screen passes SIGINT and SIGTERM from outside on by itself; Run
-// waits until it has, or a program without a handler for the signal would
-// go on and could exit with status 0 first.
+// passOn passes Ctrl+C on, with cfg.Reraise, and returns when it is
+// delivered: nobody has seen a signal for it, because it arrived as a key.
+// The screen passes signals from outside on by itself; Run waits until it
+// has, or a program without a handler for the signal would go on and could
+// exit with status 0 first.
 func (r *run) passOn() {
 	r.mu.Lock()
-	ctrlC, hangup, handled := r.ctrlC, r.hangup, r.handled
+	ctrlC, handled := r.ctrlC, r.handled
 	r.mu.Unlock()
 
 	if handled != nil {
@@ -332,10 +321,6 @@ func (r *run) passOn() {
 
 	if !r.cfg.Reraise {
 		return
-	}
-
-	if hangup {
-		interrupt(syscall.SIGHUP)
 	}
 
 	if ctrlC {
@@ -602,12 +587,10 @@ func (r *run) finish() {
 }
 
 // close gives everything of the open prompt back: the listener, the
-// terminal, the handler of SIGHUP, the region, the unused keys and the
-// turn. Only the first call does anything.
+// terminal, the region, the unused keys and the turn. Only the first call does anything.
 func (r *run) close() {
 	r.closing.Do(func() {
 		r.listenerDone()
-		r.unwatch()
 		r.finish()
 
 		r.mu.Lock()
@@ -634,54 +617,6 @@ func (r *run) interrupted() {
 	r.stop()
 	<-r.listened
 	r.finish()
-}
-
-// watchHangup ends the prompt when the process receives SIGHUP, which the
-// screen does not handle, and returns the function that stops watching. Calls of
-// that function after the first do nothing.
-// A program that ignores SIGHUP keeps ignoring it.
-func (r *run) watchHangup() (unwatch func()) {
-	if signal.Ignored(syscall.SIGHUP) {
-		return func() {}
-	}
-
-	ch := make(chan os.Signal, 1)
-	quit, done := make(chan struct{}), make(chan struct{})
-
-	signal.Notify(ch, syscall.SIGHUP)
-
-	// The goroutine ends with the first SIGHUP or when unwatch closes quit.
-	go func() {
-		defer close(done)
-
-		select {
-		case <-ch:
-			r.hungUp()
-
-		case <-quit:
-		}
-	}()
-
-	var once sync.Once
-
-	return func() {
-		once.Do(func() {
-			signal.Stop(ch)
-			close(quit)
-			<-done
-		})
-	}
-}
-
-// hungUp ends the prompt for SIGHUP. The signal is passed on whatever
-// ending came first.
-func (r *run) hungUp() {
-	r.mu.Lock()
-	r.hangup = true
-	r.decide(Interrupted)
-	r.mu.Unlock()
-
-	r.stop()
 }
 
 // terminal writes a mode sequence straight to the terminal. It moves no

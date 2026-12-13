@@ -84,8 +84,8 @@ type Config struct {
 	// region that is taller than the rows it gets.
 	More func(hidden int) string
 
-	// NoReraise says that the program handles SIGINT and SIGTERM itself
-	// with os/signal. Go delivers a signal to every handler of a program,
+	// NoReraise says that the program handles the signals of the package,
+	// such as SIGINT and SIGTERM, itself with os/signal. Go delivers a signal to every handler of a program,
 	// so such a program has seen the signal already when this package is
 	// done with it, and sending it again would deliver it twice. With
 	// NoReraise the package only restores the terminal. Without a handler

@@ -1,11 +1,19 @@
 package screen
 
-import "os"
+import (
+	"os"
+	"syscall"
+)
 
 // statusControlCExit is the exit status of a process that Ctrl+C ended,
 // STATUS_CONTROL_C_EXIT. Windows writes it as 0xC000013A; this is the same
 // 32 bits as a signed number, which fits an int of any size.
 const statusControlCExit = -1073741510
+
+// endSignals are the signals that end a program: Ctrl+C and Ctrl+Break,
+// which Go reports as an interrupt, and the closing of the console, a
+// logoff or a shutdown, which it reports as SIGTERM.
+var endSignals = []os.Signal{os.Interrupt, syscall.SIGTERM}
 
 // Windows has no job control that stops and continues a process.
 var suspendSignals, resumeSignals []os.Signal

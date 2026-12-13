@@ -29,8 +29,10 @@ func TestSignal(t *testing.T) {
 		ignored bool
 
 		// wantSignaled says that the signal ends the child, as its default
-		// action does.
+		// action does. wantCode is the exit status of a child that the
+		// signal ends with a status instead, as Go does for SIGQUIT.
 		wantSignaled bool
+		wantCode     int
 		wantText     string
 	}{
 		{
@@ -46,6 +48,23 @@ func TestSignal(t *testing.T) {
 			sig:          syscall.SIGTERM,
 			wantSignaled: true,
 			wantText:     "log\nprompt interrupted\nspinner frame",
+		},
+		{
+			// A supervisor sends it to a program whose terminal lives on.
+			name:         "SIGHUP ends the process",
+			mode:         "default",
+			sig:          syscall.SIGHUP,
+			wantSignaled: true,
+			wantText:     "log\nprompt interrupted\nspinner frame",
+		},
+		{
+			// Go ends the program with a dump of its goroutines on
+			// standard error and the status 2.
+			name:     "SIGQUIT ends the process",
+			mode:     "default",
+			sig:      syscall.SIGQUIT,
+			wantCode: 2,
+			wantText: "log\nprompt interrupted\nspinner frame",
 		},
 		{
 			// Go hands the signal to the program's handler and to the
@@ -155,7 +174,9 @@ func TestSignal(t *testing.T) {
 			switch {
 			case tt.wantSignaled && !signaled:
 				t.Errorf("child ended with %v; want it killed by %v", err, tt.sig)
-			case !tt.wantSignaled && err != nil:
+			case tt.wantCode != 0 && (exit == nil || exit.ExitCode() != tt.wantCode):
+				t.Errorf("child ended with %v; want exit status %d", err, tt.wantCode)
+			case !tt.wantSignaled && tt.wantCode == 0 && err != nil:
 				t.Errorf("child ended with %v; want a clean exit", err)
 			}
 
@@ -289,4 +310,23 @@ func signalHelper(mode string) {
 	}
 
 	os.Exit(3)
+}
+
+// TestNotIgnoredKeepsItsInput checks that leaving out an ignored signal does
+// not write into the list it got, which is a list of the package.
+func TestNotIgnoredKeepsItsInput(t *testing.T) {
+	signal.Ignore(syscall.SIGUSR1)
+	t.Cleanup(func() { signal.Reset(syscall.SIGUSR1) })
+
+	sigs := []os.Signal{syscall.SIGUSR1, syscall.SIGUSR2}
+
+	got := notIgnored(sigs...)
+
+	if len(got) != 1 || got[0] != syscall.SIGUSR2 {
+		t.Errorf("notIgnored(SIGUSR1, SIGUSR2) = %v; want [SIGUSR2]", got)
+	}
+
+	if sigs[0] != syscall.SIGUSR1 || sigs[1] != syscall.SIGUSR2 {
+		t.Errorf("notIgnored(SIGUSR1, SIGUSR2) left its input as %v; want it unchanged", sigs)
+	}
 }

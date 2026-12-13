@@ -6,13 +6,13 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
-// watch is the signal handling of the package. A handler for SIGINT and
-// SIGTERM is installed exactly while live regions are open, on any screen:
-// a program that draws nothing keeps the signal behavior it chose itself.
+// watch is the signal handling of the package. A handler for the signals
+// that end programs, see endSignals, is installed exactly while live
+// regions are open, on any screen: a program that draws nothing keeps the
+// signal behavior it chose itself.
 // A signal that the program ignores gets no handler.
 var watch struct {
 	sync.Mutex
@@ -196,7 +196,7 @@ func startWatcher() {
 		}
 	}
 
-	notify(w.ch, os.Interrupt, syscall.SIGTERM)
+	notify(w.ch, endSignals...)
 	notify(w.suspend, suspendSignals...)
 	notify(w.resume, resumeSignals...)
 
@@ -360,9 +360,10 @@ func (s *screen) resume() {
 	s.resize()
 }
 
-// notIgnored returns those of sigs that the program does not ignore.
+// notIgnored returns those of sigs that the program does not ignore, in a
+// new slice: sigs is a list of the package that must stay as it is.
 func notIgnored(sigs ...os.Signal) []os.Signal {
-	return slices.DeleteFunc(sigs, signal.Ignored)
+	return slices.DeleteFunc(slices.Clone(sigs), signal.Ignored)
 }
 
 // pass sends a received signal to the process again, unless a writer said

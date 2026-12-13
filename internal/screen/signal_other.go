@@ -2,7 +2,13 @@
 
 package screen
 
-import "os"
+import (
+	"os"
+	"syscall"
+)
+
+// endSignals are the signals that end a program.
+var endSignals = []os.Signal{os.Interrupt, syscall.SIGTERM}
 
 // The platform has no job control that stops and continues a process.
 var suspendSignals, resumeSignals []os.Signal

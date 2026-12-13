@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -402,11 +401,6 @@ func TestRunEndsWhileKeyRuns(t *testing.T) {
 			Done, "▲ Name  done", nil,
 		},
 		{
-			"SIGHUP",
-			func(r *run, _ *vttest.Terminal, _ context.CancelFunc) { r.hungUp() },
-			Interrupted, "▲ Name  interrupted", []os.Signal{syscall.SIGHUP},
-		},
-		{
 			// The interrupt path of the screen must not wait for the check
 			// either: it runs the callback and returns before the check.
 			"SIGINT from outside",
@@ -731,14 +725,11 @@ func TestRunPassesSignalsOn(t *testing.T) {
 	tests := []struct {
 		name    string
 		reraise bool
-		hangup  bool
 		ctrlC   bool
 		want    []os.Signal
 	}{
-		{"SIGHUP after an answer", true, true, false, []os.Signal{syscall.SIGHUP}},
-		{"ctrl+c", true, false, true, []os.Signal{os.Interrupt}},
-		{"both", true, true, true, []os.Signal{syscall.SIGHUP, os.Interrupt}},
-		{"without reraise", false, true, true, nil},
+		{"ctrl+c", true, true, []os.Signal{os.Interrupt}},
+		{"without reraise", false, true, nil},
 	}
 
 	for _, tt := range tests {
@@ -751,10 +742,6 @@ func TestRunPassesSignalsOn(t *testing.T) {
 
 				// A key decided the ending first.
 				r.decide(Answered)
-
-				if tt.hangup {
-					r.hungUp()
-				}
 
 				r.ctrlC = tt.ctrlC
 

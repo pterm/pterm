@@ -8,6 +8,12 @@ import (
 	"time"
 )
 
+// endSignals are the signals whose default action ends a Go program and
+// that a handler can catch: Ctrl+C, a request to terminate, the hangup of
+// a closed terminal or a supervisor, and Ctrl+\, which ends the program
+// with a dump of its goroutines.
+var endSignals = []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT}
+
 // The signals of the job control of a shell: Ctrl+Z asks the process to
 // stop, and fg or bg tells it that it runs again.
 var (

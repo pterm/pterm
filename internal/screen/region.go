@@ -15,10 +15,11 @@ type Options struct {
 	// stay and the marker follows them.
 	Tail bool
 
-	// OnInterrupt is called when the process receives SIGINT or SIGTERM
-	// while the region is open, or when [Interrupt] is called. It runs on
-	// another goroutine than the caller's, before the screen closes the
-	// region with its last content and passes the signal on. Typically it
+	// OnInterrupt is called when the process receives a signal that ends
+	// programs, such as SIGINT or SIGTERM, while the region is open, or
+	// when [Interrupt] is called. It runs on another goroutine than the
+	// caller's, before the screen closes the region with its last content
+	// and passes the signal on. Typically it
 	// finishes the region with a line that says what was interrupted and
 	// tells its owner to stop. It should return quickly: after one second
 	// the signal is passed on without waiting for it. Static regions never
