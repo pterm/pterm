@@ -315,7 +315,8 @@ func (s *screen) restore() {
 			out = append(out, '\n')
 		}
 
-		out = append(out, strings.Join(s.layout(w, Text(string(s.pending)), w.cols(), &s.style), "\n")...)
+		lines, _ := s.layout(w, Text(string(s.pending)), w.cols(), &s.style)
+		out = append(out, strings.Join(lines, "\n")...)
 		s.pending, s.mid = nil, true
 	} else {
 		out = append(out, s.style.close()...)

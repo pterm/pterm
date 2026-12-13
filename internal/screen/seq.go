@@ -38,6 +38,23 @@ const (
 
 // appendCursorUp appends the sequence that moves the cursor up n rows.
 func appendCursorUp(b []byte, n int) []byte {
+	return appendMove(b, n, 'A')
+}
+
+// appendCursorDown appends the sequence that moves the cursor down n rows.
+func appendCursorDown(b []byte, n int) []byte {
+	return appendMove(b, n, 'B')
+}
+
+// appendCursorRight appends the sequence that moves the cursor n columns to
+// the right.
+func appendCursorRight(b []byte, n int) []byte {
+	return appendMove(b, n, 'C')
+}
+
+// appendMove appends the cursor movement with the final byte dir, by n
+// cells. No cells take no sequence: a zero would move the cursor by one.
+func appendMove(b []byte, n int, dir byte) []byte {
 	if n <= 0 {
 		return b
 	}
@@ -45,5 +62,5 @@ func appendCursorUp(b []byte, n int) []byte {
 	b = append(b, "\x1b["...)
 	b = strconv.AppendInt(b, int64(n), 10)
 
-	return append(b, 'A')
+	return append(b, dir)
 }

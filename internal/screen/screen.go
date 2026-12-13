@@ -81,6 +81,11 @@ type screen struct {
 	counts []int
 	cols   int
 
+	// placed says that the cursor does not rest but shows in a cell of the
+	// lines, where a region asked for it: up rows above the last row, in
+	// column x. A frame that changes anything moves it back first.
+	placed *placement
+
 	hidden bool   // the cursor is hidden
 	lead   []byte // written at the start of the next frame
 	buf    []byte // frame buffer, reused
@@ -117,6 +122,12 @@ type screen struct {
 	// after is run by unlock once the lock is released. It holds cleanup
 	// that must not run under the lock.
 	after []func()
+}
+
+// placement is a place of the cursor in the drawn lines: up rows above
+// their last row, in column x.
+type placement struct {
+	up, x int
 }
 
 // frameTimer is the timer for the next frame, due at the time at. done is
@@ -401,7 +412,8 @@ func (s *screen) entry(w *Writer, c Content) error {
 		s.pending = nil
 	}
 
-	for _, line := range s.layout(w, c, s.colsFor(w), nil) {
+	lines, _ := s.layout(w, c, s.colsFor(w), nil)
+	for _, line := range lines {
 		block = append(block, line...)
 		block = append(block, '\n')
 	}
@@ -529,7 +541,7 @@ func (s *screen) viewSize() Size {
 func (s *screen) frame() {
 	lw := s.lw
 	cols, height := lw.size()
-	lines, counts := s.compose(cols, height)
+	lines, counts, cursor := s.compose(cols, height)
 	scroll := s.scroll
 
 	b := s.buf[:0]
@@ -544,16 +556,17 @@ func (s *screen) frame() {
 		b = append(b, seqCloseLink...)
 		b = append(b, seqNewline...)
 		b = append(b, seqEraseDown...)
-		s.lines, s.counts = nil, nil
+		s.lines, s.counts, s.placed = nil, nil, nil
 	}
 
 	if cols != s.cols && s.rewrapped(cols) {
 		// The terminal rewrapped or cut what is drawn, so the rows it takes
 		// now are unknown. It stays where it is and the regions start over
-		// below it.
+		// below it. The cursor may be anywhere in it, which the line feed
+		// does not mind.
 		b = append(b, seqNewline...)
 		b = append(b, seqEraseDown...)
-		s.lines, s.counts = nil, nil
+		s.lines, s.counts, s.placed = nil, nil, nil
 	}
 
 	s.cols = cols
@@ -567,7 +580,23 @@ func (s *screen) frame() {
 		}
 	}
 
-	if len(scroll) > 0 || keep < len(lines) || keep < len(s.lines) {
+	redraw := len(scroll) > 0 || keep < len(lines) || keep < len(s.lines)
+
+	// The cell where the cursor shows after this frame.
+	var place *placement
+	if cursor != nil {
+		place = placeIn(counts, cols, *cursor)
+	}
+
+	if p := s.placed; p != nil && (redraw || place == nil || *place != *p) {
+		// The cursor goes back to where the drawing expects it, out of
+		// sight while the frame moves it around.
+		b = append(b, seqHideCursor...)
+		b = appendCursorDown(b, p.up)
+		s.hidden, s.placed = true, nil
+	}
+
+	if redraw {
 		if keep > 0 && keep == len(lines) {
 			// Lines at the bottom go away. Redrawing the last line that
 			// stays puts the cursor behind it again.
@@ -611,6 +640,15 @@ func (s *screen) frame() {
 	}
 
 	switch {
+	case place != nil:
+		if s.placed == nil {
+			b = append(b, seqReturn...)
+			b = appendCursorUp(b, place.up)
+			b = appendCursorRight(b, place.x)
+			b = append(b, seqShowCursor...)
+			s.hidden, s.placed = false, place
+		}
+
 	case s.nlive > 0:
 		if !s.hidden || s.broken {
 			b = append(b, seqHideCursor...)
@@ -663,6 +701,30 @@ func shrink(b []byte) []byte {
 	return b[:0]
 }
 
+// placeIn returns where the cursor goes for the cell at in lines that take
+// the rows counts at cols columns.
+func placeIn(counts []int, cols int, at spot) *placement {
+	// The row of the line that the cell is on, and its column there. A
+	// terminal that wraps late keeps the cursor on the last row of a line
+	// that fills it, so the cell behind such a line is its last column.
+	row, x := 0, at.col
+
+	if cols > 0 {
+		row, x = at.col/cols, at.col%cols
+
+		if last := counts[at.line] - 1; row > last {
+			row, x = last, cols-1
+		}
+	}
+
+	up := counts[at.line] - 1 - row
+	for _, n := range counts[at.line+1:] {
+		up += n
+	}
+
+	return &placement{up: up, x: x}
+}
+
 // rewrapped reports whether a change of the width to cols columns may have
 // changed the rows that the drawn lines take. A line that fits into one row
 // at both widths is a line that no terminal touches.
@@ -677,8 +739,9 @@ func (s *screen) rewrapped(cols int) bool {
 }
 
 // compose returns the lines of all live regions and the rows each line
-// takes, cut to the height of the terminal.
-func (s *screen) compose(cols, height int) (lines []string, counts []int) {
+// takes, cut to the height of the terminal. cursor is the place in those
+// lines where the cursor is asked for, nil for nowhere.
+func (s *screen) compose(cols, height int) (lines []string, counts []int, cursor *spot) {
 	var (
 		shown []*Region
 		needs []int
@@ -691,9 +754,9 @@ func (s *screen) compose(cols, height int) (lines []string, counts []int) {
 		}
 
 		if r.laidCols != cols || r.laidGen != s.decoGen || !r.laid {
-			r.lines, r.counts = nil, nil
+			r.lines, r.counts, r.cursor = nil, nil, nil
 			if !r.content.empty() {
-				r.lines = s.layout(r.w, r.content, cols, nil)
+				r.lines, r.cursor = s.layout(r.w, r.content, cols, nil)
 				r.counts = s.count(r.lines, cols)
 			}
 
@@ -721,16 +784,22 @@ func (s *screen) compose(cols, height int) (lines []string, counts []int) {
 	}
 
 	for i, r := range shown {
-		l, c := r.lines, r.counts
+		l, c, kept := r.lines, r.counts, span{to: len(r.lines)}
 		if share != nil && share[i] < needs[i] {
-			l, c = s.clip(r, share[i], cols)
+			l, c, kept = s.clip(r, share[i], cols)
+		}
+
+		// The youngest region that asks for the cursor gets it, if the
+		// line it wants it on is among those that show.
+		if at := r.cursor; at != nil && at.line >= kept.from && at.line < kept.to {
+			cursor = &spot{line: len(lines) + kept.at + at.line - kept.from, col: at.col}
 		}
 
 		lines = append(lines, l...)
 		counts = append(counts, c...)
 	}
 
-	return lines, counts
+	return lines, counts, cursor
 }
 
 // count returns the rows that each of lines takes at cols columns.
@@ -774,7 +843,8 @@ func budget(needs []int, limit int) []int {
 // clip returns the lines of r that fit into limit rows, which is less than
 // the region needs: as many lines from its top, or with Options.Tail from
 // its end, as fit together with the marker line that counts the others.
-func (s *screen) clip(r *Region, limit, cols int) ([]string, []int) {
+// kept says which lines of r those are and where they are in the result.
+func (s *screen) clip(r *Region, limit, cols int) (lines []string, counts []int, kept span) {
 	n := len(r.lines)
 
 	// keep returns the k lines that stay and their rows.
@@ -790,7 +860,7 @@ func (s *screen) clip(r *Region, limit, cols int) ([]string, []int) {
 	// and the sum of those. The marker is a line like any other:
 	// decorators apply to it.
 	marker := func(hidden int) (lines []string, counts []int, rows int) {
-		lines = s.layout(s.lw, Text(s.lw.more(hidden)), cols, nil)
+		lines, _ = s.layout(s.lw, Text(s.lw.more(hidden)), cols, nil)
 		counts = s.count(lines, cols)
 
 		for _, c := range counts {
@@ -801,7 +871,7 @@ func (s *screen) clip(r *Region, limit, cols int) ([]string, []int) {
 	}
 
 	for k := n - 1; k >= 1; k-- {
-		lines, counts := keep(k)
+		lines, counts = keep(k)
 
 		used := 0
 		for _, c := range counts {
@@ -818,23 +888,34 @@ func (s *screen) clip(r *Region, limit, cols int) ([]string, []int) {
 		}
 
 		if r.tail {
-			return slices.Concat(mark, lines), slices.Concat(markCounts, counts)
+			return slices.Concat(mark, lines), slices.Concat(markCounts, counts), span{from: n - k, to: n, at: len(mark)}
 		}
 
-		return slices.Concat(lines, mark), slices.Concat(counts, markCounts)
+		return slices.Concat(lines, mark), slices.Concat(counts, markCounts), span{to: k}
 	}
 
 	// No line fits next to the marker. One line of the region says more
 	// than the marker, if it fits by itself.
-	if lines, counts := keep(1); counts[0] <= limit {
-		return lines, counts
+	if lines, counts = keep(1); counts[0] <= limit {
+		if r.tail {
+			return lines, counts, span{from: n - 1, to: n}
+		}
+
+		return lines, counts, span{to: 1}
 	}
 
-	if mark, counts, rows := marker(n); rows <= limit {
-		return mark, counts
+	if mark, markCounts, rows := marker(n); rows <= limit {
+		return mark, markCounts, span{}
 	}
 
-	return nil, nil
+	return nil, nil, span{}
+}
+
+// span names the lines of a region that clipping kept: the lines from
+// index from up to, but not including, index to. They start at index at of
+// the lines that are shown for the region.
+type span struct {
+	from, to, at int
 }
 
 // request asks for a frame that shows new region content. It may release
@@ -1079,7 +1160,7 @@ func (s *screen) abandon() {
 // region.
 func (s *screen) stopLive() {
 	s.lw = nil
-	s.lines, s.counts = nil, nil
+	s.lines, s.counts, s.placed = nil, nil, nil
 	s.last, s.lastScroll, s.settle = time.Time{}, time.Time{}, time.Time{}
 	s.dirty = false
 

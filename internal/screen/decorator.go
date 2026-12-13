@@ -71,7 +71,8 @@ func (s *screen) pop(w *Writer, dec *decoration) {
 		// Nothing holds the unfinished line back any longer. It was
 		// written under the decorator, so it leaves with the prefix.
 		before := s.style
-		out := strings.Join(s.layout(w, Text(string(s.pending)), w.cols(), &s.style), "\n")
+		lines, _ := s.layout(w, Text(string(s.pending)), w.cols(), &s.style)
+		out := strings.Join(lines, "\n")
 		out = before.close() + out + s.style.open()
 		s.pending = nil
 
@@ -144,19 +145,27 @@ func (s *screen) gutter(w *Writer, mark string) (first, rest string) {
 // that the first line continues, and holds the style behind the last line
 // afterwards. A nil st stands for the content of a region or an entry: it
 // starts in no style and is sanitized, which normal output is not.
-func (s *screen) layout(w *Writer, c Content, cols int, st *style) []string {
+//
+// cursor is the place of c.Cursor in the lines, nil if c asks for none.
+func (s *screen) layout(w *Writer, c Content, cols int, st *style) (out []string, cursor *spot) {
 	if st == nil {
 		st = &style{}
-		c = Content{Mark: w.sanitize(c.Mark), Text: w.sanitize(c.Text)}
+		c.Mark, c.Text = w.sanitize(c.Mark), w.sanitize(c.Text)
 	}
 
 	lines := strings.Split(strings.TrimSuffix(c.Text, "\n"), "\n")
 
 	styled := *st != style{} || strings.IndexByte(c.Text, esc) >= 0
 
+	if c.Cursor != nil {
+		// A cell outside of the text counts as the nearest one inside.
+		line := min(max(c.Cursor.Line, 0), len(lines)-1)
+		cursor = &spot{line: line, col: w.clampCol(lines[line], c.Cursor.Col)}
+	}
+
 	first, rest := s.gutter(w, c.Mark)
 	if first == "" && rest == "" && !styled {
-		return lines
+		return lines, cursor
 	}
 
 	width := 0
@@ -164,7 +173,10 @@ func (s *screen) layout(w *Writer, c Content, cols int, st *style) []string {
 		width = max(cols-w.width(rest), 1)
 	}
 
-	out := make([]string, 0, len(lines))
+	out = make([]string, 0, len(lines))
+
+	// place is where the cursor goes, counted in the lines of the result.
+	var place *spot
 
 	for i, line := range lines {
 		if styled && line != "" {
@@ -188,8 +200,19 @@ func (s *screen) layout(w *Writer, c Content, cols int, st *style) []string {
 				g = first
 			}
 
+			if cursor != nil && cursor.line == i && place == nil {
+				// The cell is in this piece if the piece is long enough
+				// for it, or the last one.
+				if n := w.width(piece); cursor.col <= n || j == len(pieces)-1 {
+					place = &spot{line: len(out), col: w.width(g) + w.clampCol(piece, cursor.col)}
+				} else {
+					cursor.col -= n
+				}
+			}
+
 			if piece == "" {
-				// An empty line shows the rail and no spaces behind it.
+				// An empty line shows the rail and no spaces behind it. The
+				// cursor still goes where the text of the line would start.
 				g = strings.TrimRight(g, " ")
 			}
 
@@ -197,7 +220,13 @@ func (s *screen) layout(w *Writer, c Content, cols int, st *style) []string {
 		}
 	}
 
-	return out
+	return out, place
+}
+
+// spot is a place in laid out lines: a line and a column of it, counted in
+// cells from the start of the line.
+type spot struct {
+	line, col int
 }
 
 // decorate returns block, which holds complete lines of normal output, with
@@ -213,7 +242,8 @@ func (s *screen) decorate(w *Writer, block []byte) []byte {
 	var out []byte
 
 	for line := range bytes.Lines(block) {
-		for _, row := range s.layout(w, Text(string(bytes.TrimSuffix(line, []byte("\n")))), cols, &s.style) {
+		rows, _ := s.layout(w, Text(string(bytes.TrimSuffix(line, []byte("\n")))), cols, &s.style)
+		for _, row := range rows {
 			out = append(out, row...)
 			out = append(out, '\n')
 		}
