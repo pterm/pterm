@@ -54,6 +54,14 @@ type Config struct {
 	// regions that are taller than the terminal.
 	More func(hidden int) string
 
+	// NoReraise says that the program handles SIGINT and SIGTERM itself
+	// with os/signal. Go delivers a signal to every handler of a program,
+	// so such a program has seen the signal already when this package is
+	// done with it, and sending it again would deliver it twice. With
+	// NoReraise the package only restores the terminal. Without a handler
+	// of its own the program then survives the signal.
+	NoReraise bool
+
 	// FrameInterval is the shortest time between two frames that only
 	// update region content. Zero means [DefaultFrameInterval].
 	FrameInterval time.Duration
@@ -161,7 +169,7 @@ func (w *Writer) Write(p []byte) (int, error) {
 // [Region.Finish] or [Region.Erase].
 func (w *Writer) Open(o Options) *Region {
 	s := w.acquire(true)
-	r := &Region{w: w, s: s, live: w.cfg.Live, announce: o.Announce}
+	r := &Region{w: w, s: s, live: w.cfg.Live, announce: o.Announce, onInterrupt: o.OnInterrupt}
 
 	s.mu.Lock()
 	defer s.unlock()

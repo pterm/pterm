@@ -262,6 +262,8 @@ func (s *screen) open(r *Region) {
 
 	s.nlive++
 
+	watchRegion(r.w.cfg.NoReraise)
+
 	if s.lw == nil {
 		w := r.w
 		s.lw = w
@@ -288,6 +290,7 @@ func (s *screen) close(r *Region, final string, keep bool) {
 
 	if r.live {
 		s.nlive--
+		s.after = append(s.after, unwatchRegion)
 	}
 
 	// Write errors are dropped in both branches: closing a region has no
@@ -687,8 +690,9 @@ func (s *screen) refresh() {
 }
 
 // abandon closes every live region with the content it showed last. It runs
-// when a view panicked: the panic goes on to the caller of the view, and
-// the terminal must not keep a hidden cursor or half a frame while it does.
+// when the process is interrupted and when a view panicked: the signal or
+// the panic goes on, and the terminal must not keep a hidden cursor or half
+// a frame while it does.
 func (s *screen) abandon() {
 	for _, r := range slices.Clone(s.regions) {
 		if r.live {
