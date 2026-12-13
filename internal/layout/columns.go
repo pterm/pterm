@@ -1,10 +1,13 @@
 package layout
 
-// FitFloor is the width below which [FitColumns] never narrows a column.
-// Columns that are narrower by nature keep their width.
+// FitFloor is the width that [FitColumns] leaves a fit column for as long as
+// the table fits without going below it. Columns that are narrower by nature
+// keep their width.
 const FitFloor = 12
 
-// Column describes one table column for [FitColumns].
+// Column describes one table column for [FitColumns]. The zero value is a
+// column without content: it has no width, is never narrowed and is never
+// left out.
 type Column struct {
 	// Width is the natural width: the widest cell, header included.
 	Width int
@@ -23,24 +26,30 @@ type Column struct {
 
 // FitColumns chooses column widths for a table whose columns are gap columns
 // apart and which must fit into budget columns. It returns the width of every
-// column and which columns to leave out; a column that is left out has width
-// 0 and takes no gap. A budget below 1 means the width is unknown: every
-// column then gets its natural width.
+// column, which columns to leave out, and whether the table fits. A column
+// that is left out has width 0 and takes no gap. A budget below 1 means the
+// width is unknown: every column then gets its natural width.
 //
 // Every column starts at its natural width, raised to Min and capped by Max.
 // While the table is wider than the budget, FitColumns shrinks it in this
 // order and stops as soon as it fits:
 //
-//  1. Leave out optional columns, rightmost first.
+//  1. Leave out optional columns, rightmost first. All optional columns go
+//     before any column gets narrower, however little narrowing would do.
 //  2. Narrow fit columns, but not below their Min.
 //  3. Narrow fit columns further, but not below FitFloor.
-//  4. Give up: the table overflows the budget.
+//  4. Narrow fit columns further, down to one column each.
 //
-// Steps 2 and 3 take columns from the widest down: they lower a common level
+// A table that is still too wide cannot fit: the columns that may not shrink
+// take more than the budget. FitColumns then reports false and returns the
+// natural widths with no column left out, so the caller can let the whole
+// table overflow or lay its rows out another way.
+//
+// Steps 2 to 4 take columns from the widest down: they lower a common level
 // that caps all fit columns until the table fits, so narrow columns keep their
 // width while wide ones lose most. Columns left with one extra column of
 // rounding space are the leftmost ones at that level.
-func FitColumns(cols []Column, gap, budget int) (widths []int, dropped []bool) {
+func FitColumns(cols []Column, gap, budget int) (widths []int, dropped []bool, ok bool) {
 	gap = max(gap, 0)
 	widths = make([]int, len(cols))
 	dropped = make([]bool, len(cols))
@@ -51,7 +60,7 @@ func FitColumns(cols []Column, gap, budget int) (widths []int, dropped []bool) {
 
 	excess := total(widths, dropped, gap) - budget
 	if budget < 1 || excess <= 0 {
-		return widths, dropped
+		return widths, dropped, true
 	}
 
 	for i := len(cols) - 1; i >= 0 && excess > 0; i-- {
@@ -62,26 +71,36 @@ func FitColumns(cols []Column, gap, budget int) (widths []int, dropped []bool) {
 		}
 	}
 
+	// Each step lowers the floors of the fit columns and shrinks again.
+	steps := [...]func(c Column, width int) int{
+		func(c Column, width int) int { return max(min(c.Min, c.limit()), min(width, FitFloor)) },
+		func(_ Column, width int) int { return min(width, FitFloor) },
+		func(_ Column, width int) int { return min(width, 1) },
+	}
+
 	floors := make([]int, len(cols))
 
-	for i, c := range cols {
-		floors[i] = widths[i]
-		if c.Fit && !dropped[i] {
-			floors[i] = max(min(c.Min, c.limit()), min(widths[i], FitFloor))
+	for _, floor := range steps {
+		for i, c := range cols {
+			floors[i] = widths[i]
+			if c.Fit && !dropped[i] {
+				floors[i] = floor(c, widths[i])
+			}
 		}
+
+		excess = shrink(widths, floors, excess)
 	}
 
-	excess = shrink(widths, floors, excess)
-
-	for i, c := range cols {
-		if c.Fit && !dropped[i] {
-			floors[i] = min(widths[i], FitFloor)
+	if excess > 0 {
+		for i, c := range cols {
+			widths[i] = c.start()
+			dropped[i] = false
 		}
+
+		return widths, dropped, false
 	}
 
-	shrink(widths, floors, excess)
-
-	return widths, dropped
+	return widths, dropped, true
 }
 
 // start returns the width a column has before any shrinking.
