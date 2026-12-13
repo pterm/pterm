@@ -4,8 +4,9 @@
 // Output reaches a terminal through a [Writer]. All writers of one terminal
 // share one screen, so standard output and standard error of a process
 // coordinate when both are the same terminal. A screen exists only while it
-// has work: it is created by the first write or region and dropped when the
-// last region closed and the last write returned.
+// has work: it is created by the first write, region or decorator and
+// dropped when the last region closed, the last decorator was popped and the
+// last write returned.
 //
 // A [Region] is a block of lines pinned below the scrolling output. Spinners,
 // progress bars, areas and prompts are regions. Regions stack in the order
@@ -26,6 +27,17 @@
 // Updates of region content are limited to one frame per
 // [Config.FrameInterval]. The first update after a pause is drawn at once,
 // later ones wait for the next slot, and closing a region never waits.
+//
+// # Decorators
+//
+// A screen can carry a stack of [Decorator] values, pushed with
+// [Writer.Push]. Each puts its prefix in front of every line on the screen:
+// normal output, final content and the rows of regions. An entry, which is
+// output written with [Writer.WriteEntry] or the content of a region, can
+// carry a mark for its first line. A decorator with a Mark function puts
+// the mark in place of its prefix; that is how the glyph of a status line
+// lands on the rail of a flow. Lines under a decorator are wrapped by the
+// screen, and views and [Writer.Width] see the width that is left.
 //
 // # Signals
 //

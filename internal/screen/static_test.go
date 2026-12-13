@@ -26,11 +26,11 @@ func TestStaticMode(t *testing.T) {
 			name: "only the final content of a region",
 			run: func(w *Writer) {
 				r := w.Open(Options{})
-				r.Set("frame 1")
-				r.Set("frame 2")
-				r.SetFunc(func(int) string { return "frame 3" })
+				r.Set("", "frame 1")
+				r.Set("", "frame 2")
+				r.SetFunc(func(int) (mark, text string) { return "", "frame 3" })
 				r.Refresh()
-				r.Finish("done")
+				r.Finish("", "done")
 			},
 			want: "done\n",
 		},
@@ -38,10 +38,10 @@ func TestStaticMode(t *testing.T) {
 			name: "announced region",
 			run: func(w *Writer) {
 				r := w.Open(Options{Announce: true})
-				r.Set("")
-				r.Set("Installing\ndetails")
-				r.Set("Installing more")
-				r.Finish("Installed\n")
+				r.Set("", "")
+				r.Set("", "Installing\ndetails")
+				r.Set("", "Installing more")
+				r.Finish("", "Installed\n")
 			},
 			want: "Installing\nInstalled\n",
 		},
@@ -49,9 +49,9 @@ func TestStaticMode(t *testing.T) {
 			name: "announced view",
 			run: func(w *Writer) {
 				r := w.Open(Options{Announce: true})
-				r.SetFunc(func(cols int) string { return fmt.Sprintf("width %d\nmore", cols) })
-				r.SetFunc(func(int) string { return "never shown" })
-				r.Finish("done")
+				r.SetFunc(func(cols int) (mark, text string) { return "", fmt.Sprintf("width %d\nmore", cols) })
+				r.SetFunc(func(int) (mark, text string) { return "", "never shown" })
+				r.Finish("", "done")
 			},
 			want: "width 0\ndone\n",
 		},
@@ -60,11 +60,11 @@ func TestStaticMode(t *testing.T) {
 			run: func(w *Writer) {
 				r := w.Open(Options{Announce: true})
 				r.Erase()
-				r.Set("late")
-				r.Finish("late")
+				r.Set("", "late")
+				r.Finish("", "late")
 
 				r = w.Open(Options{})
-				r.Set("silent")
+				r.Set("", "silent")
 				r.Erase()
 			},
 			want: "",
@@ -75,9 +75,9 @@ func TestStaticMode(t *testing.T) {
 				fmt.Fprint(w, "Loading ")
 
 				r := w.Open(Options{Announce: true})
-				r.Set("spinner")
+				r.Set("", "spinner")
 				fmt.Fprint(w, "between")
-				r.Finish("final")
+				r.Finish("", "final")
 				fmt.Fprintln(w, "after")
 			},
 			want: "Loading \nspinner\nbetween\nfinal\nafter\n",
@@ -87,11 +87,11 @@ func TestStaticMode(t *testing.T) {
 			run: func(w *Writer) {
 				a := w.Open(Options{Announce: true})
 				b := w.Open(Options{Announce: true})
-				b.Set("b starts")
-				a.Set("a starts")
+				b.Set("", "b starts")
+				a.Set("", "a starts")
 				fmt.Fprintln(w, "log")
-				b.Finish("b done\nwith two lines")
-				a.Finish("")
+				b.Finish("", "b done\nwith two lines")
+				a.Finish("", "")
 			},
 			want: "b starts\na starts\nlog\nb done\nwith two lines\n\n",
 		},
@@ -130,13 +130,13 @@ func TestStaticRegionOnLiveScreen(t *testing.T) {
 		static := NewWriter(alias{v}, cfg)
 
 		spinner := live.Open(Options{})
-		spinner.Set("spinning")
+		spinner.Set("", "spinning")
 
 		r := static.Open(Options{Announce: true})
-		r.Set("static start")
-		r.Set("static dropped")
+		r.Set("", "static start")
+		r.Set("", "static dropped")
 		fmt.Fprintln(static, "static write")
-		r.Finish("static done")
+		r.Finish("", "static done")
 
 		if got, want := v.text(), "static start\nstatic write\nstatic done\nspinning"; got != want {
 			t.Errorf("text with a static region on a live screen = %q; want %q", got, want)
@@ -148,7 +148,7 @@ func TestStaticRegionOnLiveScreen(t *testing.T) {
 		before := v.writeCount()
 
 		r = static.Open(Options{})
-		r.Finish("plain")
+		r.Finish("", "plain")
 
 		if got, want := string(v.writes[before]), "plain\n"; got != want {
 			t.Errorf("bytes of a static region on an idle terminal = %q; want %q", got, want)

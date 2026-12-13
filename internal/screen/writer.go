@@ -18,8 +18,8 @@ const DefaultFrameInterval = time.Second / 60
 // same io.Writer value.
 //
 // The function fields are the seams to the terminal and layout packages.
-// Same, Size, Rows and More are called with a lock of this package held, so
-// they must not call back into it.
+// All but WatchSize are called with a lock of this package held, so they
+// must not call back into it.
 type Config struct {
 	// Live reports whether regions are drawn in place. Set it when the
 	// writer is a terminal that understands escape sequences and the output
@@ -49,6 +49,17 @@ type Config struct {
 	// terminal wraps it at cols columns. Without it every line counts as one
 	// row.
 	Rows func(line string, cols int) int
+
+	// Wrap breaks line into lines of at most cols cells and returns them
+	// separated by newlines. The screen calls it for lines under a
+	// [Decorator]. Every resulting line must close the styles it opens.
+	// Without it decorated lines are not wrapped.
+	Wrap func(line string, cols int) string
+
+	// Width returns the number of cells that s takes on the terminal. The
+	// screen measures the prefixes of decorators and the marks of entries
+	// with it. Without it they count as zero cells wide.
+	Width func(s string) int
 
 	// More returns the marker line that stands for the last hidden lines of
 	// regions that are taller than the terminal.
@@ -154,6 +165,8 @@ func (w *Writer) midline() *atomic.Bool {
 // regions that are open on the screen. While regions are drawn, an
 // unfinished line is held back until its newline arrives or the last region
 // closes, because the regions take the rows below the last complete line.
+// Decorators hold an unfinished line back in the same way, because they
+// wrap whole lines.
 //
 // The result reports the bytes accepted, which includes bytes held back.
 func (w *Writer) Write(p []byte) (int, error) {
@@ -161,7 +174,21 @@ func (w *Writer) Write(p []byte) (int, error) {
 	defer s.release(false)
 	defer s.unlock()
 
-	return s.output(w, p, false)
+	return s.write(w, p)
+}
+
+// WriteEntry prints text as normal output on lines of its own, with mark in
+// front of the first line. A status line passes its glyph as the mark: the
+// glyph then moves into the rail of a [Decorator] with a Mark function,
+// while without decorators it simply precedes the text and the lines after
+// the first are indented by its width. A missing newline at the end of text
+// is added.
+func (w *Writer) WriteEntry(mark, text string) error {
+	s := w.enter()
+	defer s.release(false)
+	defer s.unlock()
+
+	return s.entry(w, mark, text)
 }
 
 // Open opens a region below the regions that are already open on the screen
@@ -188,6 +215,22 @@ func (w *Writer) size() (cols, rows int) {
 	cols, rows = w.cfg.Size()
 
 	return max(cols, 0), max(rows, 0)
+}
+
+// cols returns the width of the terminal, zero if unknown.
+func (w *Writer) cols() int {
+	cols, _ := w.size()
+
+	return cols
+}
+
+// width returns the number of cells s takes.
+func (w *Writer) width(s string) int {
+	if w.cfg.Width == nil || s == "" {
+		return 0
+	}
+
+	return max(w.cfg.Width(s), 0)
 }
 
 // rows returns the number of terminal rows line takes at cols columns.
