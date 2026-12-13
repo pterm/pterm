@@ -25,6 +25,15 @@
 // [Config.FrameInterval]. The first update after a pause is drawn at once,
 // later ones wait for the next slot, and closing a region never waits.
 //
+// # Control characters
+//
+// The screen has to know how many rows the regions take, so it passes their
+// content through [Config.Sanitize]: tabs become spaces, and control
+// characters and escape sequences other than SGR and OSC 8 are removed.
+// Entries get the same treatment. Normal output is the byte stream of the
+// program and passes unchanged; see [Writer.Write] for what cursor movement
+// in it does.
+//
 // # Styles
 //
 // The screen follows the SGR and OSC 8 sequences in the normal output of a
