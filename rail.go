@@ -550,12 +550,3 @@ func sameScreen(a, b io.Writer) bool {
 
 	return term.SameTerminal(a, b)
 }
-
-// interrupted closes the open flows as interrupted once a signal has ended
-// the last live printer on these outputs. Flows end below the lines of
-// their live printers.
-func (sh *shared) interrupted() {
-	if sh.live.Load() == 0 {
-		openRails.endAll(railInterrupted)
-	}
-}

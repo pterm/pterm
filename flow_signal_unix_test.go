@@ -4,6 +4,7 @@ package pterm
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -17,14 +18,20 @@ import (
 	"testing"
 )
 
-// flowSignalChildMode names how the child of TestFlowSignal treats the
-// signal. It is a flag and not a variable of the environment, which
-// TestMain clears.
+// flowSignalChildMode names what the child of TestFlowSignal shows inside
+// its flows and how it treats the signal. It is a flag and not a variable
+// of the environment, which TestMain clears.
 var flowSignalChildMode = flag.String("pterm.flow-signal-child", "", "run as the child of TestFlowSignal in this mode")
 
-// TestFlowSignal sends a real SIGINT to a process that shows a spinner in
-// a nested flow, and reads what the process left on its terminal: the
-// interrupted spinner, then both rails closed below it.
+// ctrlC stands for the key Ctrl+C in the tests of TestFlowSignal, which
+// the parent types into the input of the child instead of sending a
+// signal.
+const ctrlC = syscall.Signal(0)
+
+// TestFlowSignal ends a process that shows two nested flows, with a real
+// signal or with Ctrl+C typed into a prompt, and reads what the process
+// left on its terminal: the lines of what ran, then both rails closed
+// below them.
 func TestFlowSignal(t *testing.T) {
 	if *flowSignalChildMode != "" {
 		flowSignalChild(*flowSignalChildMode)
@@ -32,22 +39,40 @@ func TestFlowSignal(t *testing.T) {
 		return
 	}
 
+	interrupted := []string{"│ └ Interrupted", "└ Interrupted"}
+
 	tests := []struct {
 		mode         string
+		sig          syscall.Signal
 		wantSignaled bool
 
-		// order is what the output shows, in this order. With a handler
-		// of the program, the handler and PTerm see the signal at the same
-		// time, and either the program's Stop calls or the interrupt close
-		// the flows first; then only the closed outer rail is certain.
+		// ready is what the child shows before the parent ends it, and
+		// order what its output shows, in this order. With a handler of
+		// the program, the handler and PTerm see the signal at the same
+		// time, and either the program's Stop calls or the interrupt
+		// close the flows first; then only the closed outer rail is
+		// certain.
+		ready string
 		order []string
 	}{
-		{"reraise", true, []string{"│ ▲ Pushing image  interrupted\r\n", "│ └ Interrupted", "└ Interrupted"}},
-		{"handler", false, []string{"\n│ └", "\n└", "handled interrupt"}},
+		{"spinner", syscall.SIGINT, true, "Pushing image", append([]string{"│ ▲ Pushing image  interrupted\r\n"}, interrupted...)},
+		{"handler", syscall.SIGINT, false, "Pushing image", []string{"\n│ └", "\n└", "handled interrupt"}},
+		{"plain", syscall.SIGINT, true, "step", append([]string{"│ ● step\n"}, interrupted...)},
+		{"plain", syscall.SIGTERM, true, "step", append([]string{"│ ● step\n"}, interrupted...)},
+		{"prompt", syscall.SIGINT, true, "Go on?", append([]string{"│ ▲ Go on?  canceled"}, interrupted...)},
+		{"prompt", ctrlC, true, "Go on?", append([]string{"│ ▲ Go on?  canceled"}, interrupted...)},
+		{"prompt-spinner", syscall.SIGINT, true, "Go on?", append([]string{"│ ▲ Background  interrupted"}, interrupted...)},
+		{"prompt-spinner", ctrlC, true, "Go on?", append([]string{"│ ▲ Go on?  canceled", "│ ▲ Background  interrupted"}, interrupted...)},
+		{"prompt-handler", ctrlC, false, "Go on?", []string{"│ ▲ Go on?  canceled", "│ └ Canceled", "└ Canceled", "returned pterm: interrupted"}},
 	}
 
 	for _, tt := range tests {
-		t.Run(tt.mode, func(t *testing.T) {
+		name := tt.mode + "/" + tt.sig.String()
+		if tt.sig == ctrlC {
+			name = tt.mode + "/ctrl+c"
+		}
+
+		t.Run(name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), liveSignalTimeout)
 			defer cancel()
 
@@ -71,26 +96,35 @@ func TestFlowSignal(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			stderr, err := cmd.StderrPipe()
-			if err != nil {
-				t.Fatal(err)
-			}
-
 			if err = cmd.Start(); err != nil {
 				t.Fatal(err)
 			}
 
-			ready, err := bufio.NewReader(stderr).ReadString('\n')
-			if err != nil || ready != "ready\n" {
-				t.Fatalf("first line on the child's stderr = %q, %v; want %q", ready, err, "ready\n")
+			// The child is ready once its output shows what the test ends.
+			var output bytes.Buffer
+
+			r := bufio.NewReader(stdout)
+
+			for !strings.Contains(output.String(), tt.ready) {
+				b, readErr := r.ReadByte()
+				if readErr != nil {
+					t.Fatalf("child output %q ends before it shows %q: %v", output.String(), tt.ready, readErr)
+				}
+
+				output.WriteByte(b)
 			}
 
-			if err = cmd.Process.Signal(syscall.SIGINT); err != nil {
+			if tt.sig == ctrlC {
+				_, err = io.WriteString(stdin, "\x03")
+			} else {
+				err = cmd.Process.Signal(tt.sig)
+			}
+
+			if err != nil {
 				t.Fatal(err)
 			}
 
-			output, err := io.ReadAll(stdout)
-			if err != nil {
+			if _, err = io.Copy(&output, r); err != nil {
 				t.Fatal(err)
 			}
 
@@ -103,9 +137,7 @@ func TestFlowSignal(t *testing.T) {
 				t.Errorf("child ended with %v; want signaled %t", err, tt.wantSignaled)
 			}
 
-			got := string(output)
-
-			// The spinner ends first, then the inner rail and the outer one.
+			got := output.String()
 			at := 0
 
 			for _, want := range tt.order {
@@ -127,32 +159,54 @@ func TestFlowSignal(t *testing.T) {
 	}
 }
 
-// flowSignalChild shows a spinner inside two flows on standard output and
-// waits for a signal.
+// flowSignalChild shows what mode names inside two flows on standard
+// output and waits for a signal or for Ctrl+C.
 func flowSignalChild(mode string) {
 	out := New(os.Stdout).WithMode(ModeInteractive).WithWidth(60).WithEnvLook(false)
 	handled := make(chan os.Signal, 1)
 
-	if mode == "handler" {
+	if strings.HasSuffix(mode, "handler") {
 		out = out.WithSignalReraise(false)
 
 		signal.Notify(handled, os.Interrupt)
 	}
 
-	outer := NewFlow("Deploy api").WithOutput(out).Start()
-	inner := NewFlow("Push").WithOutput(out).Start()
-	spinner := NewSpinner("Pushing image").WithTimer(false).WithOutput(out).Start()
+	switch mode {
+	case "spinner", "handler":
+		outer := NewFlow("Deploy api").WithOutput(out).Start()
+		inner := NewFlow("Push").WithOutput(out).Start()
+		spinner := NewSpinner("Pushing image").WithTimer(false).WithOutput(out).Start()
 
-	fmt.Fprintln(os.Stderr, "ready")
+		if mode == "handler" {
+			sig := <-handled
 
-	if mode == "handler" {
-		sig := <-handled
+			// The program closes the flows, or the signal did already.
+			spinner.Stop()
+			inner.Stop()
+			outer.Stop()
+			fmt.Fprintln(os.Stdout, "handled", sig)
+			os.Exit(0)
+		}
 
-		// The signal closed the flows already, so these do nothing.
-		spinner.Stop()
-		inner.Stop()
-		outer.Stop()
-		fmt.Fprintln(os.Stdout, "handled", sig)
+	case "plain":
+		NewFlow("Deploy api").WithOutput(out).Start()
+		NewFlow("Push").WithOutput(out).Start()
+		Info.WithOutput(out).Println("step")
+
+	case "prompt", "prompt-spinner", "prompt-handler":
+		err := NewFlow("Deploy api").WithOutput(out).Run(func() error {
+			return NewFlow("Push").WithOutput(out).Run(func() error {
+				if mode == "prompt-spinner" {
+					NewSpinner("Background").WithTimer(false).WithOutput(out).Start()
+				}
+
+				_, err := NewConfirm("Go on?").WithOutput(out).Show()
+
+				return err
+			})
+		})
+
+		fmt.Fprintln(os.Stdout, "returned", err)
 		os.Exit(0)
 	}
 

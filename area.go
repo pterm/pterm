@@ -202,10 +202,7 @@ func (a Area) open() *liveArea {
 	// A signal stops the area like Stop does: the last content stays, also
 	// one that no frame showed yet, and the alternate screen goes. The
 	// screen enters and leaves the alternate screen with the region.
-	opts := screen.Options{Fullscreen: la.fullscreen, OnInterrupt: func() {
-		la.interrupted()
-		t.shared.interrupted()
-	}}
+	opts := screen.Options{Fullscreen: la.fullscreen, OnInterrupt: la.interrupted}
 
 	if la.fullscreen {
 		la.region = t.sw.Open(opts)

@@ -42,7 +42,7 @@ import (
 //		pterm.NewSection("Plan", pterm.NewTable(plan).WithHeader(true)).Render()
 //		ok, err := pterm.NewConfirm("Deploy api to production?").Show()
 //		if err != nil {
-//			return err // Esc and Ctrl+C end the flow as canceled
+//			return err // Esc ends the flow as canceled
 //		}
 //		if !ok {
 //			return pterm.ErrCanceled // so does a "no"
@@ -91,7 +91,7 @@ import (
 //	└ Deploy failed  2m 9s             the same with WithFailText
 //	└ Canceled  2m 9s                  Cancel, a canceled prompt or context
 //	└ Timed out  2m 9s                 the deadline of the context passed
-//	└ Interrupted  2m 9s               a signal ended a running spinner
+//	└ Interrupted  2m 9s               Ctrl+C or a signal ended the program
 //	└                                  Stop: the bare end of the rail
 //
 // Success is drawn in the success tone, failure in the danger tone,
@@ -99,13 +99,16 @@ import (
 // time the flow took, if that was a second or more, or what
 // [RunningFlow.SetHint] set.
 //
-// A SIGINT or SIGTERM that ends a running [Spinner], [Progress] or [Area]
-// ends the open flows of its output as well, so that the program ends
-// below a closed rail. [Fatal] ends the live printers and prompts that
-// run inside the open flows as failed, prints its error and closes the
-// flows with their failure lines before it ends the program. Without a
-// live printer no handler is installed, and a signal ends the program
-// where it is.
+// Ctrl+C and a signal that ends programs, such as SIGINT or SIGTERM, close
+// the open flows with the end line "Interrupted" before the program ends,
+// below the lines of the live printers and prompts that they end, so that
+// the program ends below a closed rail. That holds while no live printer
+// runs as well: an open flow handles these signals. A program that handles
+// them itself, see [Output.WithSignalReraise], goes on, and its flows stay
+// open: a prompt then returns [ErrInterrupted], and Run closes the flow
+// with "Canceled". [Fatal] ends the live printers and prompts that run
+// inside the open flows as failed, prints its error and closes the flows
+// with their failure lines before it ends the program.
 //
 // The rail is plain text, so a flow reads the same on a static output.
 // Text written to the terminal without PTerm, as with [fmt.Println], does
@@ -490,6 +493,13 @@ func (f Flow) open() *liveFlow {
 	deco := screen.Decorator{
 		Prefix: prefix,
 		Mark:   func(mark string) string { return railMark(ruler, mark) },
+	}
+
+	// A signal that ends the program closes the flow below the lines of
+	// the live printers it ends. A program that handles the signal itself
+	// goes on, and closes the flow as it sees fit.
+	if !t.set.noReraise {
+		deco.OnInterrupt = func() { lf.close(flowInterrupted, nil) }
 	}
 
 	// Standard error that goes to the same file or pipe, but not to the

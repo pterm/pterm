@@ -46,8 +46,8 @@ func main() {
 			return nil
 		})
 
-	// Esc or Ctrl+C in any of the prompts ends the flow as canceled, and
-	// the prompt has said so already.
+	// Esc in any of the prompts ends the flow as canceled, and the prompt
+	// has said so already. Ctrl+C ends the program below the closed flow.
 	if errors.Is(err, pterm.ErrCanceled) || errors.Is(err, pterm.ErrInterrupted) {
 		os.Exit(1)
 	}

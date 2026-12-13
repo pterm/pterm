@@ -49,12 +49,14 @@ func main() {
 			{"migrations", "none", "2 pending"},
 		}).WithHeader(true)).Render()
 
+		// Warning and Error print on stderr, which joins the rail when it
+		// goes to the same terminal, file or pipe.
 		pterm.Warning.Println("Heads up\nMigration 0042 rewrites the orders table. Writes to it wait for about 20 seconds.")
 
 		// A static output, such as a pipe or CI, takes the default.
 		ok, err := pterm.NewConfirm("Deploy api to production?").WithDefault(true).Show()
 		if err != nil {
-			return err // Esc and Ctrl+C end the flow as canceled
+			return err // Esc ends the flow as canceled, Ctrl+C ends the program
 		}
 
 		if !ok {

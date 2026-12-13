@@ -31,7 +31,7 @@ func ExampleFlow() {
 
 		ok, err := pterm.NewConfirm("Deploy api to production?").Show()
 		if err != nil {
-			return err // Esc and Ctrl+C end the flow as canceled
+			return err // Esc ends the flow as canceled, Ctrl+C ends the program
 		}
 
 		if !ok {

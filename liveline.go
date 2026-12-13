@@ -129,11 +129,8 @@ func (s Spinner) openLine(bar *barState) *liveLine {
 		l.region = t.sw.Open(screen.Options{
 			// A reader of piped output sees that the work started, unless
 			// the spinner is meant to leave nothing.
-			Announce: !s.transient,
-			OnInterrupt: func() {
-				l.interrupted()
-				t.shared.interrupted()
-			},
+			Announce:    !s.transient,
+			OnInterrupt: l.interrupted,
 		})
 	})
 

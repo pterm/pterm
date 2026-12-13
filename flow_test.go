@@ -1299,44 +1299,6 @@ func TestFlowPrompts(t *testing.T) {
 	})
 }
 
-func TestFlowInterrupted(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		out, vt := liveOutput(t, 60, 12)
-
-		outer := NewFlow("Deploy").WithOutput(out).Start()
-		inner := NewFlow("Upload").WithOutput(out).Start()
-
-		first := NewSpinner("Uploading").WithTimer(false).WithOutput(out).Start()
-		second := NewProgress("Indexing", 4).WithTimer(false).WithOutput(out).Start()
-
-		synctest.Sleep(time.Second)
-
-		// What the screen does when SIGINT arrives, without the signal:
-		// each live printer runs its callback.
-		for _, r := range []interface{ finish(ending, []any) }{first.line, second.line} {
-			r.finish(endInterrupted, nil)
-			out.target(streamOut).shared.interrupted()
-		}
-
-		first.Success()
-		inner.Success()
-		outer.Success()
-
-		flowScreenIs(t, vt, "after the interrupt", strings.Join([]string{
-			"┌ Deploy",
-			"│",
-			"│ ┌ Upload",
-			"│ │",
-			"│ ▲ Uploading  interrupted",
-			"│ ▲ Indexing  interrupted",
-			"│ │",
-			"│ └ Interrupted  1.0s",
-			"│",
-			"└ Interrupted  1.0s",
-		}, "\n"))
-	})
-}
-
 func TestFlowLeavesNoGoroutine(t *testing.T) {
 	// synctest fails the test for a goroutine of the bubble that is still
 	// blocked when the function returns.
