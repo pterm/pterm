@@ -98,7 +98,7 @@ func ExampleTerminal_StyledScreen() {
 
 	pterm.Success.WithOutput(out).Println("Saved")
 
-	t.Log(term.StyledScreen()) // ‹fg=#7ee08a bold›✓‹› Saved
+	t.Log(term.StyledScreen()) // ‹fg=#6edf87 bold›✓‹› Saved
 }
 
 func ExampleTerminal_ExitCode() {
