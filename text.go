@@ -217,49 +217,6 @@ func (s Status) Sprintf(format string, a ...any) string {
 	return s.sprint(func(operands []any) string { return fmt.Sprintf(format, operands...) }, a)
 }
 
-// A Paragraph is running text that wraps at word boundaries to fit the
-// width. Styled text inside it keeps its style across line breaks.
-//
-// The zero Paragraph is empty and prints an empty line.
-type Paragraph struct {
-	text string
-}
-
-// NewParagraph returns a paragraph of text that wraps at 80 columns, or at
-// the width of the output when that is narrower. Line breaks in text are
-// kept, and a blank line starts a new paragraph.
-//
-//	pterm.NewParagraph(longDescription).Render()
-func NewParagraph(text string) Paragraph {
-	return Paragraph{text: text}
-}
-
-// WithWidth returns a copy of the paragraph that fits into columns terminal
-// columns instead of the reading width of 80. It never gets wider than the
-// width it is given. With an unknown output width and no WithWidth,
-// nothing wraps.
-func (p Paragraph) WithWidth(columns int) Paragraph {
-	return p
-}
-
-// Render prints the paragraph on the default output. See "Printing" in the package doc.
-func (p Paragraph) Render() {}
-
-// String returns what Render would print. See "Printing" in the package doc.
-func (p Paragraph) String() string {
-	return ""
-}
-
-// View returns the paragraph laid out for c. It makes Paragraph a [Viewer].
-func (p Paragraph) View(c Canvas) string {
-	return ""
-}
-
-// WriteTo writes the paragraph to w. See "Printing" in the package doc.
-func (p Paragraph) WriteTo(w io.Writer) (int64, error) {
-	return 0, nil
-}
-
 // A Badge is a short label on a filled background, the loudest thing on a
 // line. Use at most one per line, and a [Chip] for tags that repeat.
 //

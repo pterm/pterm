@@ -1,0 +1,6 @@
+PTerm prints body text in the terminal's own foreground color, so it reads on
+every theme. Color is kept for marks, accents, borders and muted text.
+
+A blank line starts a new paragraph, and ␛[1mstyled words␛[22m keep their style across␛[0m
+the line break.
+

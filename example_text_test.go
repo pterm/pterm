@@ -116,6 +116,11 @@ func ExampleParagraph() {
 		"however narrow the window is. Styled words keep their style across line breaks.").
 		WithWidth(60).
 		Render()
+
+	// Output:
+	// PTerm wraps this text at word boundaries so that it fits the
+	// terminal, however narrow the window is. Styled words keep
+	// their style across line breaks.
 }
 
 func ExampleBadge() {
