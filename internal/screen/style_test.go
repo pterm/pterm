@@ -289,3 +289,31 @@ func TestStyleDoesNotGrowWithLines(t *testing.T) {
 		}
 	})
 }
+
+// The style of a mark ends with the mark, also when the mark does not end
+// it: the text behind it and the lines below it are not in that style.
+func TestStyleOfMark(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		v := newVT(30, 8)
+		w := NewWriter(v, withLayout(v.config()))
+
+		if err := w.WriteEntry(Content{Mark: "\x1b[32m✔ ", Text: "saved\nto disk"}); err != nil {
+			t.Fatal(err)
+		}
+
+		r := w.Open(Options{})
+		r.Set(Content{Mark: "\x1b[31m✘ ", Text: "failed"})
+
+		other := w.Open(Options{})
+		other.Set(Text("below"))
+		synctest.Sleep(DefaultFrameInterval)
+
+		want := "‹fg=green›✔‹› saved\n  to disk\n‹fg=red›✘‹› failed\nbelow"
+		if got := v.styled(t); got != want {
+			t.Errorf("screen with marks that leave their style open = %q; want %q", got, want)
+		}
+
+		r.Erase()
+		other.Erase()
+	})
+}

@@ -32,7 +32,8 @@ type Content struct {
 	// Mark goes in front of the first line of Text. A status line passes
 	// its glyph here: the glyph then moves into the rail of a [Decorator]
 	// with a Mark function, while without decorators it simply precedes the
-	// text and the lines after the first are indented by its width.
+	// text and the lines after the first are indented by its width. A style
+	// that the mark opens ends with the mark.
 	Mark string
 
 	// Text may hold any number of lines. One newline at its end is ignored.

@@ -59,7 +59,8 @@
 // for the next write, however many frames lie between the two, and nothing
 // else is drawn in it: not a region, not an entry, not the prefix of a
 // decorator. Every line of a region or an entry closes what it opens, and
-// the next line of the same content opens it again.
+// the next line of the same content opens it again. The style of a mark ends
+// with the mark.
 //
 // What the screen opens again is the state and not the history: one
 // sequence for each attribute and color that is still set, with the

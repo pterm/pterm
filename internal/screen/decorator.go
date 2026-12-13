@@ -157,6 +157,14 @@ func (s *screen) layout(w *Writer, c Content, cols int, st *style) (out []string
 		c.Mark, c.Text = w.sanitize(c.Mark), w.sanitize(c.Text)
 	}
 
+	if strings.IndexByte(c.Mark, esc) >= 0 {
+		// The style of a mark ends with the mark.
+		var ms style
+
+		ms.scan(c.Mark)
+		c.Mark += ms.close()
+	}
+
 	lines := strings.Split(strings.TrimSuffix(c.Text, "\n"), "\n")
 
 	styled := !st.plain() || strings.IndexByte(c.Text, esc) >= 0
