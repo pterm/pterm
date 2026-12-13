@@ -302,3 +302,105 @@ func TestViewSize(t *testing.T) {
 		}
 	})
 }
+
+// A terminal that loses rows cuts the drawn lines, so the screen cannot
+// erase them by their old place. The region has to show its first lines
+// at every height, with nothing of an earlier frame left above or below
+// them, and the cursor has to stay in the cell it asks for.
+func TestShrinkBelowRegion(t *testing.T) {
+	lines := "l0\nl1\nl2\nl3\nl4\nl5"
+
+	steps := []struct {
+		rows int
+		want string
+	}{
+		{3, "l0\nl1\n... 4 more lines"},
+		{8, lines},
+		{1, "l0"},
+		{8, lines},
+		{4, "l0\nl1\nl2\n... 3 more lines"},
+		{2, "l0\n... 5 more lines"},
+		{8, lines},
+	}
+
+	tests := []struct {
+		name   string
+		cursor *Cell
+	}{
+		{"without cursor", nil},
+		{"cursor in the first line", &Cell{Line: 0, Col: 1}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				v := newVT(20, 8)
+				w := NewWriter(v, v.config())
+
+				r := w.Open(Options{})
+				r.SetFunc(func(Size) Content { return Content{Text: lines, Cursor: tt.cursor} })
+				synctest.Sleep(DefaultFrameInterval)
+
+				for _, step := range steps {
+					v.resize(20, step.rows)
+					synctest.Sleep(resizeSettle + DefaultFrameInterval)
+
+					if got := v.text(); got != step.want {
+						t.Errorf("text at %d rows = %q; want %q", step.rows, got, step.want)
+					}
+
+					if x, y := v.cursor(); tt.cursor != nil && (x != tt.cursor.Col || y != tt.cursor.Line) {
+						t.Errorf("cursor at %d rows = %d,%d; want %d,%d", step.rows, x, y, tt.cursor.Col, tt.cursor.Line)
+					}
+				}
+
+				r.Erase()
+
+				if got := v.text(); got != "" {
+					t.Errorf("text after Erase = %q; want %q", got, "")
+				}
+			})
+		})
+	}
+}
+
+// Output above a region stays when the terminal loses rows below the
+// cursor, which shows in the region; the output scrolls off the top when
+// the region takes every row.
+func TestShrinkKeepsOutputAbove(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		v := newVT(20, 8)
+		w := NewWriter(v, v.config())
+
+		fmt.Fprintln(w, "out")
+
+		r := w.Open(Options{})
+		r.Set(Content{Text: "? q\nl1\nl2\nl3\nl4", Cursor: &Cell{Line: 0, Col: 3}})
+		synctest.Sleep(DefaultFrameInterval)
+
+		for _, step := range []struct {
+			rows int
+			want string
+		}{
+			{3, "out\n? q\nl1\n... 3 more lines"},
+			{8, "out\n? q\nl1\nl2\nl3\nl4"},
+		} {
+			v.resize(20, step.rows)
+			synctest.Sleep(resizeSettle + DefaultFrameInterval)
+
+			if got := v.text(); got != step.want {
+				t.Errorf("text at %d rows = %q; want %q", step.rows, got, step.want)
+			}
+
+			if x, y := v.cursorInText(); x != 3 || y != 1 {
+				t.Errorf("cursor in the text at %d rows = %d,%d; want 3,1", step.rows, x, y)
+			}
+		}
+
+		r.Finish(Text("done"))
+
+		if got, want := v.text(), "out\ndone"; got != want {
+			t.Errorf("text after Finish = %q; want %q", got, want)
+		}
+	})
+}

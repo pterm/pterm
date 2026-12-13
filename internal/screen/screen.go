@@ -82,6 +82,9 @@ type screen struct {
 	counts []int
 	cols   int
 
+	// rows is the height of the terminal at the last frame, 0 for unknown.
+	rows int
+
 	// placed says that the cursor does not rest but shows in a cell of the
 	// lines, where a region asked for it: up rows above the last row, in
 	// column x. A frame that changes anything moves it back first.
@@ -657,7 +660,30 @@ func (s *screen) frame() {
 		s.lines, s.counts, s.placed = nil, nil, nil
 	}
 
-	s.cols = cols
+	if height > 0 && height < s.rows && len(s.lines) > 0 {
+		// A terminal that loses rows cuts them below the cursor or scrolls
+		// them off the top, and which it does differs. The row of the
+		// cursor is the only one still known, so the frame starts over at
+		// the top of what is left of the drawn lines above it.
+		up := -1
+		for _, n := range s.counts {
+			up += n
+		}
+
+		if p := s.placed; p != nil {
+			up -= p.up
+
+			b = append(b, seqHideCursor...)
+			s.hidden = true
+		}
+
+		b = append(b, seqReturn...)
+		b = appendCursorUp(b, up)
+		b = append(b, seqEraseDown...)
+		s.lines, s.counts, s.placed = nil, nil, nil
+	}
+
+	s.cols, s.rows = cols, height
 
 	// Lines at the top that stay as they are do not get redrawn, unless
 	// scroll output has to go above them.
