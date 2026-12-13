@@ -578,20 +578,41 @@ func TestSelectShortTerminal(t *testing.T) {
 }
 
 func TestSelectResize(t *testing.T) {
+	steps := []struct {
+		cols, rows int
+		want       string
+		cursor     string
+	}{
+		{40, 3, "? Which region?  type to filter\n  ❯ option 14\n    … 6 more", "17,0 visible"},
+		{40, 12, "? Which region?  type to filter\n    … 12 more\n  ❯ option 13\n    option 14\n    option 15\n    option 16\n    option 17\n    option 18\n    option 19\n    … 1 more\n\n  ↑↓ move · enter select · esc cancel", "17,0 visible"},
+		{40, 2, "? Which region?  type to filter\n  ❯ option 12", "17,0 visible"},
+		{40, 5, "? Which region?  type to filter\n    … 10 more\n  ❯ option 11\n    option 12\n    … 8 more", "17,0 visible"},
+		{40, 1, "? Which region?  type to filter", "17,0 visible"},
+		{40, 12, "? Which region?  type to filter\n    … 8 more\n  ❯ option 9\n    option 10\n    option 11\n    option 12\n    option 13\n    option 14\n    option 15\n    … 5 more\n\n  ↑↓ move · enter select · esc cancel", "17,0 visible"},
+	}
+
 	synctest.Test(t, func(t *testing.T) {
 		out, vt := promptOutput(t, 40, 12)
 
 		go func() {
-			_, _ = NewSelect("Which region?", regionNames).WithOptionHint(city).WithOutput(out).Show() // ends with the input
+			_, _ = NewSelect("Which region?", numbered(20)).WithOutput(out).Show() // ends with the input
 		}()
 
 		frame(vt)
-		vt.Resize(20, 4)
-		vt.Send(vttest.Down)
+		vt.Send(vttest.PageDown, vttest.PageDown)
+		frame(vt)
 
-		want := "? Which …  type to …\n    eu-central-1\n  ❯ eu-west-1\n    … 3 more"
-		if got := frame(vt); !strings.HasSuffix(got, want) {
-			t.Errorf("after the resize:\n%s\nwant it to end in:\n%s", got, want)
+		for _, step := range steps {
+			vt.Resize(step.cols, step.rows)
+			vt.Send(vttest.Up)
+
+			if got := frame(vt); got != step.want {
+				t.Errorf("after the resize to %dx%d and up:\n%s\nwant:\n%s", step.cols, step.rows, got, step.want)
+			}
+
+			if got := vt.Cursor().String(); got != step.cursor {
+				t.Errorf("cursor after the resize to %dx%d = %s; want %s", step.cols, step.rows, got, step.cursor)
+			}
 		}
 
 		vt.CloseInput()
