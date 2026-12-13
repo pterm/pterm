@@ -1298,3 +1298,33 @@ func TestZeroValues(t *testing.T) {
 		t.Errorf("screens with regions or decorators = %d; want 0", got)
 	}
 }
+
+func TestWriterValue(t *testing.T) {
+	v := newVT(40, 10)
+	stdout := NewWriter(v, v.config())
+	stderr := NewWriter(alias{v}, v.config())
+	other := NewWriter(newVT(40, 10), v.config())
+
+	type key struct{}
+
+	made := 0
+	mk := func() any {
+		made++
+
+		return new(int)
+	}
+
+	a, b, c := stdout.Value(key{}, mk), stderr.Value(key{}, mk), other.Value(key{}, mk)
+
+	if a != b {
+		t.Error("Value of two writers of one terminal differ; want the value of their screen")
+	}
+
+	if a == c {
+		t.Error("Value of writers of two terminals is the same; want one value each")
+	}
+
+	if made != 2 {
+		t.Errorf("mk ran %d times; want 2, once for each screen", made)
+	}
+}

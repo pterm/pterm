@@ -166,6 +166,30 @@ func (w *Writer) screen() *screen {
 	return w.s
 }
 
+// Value returns the value that the screen of w keeps under key, which mk
+// makes on the first call for that key. The writers that share a screen,
+// see [NewWriter], share its values: it is where a caller keeps what
+// belongs to a terminal and not to one writer. A value lives as long as
+// its screen.
+func (w *Writer) Value(key any, mk func() any) any {
+	s := w.screen()
+
+	s.valuesMu.Lock()
+	defer s.valuesMu.Unlock()
+
+	v, ok := s.values[key]
+	if !ok {
+		if s.values == nil {
+			s.values = map[any]any{}
+		}
+
+		v = mk()
+		s.values[key] = v
+	}
+
+	return v
+}
+
 // Write prints p as normal output: it scrolls, and it appears above the
 // regions that are open on the screen. While regions are drawn, an
 // unfinished line is held back until its newline arrives or the last region

@@ -45,6 +45,11 @@ type screen struct {
 	// guards it.
 	holds int
 
+	// values holds what the writers of the screen keep there, see
+	// [Writer.Value]. valuesMu guards it.
+	valuesMu sync.Mutex
+	values   map[any]any
+
 	// sem is the lock of the screen: a value in it means locked. It guards
 	// the fields below. It is a channel and no mutex because a goroutine
 	// that waits for a channel counts as blocked for testing/synctest,
