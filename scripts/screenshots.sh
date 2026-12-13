@@ -32,9 +32,11 @@ usage() {
 
 		Capture writes <printer>/<example>.dark.png and .light.png for every example,
 		plus <printer>/<example>.gif for live and interactive ones, the captured
-		terminal text with its ANSI styles as <printer>/<example>.ans, and a
+		terminal text with its ANSI styles as <printer>/<example>.<theme>.ans, and a
 		manifest.json listing every example, its kind, its files and its failures.
-		Each example runs in a ${cols} column terminal. Static examples are rendered in
+		Each example runs once per theme in a ${cols} column terminal that reports the
+		background of that theme, as a real terminal answers PTerm's background
+		query, and sets COLORFGBG to match. Static examples are rendered in
 		full, live and interactive ones as the last screen of ${live_rows} rows that held
 		something.
 
@@ -50,8 +52,7 @@ usage() {
 		  --example <p/e>          Capture only this example; repeatable, or a
 		                           printer name for all of its examples
 		  --env <KEY=VALUE>        Set for every example; repeatable. {theme} in the
-		                           value becomes dark or light, and then each theme
-		                           gets a run of its own
+		                           value becomes dark or light
 		  --interactive-env <K=V>  Set for interactive examples only; repeatable
 		                           (default: CI=true, which starts their key automation)
 		  --timeout <seconds>      Kill an example after this long (default: 120)
@@ -87,11 +88,22 @@ kind_of() {
 	fi
 }
 
+# colorfgbg <theme> prints the COLORFGBG value of a terminal with that
+# background, so a program that reads it instead of asking the terminal picks
+# the same theme.
+colorfgbg() {
+	case "$1" in
+	light) printf '0;15' ;;
+	*) printf '15;0' ;;
+	esac
+}
+
 # The environment of one example run: a clean base, then --env, then the
 # interactive extras. {theme} is substituted with the theme being captured.
 example_env() {
 	local kind="$1" theme="$2" pair
-	printf '%s\n' "HOME=${HOME}" "PATH=${PATH}" 'LANG=C.UTF-8' 'TERM=xterm-256color' 'COLORTERM=truecolor'
+	printf '%s\n' "HOME=${HOME}" "PATH=${PATH}" 'LANG=C.UTF-8' 'TERM=xterm-256color' 'COLORTERM=truecolor' \
+		"COLORFGBG=$(colorfgbg "${theme}")"
 	for pair in "${env_pairs[@]}"; do
 		printf '%s\n' "${pair//\{theme\}/${theme}}"
 	done
@@ -100,11 +112,6 @@ example_env() {
 			printf '%s\n' "${pair//\{theme\}/${theme}}"
 		done
 	fi
-}
-
-# True when the example environment differs between themes.
-env_is_themed() {
-	[[ "${env_pairs[*]} ${interactive_env_pairs[*]}" == *'{theme}'* ]]
 }
 
 # record_gif <name> <dir> <bin> <kind> <gif>
@@ -182,23 +189,20 @@ capture_one() {
 	fi
 	[[ -f ${dir}/keys.tape ]] && run_args+=(-keys "${dir}/keys.tape")
 
-	raw=''
 	for theme in "${themes[@]}"; do
 		[[ $status == ok ]] || break
 
-		# One run serves both themes unless the environment tells them apart.
-		if [[ -z $raw ]] || env_is_themed; then
-			raw="${name}.ans"
-			env_is_themed && raw="${name}.${theme}.ans"
-			mapfile -t envs < <(example_env "${kind}" "${theme}")
-			if ! (cd "${dir}" && run env -i "${envs[@]}" "${vtcapture}" run "${run_args[@]}" \
-				-status "${work_dir}/status" -out "${out_dir}/${raw}" -- "${bin}") 2>"${err}"; then
-				status='failed'
-				error_text="run (${theme}): $(tail -n 5 "${err}")"
-			fi
-			((dry_run)) || exit_code="$(<"${work_dir}/status")"
-			files+=("${raw}")
+		# Each theme gets a run of its own: the terminal reports the background
+		# of the theme, and the example picks its palette from that answer.
+		raw="${name}.${theme}.ans"
+		mapfile -t envs < <(example_env "${kind}" "${theme}")
+		if ! (cd "${dir}" && run env -i "${envs[@]}" "${vtcapture}" run "${run_args[@]}" -palette "${theme}" \
+			-status "${work_dir}/status" -out "${out_dir}/${raw}" -- "${bin}") 2>"${err}"; then
+			status='failed'
+			error_text="run (${theme}): $(tail -n 5 "${err}")"
 		fi
+		((dry_run)) || exit_code="$(<"${work_dir}/status")"
+		files+=("${raw}")
 
 		if ((dry_run)); then
 			files+=("${name}.${theme}.png")

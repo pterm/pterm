@@ -8,7 +8,9 @@
 // output into a virtual terminal and writes what that terminal shows once the
 // program exits, as text with ANSI styles. The program sees a real terminal of
 // exactly the requested width, so width detection, cursor movement and
-// redraws behave as they do for a user.
+// redraws behave as they do for a user. The terminal reports the default
+// colors of -palette when asked (OSC 10 and 11), so a program that picks its
+// theme from the background picks the one the screenshot is painted with.
 //
 // paint turns such text into text that every renderer draws the same way: the
 // 16 and 256 color indexes and the default colors are replaced by the

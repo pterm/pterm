@@ -28,6 +28,7 @@ func runCommand(args []string) error {
 	out := fs.String("out", "", "file to write the final screen to (default stdout)")
 	screenOnly := fs.Bool("screen-only", false, "leave out the lines that scrolled off the screen")
 	statusFile := fs.String("status", "", "file to write the program's exit code to")
+	paletteName := fs.String("palette", "dark", "palette whose default colors the terminal reports: dark or light")
 
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -37,17 +38,20 @@ func runCommand(args []string) error {
 		return errors.New("run: missing command")
 	}
 
+	p, err := lookupPalette(*paletteName)
+	if err != nil {
+		return err
+	}
+
 	var keys []keyStep
 
 	if *keysFile != "" {
-		var err error
-
 		if keys, err = parseTape(*keysFile); err != nil {
 			return err
 		}
 	}
 
-	screen, code, err := capture(fs.Args(), *cols, *rows, *timeout, keys, *screenOnly)
+	screen, code, err := capture(fs.Args(), p, *cols, *rows, *timeout, keys, *screenOnly)
 
 	// The screen is written even when the program failed: a partial render is
 	// what explains the failure.
@@ -68,7 +72,7 @@ func runCommand(args []string) error {
 
 // capture returns the final screen and the program's exit code. The error is
 // set only when the program could not start or ran into the timeout.
-func capture(argv []string, cols, rows int, timeout time.Duration, keys []keyStep, screenOnly bool) (string, int, error) {
+func capture(argv []string, p *palette, cols, rows int, timeout time.Duration, keys []keyStep, screenOnly bool) (string, int, error) {
 	cmd := exec.Command(argv[0], argv[1:]...) //nolint:gosec // running the given command is the point
 
 	ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)}) //nolint:gosec // sizes are small flag values
@@ -81,6 +85,13 @@ func capture(argv []string, cols, rows int, timeout time.Duration, keys []keySte
 
 	term := cvt.NewEmulator(cols, rows)
 	term.SetScrollbackSize(10000)
+
+	// The terminal reports the default colors of the palette it is painted
+	// with, so a program that asks for the background (OSC 11) picks the
+	// theme it would pick in a real terminal of that palette.
+	term.SetDefaultForegroundColor(hexColor(p.foreground))
+	term.SetDefaultBackgroundColor(hexColor(p.background))
+	term.SetDefaultCursorColor(hexColor(p.cursor))
 
 	// Closing the emulator ends its Read, which ends the reply goroutine below.
 	defer func() { _ = term.Close() }()
