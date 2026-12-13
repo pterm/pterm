@@ -8,6 +8,9 @@ const esc = 0x1b
 // The escape sequences the screen writes. No other file of the package
 // spells one out.
 const (
+	// seqCSI starts a control sequence.
+	seqCSI = "\x1b["
+
 	seqHideCursor = "\x1b[?25l"
 	seqShowCursor = "\x1b[?25h"
 
@@ -59,7 +62,7 @@ func appendMove(b []byte, n int, dir byte) []byte {
 		return b
 	}
 
-	b = append(b, "\x1b["...)
+	b = append(b, seqCSI...)
 	b = strconv.AppendInt(b, int64(n), 10)
 
 	return append(b, dir)

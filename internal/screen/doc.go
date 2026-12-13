@@ -61,6 +61,11 @@
 // decorator. Every line of a region or an entry closes what it opens, and
 // the next line of the same content opens it again.
 //
+// What the screen opens again is the state and not the history: one
+// sequence for each attribute and color that is still set, with the
+// parameter the output used. Output that changes its colors for hours costs
+// no more than output that sets them once.
+//
 // # Decorators
 //
 // A screen can carry a stack of [Decorator] values, pushed with
