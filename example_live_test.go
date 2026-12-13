@@ -359,3 +359,51 @@ func ExampleRunningSpinner_Fail() {
 	//   apply 0042: relation "orders" does not exist
 	// ✗ Migration 0042 failed
 }
+
+func ExampleInset() {
+	// On a terminal of 100 columns, everything below starts in column 20:
+	// a centered column of 60.
+	brewing := pterm.NewInset().WithWidth(60).Start()
+	defer brewing.Stop()
+
+	pterm.NewSection("Order 4711").Render()
+
+	// The spinner, the table and the prompt know nothing about the
+	// column. The table gets its width as its own.
+	_ = pterm.NewSpinner("Grinding Kenya AA").WithSuccessText("Ground 36 g").Run(func() error {
+		work()
+
+		return nil
+	}) // nothing in it fails
+
+	pterm.NewTable([][]string{{"Cups", "2"}, {"Milk", "oat"}}).Render()
+
+	// Where nothing is centered, as here and in a pipe, the output starts
+	// at the left edge as always.
+
+	// Output:
+	// Order 4711
+	// ○ Grinding Kenya AA
+	// ✓ Ground 36 g
+	// Cups   2
+	// Milk   oat
+}
+
+func ExampleInset_Run() {
+	// Run closes the column when the function returns, with or without an
+	// error.
+	err := pterm.NewInset().WithWidth(40).Run(func() error {
+		return pterm.NewSpinner("Frothing oat milk").Run(func() error {
+			work()
+
+			return nil
+		})
+	})
+	if err != nil {
+		pterm.Error.Println(err)
+	}
+
+	// Output:
+	// ○ Frothing oat milk
+	// ✓ Frothing oat milk
+}

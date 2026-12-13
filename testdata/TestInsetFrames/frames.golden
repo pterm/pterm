@@ -1,0 +1,43 @@
+── static printers · cursor 0,6 visible ──
+          Kitchen
+          ● A status line that is longer
+            than the column
+          ROAST      CUPS
+          ───────────────
+          Kenya AA      2
+── spinner · cursor 19,6 hidden ──
+          Kitchen
+          ● A status line that is longer
+            than the column
+          ROAST      CUPS
+          ───────────────
+          Kenya AA      2
+          ⠋ Brewing
+── prompt · cursor 26,7 visible ──
+          Kitchen
+          ● A status line that is longer
+            than the column
+          ROAST      CUPS
+          ───────────────
+          Kenya AA      2
+          ✓ Brewed
+          ? Another cup?  y/n
+── answered · cursor 0,8 visible ──
+          Kitchen
+          ● A status line that is longer
+            than the column
+          ROAST      CUPS
+          ───────────────
+          Kenya AA      2
+          ✓ Brewed
+          ✓ Another cup?  yes
+── stopped · cursor 0,9 visible ──
+          Kitchen
+          ● A status line that is longer
+            than the column
+          ROAST      CUPS
+          ───────────────
+          Kenya AA      2
+          ✓ Brewed
+          ✓ Another cup?  yes
+back at the left edge

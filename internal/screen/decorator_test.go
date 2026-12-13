@@ -830,3 +830,172 @@ func TestUnfinishedLineUnderDecorator(t *testing.T) {
 		})
 	}
 }
+
+// column is the decorator of an inset: a column of 10 cells in the middle
+// of the terminal.
+var column = Decorator{
+	Margins: func(cols int) (left, right int) {
+		free := max(cols-10, 0)
+
+		return free / 2, free - free/2
+	},
+}
+
+func TestMargins(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		v := newVT(20, 10)
+		w := NewWriter(v, v.config())
+
+		pop := w.Push(column)
+		defer pop()
+
+		if got, want := w.Width(), 10; got != want {
+			t.Errorf("Width in the column = %d; want %d", got, want)
+		}
+
+		// Lines start at the column and wrap at its right edge, an empty
+		// line stays empty, and a mark goes behind the left margin.
+		fmt.Fprintln(w, "abc")
+		fmt.Fprintln(w)
+		fmt.Fprintln(w, "abcdefghijklmno")
+
+		if err := w.WriteEntry(Content{Mark: "✔ ", Text: "done"}); err != nil {
+			t.Fatal(err)
+		}
+
+		r := w.Open(Options{})
+		r.Set(Content{Mark: "⠋ ", Text: "spinner", Cursor: &Cell{Col: 0}})
+		synctest.Sleep(DefaultFrameInterval)
+
+		want := strings.Join([]string{
+			"     abc",
+			"",
+			"     abcdefghij",
+			"     klmno",
+			"     ✔ done",
+			"     ⠋ spinner",
+		}, "\n")
+		if got := v.text(); got != want {
+			t.Errorf("text in the column = %q; want %q", got, want)
+		}
+
+		if x, _ := v.cursor(); x != 7 {
+			t.Errorf("cursor of the region in column %d; want 7", x)
+		}
+
+		// A resize moves what is drawn below the output to the middle of
+		// the new width. What scrolled stays where it is.
+		v.resize(30, 10)
+		synctest.Sleep(resizeSettle + DefaultFrameInterval)
+
+		if got, want := w.Width(), 10; got != want {
+			t.Errorf("Width in the column after a resize = %d; want %d", got, want)
+		}
+
+		rows := strings.Split(v.text(), "\n")
+		if got, want := rows[len(rows)-1], "          ⠋ spinner"; got != want {
+			t.Errorf("region after a resize = %q; want %q", got, want)
+		}
+
+		r.Erase()
+	})
+}
+
+func TestMarginsClamped(t *testing.T) {
+	tests := []struct {
+		name        string
+		left, right int
+		want        int
+	}{
+		{name: "too wide", left: 50, right: 50, want: 1},
+		{name: "negative", left: -3, right: -1, want: 12},
+		{name: "left only", left: 4, right: 0, want: 8},
+		{name: "right only", left: 0, right: 4, want: 8},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			v := newVT(12, 4)
+			w := NewWriter(v, Config{Size: v.size, Width: testWidth, Wrap: testWrap})
+
+			pop := w.Push(Decorator{Margins: func(int) (int, int) { return tt.left, tt.right }})
+			defer pop()
+
+			if got := w.Width(); got != tt.want {
+				t.Errorf("Width with margins %d and %d of 12 columns = %d; want %d", tt.left, tt.right, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestMarginsRightWrap(t *testing.T) {
+	var buf bytes.Buffer
+
+	w := NewWriter(&buf, Config{Size: func() (int, int) { return 12, 4 }, Width: testWidth, Wrap: testWrap})
+
+	pop := w.Push(Decorator{Margins: func(int) (int, int) { return 0, 6 }})
+	defer pop()
+
+	fmt.Fprintln(w, "abcdefghij")
+
+	if got, want := buf.String(), "abcdef\nghij\n"; got != want {
+		t.Errorf("line in a column with a right margin = %q; want %q", got, want)
+	}
+}
+
+func TestMarginsUnknownWidth(t *testing.T) {
+	var buf bytes.Buffer
+
+	w := NewWriter(&buf, Config{Width: testWidth, Wrap: testWrap})
+
+	pop := w.Push(column)
+	defer pop()
+
+	fmt.Fprintln(w, "no margin where the width is unknown")
+
+	if got, want := buf.String(), "no margin where the width is unknown\n"; got != want {
+		t.Errorf("output of unknown width = %q; want %q", got, want)
+	}
+}
+
+func TestMarginsWithRail(t *testing.T) {
+	tests := []struct {
+		name  string
+		decos []Decorator
+		want  string
+	}{
+		{
+			name:  "rail inside the column",
+			decos: []Decorator{column, rail},
+			want:  "     │  text\n     ✔  done",
+		},
+		{
+			name:  "column inside the rail",
+			decos: []Decorator{rail, column},
+			want:  "│     text\n│     ✔ done",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				v := newVT(20, 6)
+				w := NewWriter(v, v.config())
+
+				for _, d := range tt.decos {
+					defer w.Push(d)()
+				}
+
+				fmt.Fprintln(w, "text")
+
+				if err := w.WriteEntry(Content{Mark: "✔ ", Text: "done"}); err != nil {
+					t.Fatal(err)
+				}
+
+				if got := v.text(); got != tt.want {
+					t.Errorf("text = %q; want %q", got, tt.want)
+				}
+			})
+		})
+	}
+}

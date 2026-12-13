@@ -82,8 +82,11 @@
 // output written with [Writer.WriteEntry] or the content of a region, can
 // carry a mark for its first line. A decorator with a Mark function puts
 // the mark in place of its prefix; that is how the glyph of a status line
-// lands on the rail of a flow. Lines under a decorator are wrapped by the
-// screen, and views and [Writer.Width] see the width that is left.
+// lands on the rail of a flow. A decorator with [Decorator.Margins] keeps
+// blank cells free on both sides of every line, and asks for them again
+// when the width changes: that is how an inset centers a column. Lines
+// under a decorator are wrapped by the screen, and views and
+// [Writer.Width] see the width that is left.
 //
 // # Signals
 //

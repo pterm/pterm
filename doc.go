@@ -57,6 +57,8 @@
 //	multi spinner, parallel tasks    start several Spinners or Progress bars
 //	dashboard, live table, redraw    Area
 //	a run in steps, a wizard         Flow
+//	center live printers, prompts
+//	and everything else, a column    Inset
 //	a spinner that vanishes          Spinner.WithTransient
 //	yes/no question                  Confirm
 //	timeout for a question           ShowContext, see "Signals, cancel,
@@ -113,11 +115,12 @@
 // Compose. Every printer is a [Viewer], and containers take Viewers and
 // strings as content. A [Flow] frames a stretch of the program: everything
 // printed while it is open joins its rail, with no change to the printing
-// code. See "Composition" below.
+// code; an [Inset] keeps it in a column of the terminal the same way. See
+// "Composition" below.
 //
-// Start. A live printer and a flow have Start, which returns a handle to
-// update and end them. A spinner and a flow also have Run, which wraps a
-// function. StartContext and RunContext take a context. A live printer that
+// Start. A live printer, a flow and an inset have Start, which returns a
+// handle to update and end them. A spinner, a flow and an inset also have
+// Run, which wraps a function. StartContext and RunContext take a context. A live printer that
 // ended collapses into one status line where it stood; WithSuccessText
 // and WithFailText word that line for Run.
 //

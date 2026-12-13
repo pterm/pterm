@@ -546,16 +546,16 @@ func (s *screen) startRow(w *Writer, text string) string {
 // line that the decorators started, behind s.col cells. It starts and
 // ends in no style.
 func (s *screen) goOn(w *Writer, text string) string {
-	_, rest := s.gutter(w, "")
-	gutter := w.width(rest)
 	cols := s.colsFor(w)
+	_, rest, right := s.gutter(w, "", cols)
+	gutter := w.width(rest)
 
 	before := s.style
 	s.track([]byte(text))
 
 	width := 0
 	if cols > 0 && w.cfg.Wrap != nil {
-		width = max(cols-gutter, 1)
+		width = max(cols-gutter-right, 1)
 	}
 
 	if width == 0 {

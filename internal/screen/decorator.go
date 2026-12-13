@@ -27,6 +27,19 @@ type Decorator struct {
 	// included, or it waits for that lock forever.
 	Mark func(mark string) string
 
+	// Margins returns the blank cells that the decorator keeps free in
+	// front of every line, ahead of Prefix, and behind it, for a terminal
+	// whose decorators pushed before this one and Prefix leave cols
+	// columns. The screen asks again whenever the width changes, so an
+	// inset that centers its column moves with a resize. Margins are
+	// clamped so that one column stays, and there are none while the
+	// width of the terminal is unknown. A Mark goes behind the left
+	// margin.
+	//
+	// Margins is called with a lock of this package held, like Mark, and
+	// must not call into the package.
+	Margins func(cols int) (left, right int)
+
 	// OnInterrupt is called when the process receives a signal that ends
 	// programs while the decorator is pushed, or when [Interrupt] is
 	// called: after the OnInterrupt callbacks of the regions on its screen,
@@ -150,7 +163,8 @@ func (w *Writer) Width() int {
 	return s.usable(w.cols())
 }
 
-// usable returns what the prefixes of the decorators leave of cols columns.
+// usable returns what the prefixes and margins of the decorators leave of
+// cols columns.
 func (s *screen) usable(cols int) int {
 	if cols <= 0 {
 		return 0
@@ -158,27 +172,69 @@ func (s *screen) usable(cols int) int {
 
 	for _, d := range s.decos {
 		cols -= d.width
+
+		left, right := d.margins(cols)
+		cols -= left + right
 	}
 
 	return max(cols, 1)
 }
 
+// margins returns the margins of d for cols columns, see
+// [Decorator.Margins], clamped so that one column stays.
+func (d *decoration) margins(cols int) (left, right int) {
+	if d.Margins == nil || cols <= 1 {
+		return 0, 0
+	}
+
+	left, right = d.Margins(cols)
+	left = min(max(left, 0), cols-1)
+	right = min(max(right, 0), cols-1-left)
+
+	return left, right
+}
+
+// pads returns the left margin of every decorator for a terminal of cols
+// columns as blanks, the outermost first, and the cells that the
+// decorators keep free behind every line.
+func (s *screen) pads(cols int) (pads []string, right int) {
+	pads = make([]string, len(s.decos))
+
+	for i, d := range s.decos {
+		if cols <= 0 {
+			break
+		}
+
+		cols -= d.width
+
+		l, r := d.margins(cols)
+		pads[i] = strings.Repeat(" ", l)
+		cols -= l + r
+		right += r
+	}
+
+	return pads, right
+}
+
 // gutter returns what goes in front of the first line of an entry with the
-// given mark and in front of its other lines.
-func (s *screen) gutter(w *Writer, mark string) (first, rest string) {
+// given mark and in front of its other lines, on a terminal of cols
+// columns, and the cells that stay free behind every line.
+func (s *screen) gutter(w *Writer, mark string, cols int) (first, rest string, right int) {
 	first, rest = mark, strings.Repeat(" ", w.width(mark))
+
+	pads, right := s.pads(cols)
 
 	for i, d := range slices.Backward(s.decos) {
 		if i == len(s.decos)-1 && mark != "" && d.Mark != nil {
-			first, rest = d.Mark(mark), d.Prefix
+			first, rest = pads[i]+d.Mark(mark), pads[i]+d.Prefix
 
 			continue
 		}
 
-		first, rest = d.Prefix+first, d.Prefix+rest
+		first, rest = pads[i]+d.Prefix+first, pads[i]+d.Prefix+rest
 	}
 
-	return first, rest
+	return first, rest, right
 }
 
 // layout returns the lines to print for c at cols columns: its text with
@@ -217,14 +273,14 @@ func (s *screen) layout(w *Writer, c Content, cols int, st *style) (out []string
 		cursor = &spot{line: line, col: w.clampCol(lines[line], c.Cursor.Col)}
 	}
 
-	first, rest := s.gutter(w, c.Mark)
-	if first == "" && rest == "" && !styled {
+	first, rest, right := s.gutter(w, c.Mark, cols)
+	if first == "" && rest == "" && right == 0 && !styled {
 		return lines, cursor
 	}
 
 	width := 0
 	if len(s.decos) > 0 && cols > 0 && w.cfg.Wrap != nil {
-		width = max(cols-w.width(rest), 1)
+		width = max(cols-w.width(rest)-right, 1)
 	}
 
 	out = make([]string, 0, len(lines))

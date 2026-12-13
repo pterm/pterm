@@ -35,6 +35,7 @@ Other skills: `pterm-testing` for tests of a program that prints with PTerm, `pt
 | work of known length | `NewProgress` |
 | a run in steps, a wizard | `NewFlow` |
 | a region that redraws | `NewArea` |
+| everything in a centered column, live printers and prompts included | `NewInset` |
 | yes or no | `NewConfirm` |
 | text, a password | `NewInput`, `Input.WithSecret` |
 | a number | `NewNumberInput` |
@@ -176,7 +177,7 @@ if err != nil && !errors.Is(err, pterm.ErrCanceled) {
 - **A blank line by hand around a section or a header.** A section gets one in front of it, unless nothing was printed before, and a header one behind it, also at the top level. A `pterm.Println()` there is not doubled, but it says nothing; keep `Println()` for the space between two tables, two boxes or two error blocks.
 - **Centering a logo line by line.** `NewStack(...).WithAlign(pterm.AlignCenter)` centers each operand as one block, so a `BigText` keeps its shape; `WithEachLine(true)` is for plain text whose lines may each move.
 - **Colors by hand.** PTerm has no color constants and printers take tones: `pterm.ToneSuccess.Sprint("running")`, `pterm.Accent(...)`, `WithTone(pterm.ToneWarning)`. Raw escape codes and hard-coded colors ignore the theme and the light background; keep `pterm.FixedTone` for a brand color that must not change.
-- **Copying a handle.** `*RunningSpinner`, `*RunningProgress`, `*RunningArea` and `*RunningFlow` are pointers; pass them, and `defer h.Stop()` right after `Start`.
+- **Copying a handle.** `*RunningSpinner`, `*RunningProgress`, `*RunningArea`, `*RunningFlow` and `*RunningInset` are pointers; pass them, and `defer h.Stop()` right after `Start`.
 - **v0.12 habits.** There is no `DefaultX` printer, no `Srender`, and `Render` returns no error. See `pterm-migrate-v0-13`.
 
 ## Known limits

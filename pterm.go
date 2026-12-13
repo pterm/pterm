@@ -561,7 +561,8 @@ func (o *Output) WithExit(exit func(code int)) *Output {
 
 // Width returns the width a printer has on this output right now, in
 // terminal columns: the width of the terminal, PTERM_WIDTH or
-// [Output.WithWidth], less what the rails of open flows take. It is 0 when
+// [Output.WithWidth], less what the rails of open flows take, or the width
+// of the column of an open [Inset]. It is 0 when
 // the width is unknown, as for a file or a pipe; then nothing is wrapped or
 // cut. The value is a snapshot: a resize or a flow of another goroutine
 // changes it.

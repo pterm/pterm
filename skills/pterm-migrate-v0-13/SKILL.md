@@ -66,7 +66,7 @@ pterm.Info.Println("Deploying to", choice)
 | `BoxStyle` | `Box.WithTone(tone)` |
 | `DefaultPanel` | `NewColumns(cells...)`, one per row; `WithBoxPrinter` becomes `NewColumns(NewBox(a), NewBox(b))` |
 | `DefaultPanel.WithPanels(Panels{...})` with several rows | `NewStack(NewColumns(a, b), NewColumns(c)).WithGap(1)`: a stack of rows |
-| `DefaultCenter`, `putils.CenterText` | `NewStack(content...).WithAlign(AlignCenter)` |
+| `DefaultCenter`, `putils.CenterText` | `NewStack(content...).WithAlign(AlignCenter)`; to center live printers and prompts too, `NewInset().WithWidth(n).Start()` |
 | `DefaultSection.Println(t)` | `NewSection(t, content...).Render()`; `WithLevel(n)` |
 | `DefaultHeader.Println(t)` | `NewHeader(t).Render()`; `WithBadge`, `WithDescription`, `WithTone` |
 | `Header.WithFullWidth()` | dropped: the rule under a header always spans the width |
