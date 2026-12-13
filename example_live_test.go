@@ -162,8 +162,15 @@ func ExampleProgress() {
 		bar.Add(1)
 	}
 
-	// A full bar does not end by itself.
+	// The hint stays in the final line, unless it goes first. A full bar
+	// does not end by itself. Where nothing can be redrawn, as here, a bar
+	// is a start line and a final line.
+	bar.SetHint("")
 	bar.Success("Uploaded ", len(files), " files")
+
+	// Output:
+	// ○ Uploading
+	// ✓ Uploaded 3 files
 }
 
 func ExampleProgress_exactText() {
@@ -181,6 +188,24 @@ func ExampleProgress_exactText() {
 	}
 
 	bar.Success("Downloaded 50 files")
+
+	// Output:
+	// ○ Downloading
+	// ✓ Downloaded 50 files
+}
+
+func ExampleProgress_WithBytes() {
+	// A byte bar counts in decimal units and keeps the amount in its final
+	// line.
+	bar := pterm.NewProgress("Downloading", 29_500_000).WithBytes(true).Start()
+	defer bar.Stop()
+
+	bar.Add(29_500_000)
+	bar.Success("Downloaded acme-1.4.2.tar.gz")
+
+	// Output:
+	// ○ Downloading
+	// ✓ Downloaded acme-1.4.2.tar.gz  29.5 MB
 }
 
 func ExampleRunningProgress_Reader() {
@@ -205,6 +230,51 @@ func ExampleRunningProgress_Reader() {
 	}
 
 	bar.Success("Downloaded big.iso")
+}
+
+func ExampleRunningProgress_Fail() {
+	bar := pterm.NewProgress("Uploading", 50).WithFailText("Upload failed").Start()
+	defer bar.Stop()
+
+	bar.Add(7)
+
+	// The final line says how far the bar came.
+	bar.Fail()
+
+	// Output:
+	// ○ Uploading
+	// ✗ Upload failed  7 of 50
+}
+
+func ExampleRunningProgress_Stop() {
+	bar := pterm.NewProgress("Uploading", 12).Start()
+
+	bar.Add(7)
+
+	// Stop before the total ends the bar without a verdict. Stop on a full
+	// bar is a success.
+	bar.Stop()
+
+	// Output:
+	// ○ Uploading
+	// ○ Uploading  stopped at 7 of 12
+}
+
+func ExampleRunningProgress_SetTotal() {
+	// Without a total the bar runs as a spinner that counts.
+	bar := pterm.NewProgress("Indexing", 0).Start()
+	defer bar.Stop()
+
+	bar.Add(1284)
+
+	// Once the length of the work is known, the bar shows it.
+	bar.SetTotal(5000)
+	bar.Set(5000)
+	bar.Success("Indexed 5,000 files")
+
+	// Output:
+	// ○ Indexing
+	// ✓ Indexed 5,000 files
 }
 
 func ExampleArea() {

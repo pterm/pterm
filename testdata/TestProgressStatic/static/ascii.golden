@@ -1,0 +1,11 @@
+o Downloading
++ Downloaded acme-1.4.2.tar.gz  29.5 MB in 7.4s
+o Uploading
+  upload 7: connection reset
+x Uploading  7 of 50 in 4.1s
+o Waiting
+o Waiting  stopped at 0 of 12
+o Indexing
+skipped vendor/
+! Indexed with 1 warning  1,284
+

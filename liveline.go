@@ -34,8 +34,9 @@ const (
 // a faint hint and, if asked for, the last lines of a log under it. It owns
 // one region of the screen and the goroutine that advances the animation.
 //
-// It is the state behind a [RunningSpinner]. A progress bar is the same
-// line with a bar between text and hint, and ends the same way.
+// It is the state behind a [RunningSpinner] and a [RunningProgress]. A
+// progress bar is the same line with a bar between text and hint, and ends
+// the same way.
 //
 // Text reaches a liveLine clean: its methods clean what the caller passes
 // in, so the view only fits and never cleans.
@@ -66,6 +67,9 @@ type liveLine struct {
 	// released the region. finish makes it when it sets ended.
 	finished chan struct{}
 
+	// bar is the state of a progress bar, nil for a spinner.
+	bar *barState
+
 	// detach stops the watch of the context the line was started with.
 	detach func() bool
 }
@@ -73,7 +77,15 @@ type liveLine struct {
 // startLine shows s on its output and returns the running line, or nil on
 // a quiet output, which shows no live printer at all.
 func (s Spinner) startLine() *liveLine {
-	t := s.out.target(s.out.liveStream())
+	return s.openLine(nil)
+}
+
+// openLine is [Spinner.startLine] for a line that shows bar, if it is not
+// nil, between its text and its hint.
+func (s Spinner) openLine(bar *barState) *liveLine {
+	live := s.out.liveStream()
+
+	t := s.out.target(live)
 	if t.set.quiet {
 		return nil
 	}
@@ -85,12 +97,19 @@ func (s Spinner) startLine() *liveLine {
 		start: time.Now(),
 		quit:  make(chan struct{}),
 		gone:  make(chan struct{}),
+		bar:   bar,
 	}
 
 	l.text = t.look.cleanLine(s.text)
 	l.hint = t.look.cleanLine(s.hint)
 
 	t.shared.live.Add(1)
+
+	if bar != nil && t.live {
+		// The bar is in its group and on the taskbar before the first
+		// frame asks for either.
+		bar.show(l, t.set.writer(live))
+	}
 
 	l.region = t.sw.Open(screen.Options{
 		// A reader of piped output sees that the work started, unless the
@@ -162,10 +181,16 @@ func (l *liveLine) animate() {
 		case <-l.quit:
 			return
 		case <-l.region.Done():
+			// The screen closed the region for a signal or for Restore.
+			// What the bar showed outside the region goes with it.
+			l.bar.hide(l)
+
 			return
-		case <-ticker.C:
+
+		case now := <-ticker.C:
 			l.mu.Lock()
 			l.frame++
+			l.bar.sample(now)
 			l.mu.Unlock()
 
 			l.region.Refresh()
@@ -197,8 +222,19 @@ func (l *liveLine) view(size screen.Size) screen.Content {
 		room = max(cols-c.Cells(mark), 1)
 	}
 
-	hint := joinHint(l.hint, l.elapsed())
-	text := fitLive(c, l.text, hint, room)
+	if cols > 0 && cols <= c.Cells(mark) {
+		// Not even the space behind the mark fits, and a cut text would
+		// wrap onto a row of its own.
+		return screen.Content{Mark: strings.TrimSuffix(mark, " ")}
+	}
+
+	var text string
+
+	if l.bar != nil {
+		text = l.barLine(c, room)
+	} else {
+		text = fitLive(c, l.text, joinHint(l.hint, l.elapsed()), room)
+	}
 
 	shown := l.tail
 	if len(shown) > l.cfg.tail {
@@ -262,6 +298,9 @@ func (l *liveLine) update(text string) {
 	l.text = l.t.look.cleanLine(text)
 	l.mu.Unlock()
 
+	// The group of a progress bar learns the new width first, so that the
+	// frame of this line pads to the right length.
+	l.bar.align(l)
 	l.region.Refresh()
 }
 
@@ -368,6 +407,7 @@ func (l *liveLine) finish(end ending, a []any) {
 
 	<-l.gone
 
+	l.bar.hide(l)
 	l.t.shared.live.Add(-1)
 	close(l.finished)
 }
@@ -390,6 +430,10 @@ func (l *liveLine) final(end ending, a []any) (line screen.Content, tail []strin
 		hint  string
 	)
 
+	if end == endStop && l.bar.full() {
+		end = endSuccess
+	}
+
 	switch end {
 	case endSuccess:
 		if l.cfg.transient {
@@ -401,7 +445,7 @@ func (l *liveLine) final(end ending, a []any) (line screen.Content, tail []strin
 		}
 
 		glyph, tone, muted = GlyphSuccess, ToneSuccess, false
-		hint = joinHint(l.hint, l.elapsed())
+		hint = joinHint(l.hint, l.result())
 
 	case endFail:
 		if len(a) == 0 && l.cfg.failText != "" {
@@ -409,7 +453,7 @@ func (l *liveLine) final(end ending, a []any) (line screen.Content, tail []strin
 		}
 
 		glyph, tone, muted = GlyphError, ToneDanger, false
-		hint = joinHint(l.hint, l.elapsed())
+		hint = joinHint(l.hint, l.result())
 
 		tail = l.tail
 		if len(tail) > failTail {
@@ -418,7 +462,7 @@ func (l *liveLine) final(end ending, a []any) (line screen.Content, tail []strin
 
 	case endWarning:
 		muted = false
-		hint = joinHint(l.hint, l.elapsed())
+		hint = joinHint(l.hint, l.result())
 	case endStop:
 		if l.cfg.transient {
 			return screen.Content{}, nil
@@ -427,8 +471,12 @@ func (l *liveLine) final(end ending, a []any) (line screen.Content, tail []strin
 		glyph, tone = GlyphPending, ToneFaint
 		hint = "stopped"
 
+		if amount := l.amount(); amount != "" {
+			hint += " at " + amount
+		}
+
 		if elapsed := l.elapsed(); elapsed != "" {
-			hint = "stopped after " + elapsed
+			hint += " after " + elapsed
 		}
 
 		hint = joinHint(l.hint, hint)
@@ -442,4 +490,17 @@ func (l *liveLine) final(end ending, a []any) (line screen.Content, tail []strin
 	}
 
 	return markLine(c, c.Glyph(glyph), tone, muted, text, hint), tail
+}
+
+// result returns what the final line of a verdict says after the hint: the
+// elapsed time and, for a progress bar, how far it came, "7 of 50 in
+// 4.1s". The caller holds the lock.
+func (l *liveLine) result() string {
+	amount, elapsed := l.amount(), l.elapsed()
+
+	if amount != "" && elapsed != "" {
+		return amount + " in " + elapsed
+	}
+
+	return amount + elapsed
 }

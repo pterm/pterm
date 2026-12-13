@@ -68,6 +68,9 @@ type shared struct {
 	// is not asked for anything while one of them owns the cursor.
 	live atomic.Int32
 
+	// bars line up the progress bars that run on this output.
+	bars barLineup
+
 	// sources keep the key presses of each input that prompts read, so
 	// that keys read ahead reach the next prompt.
 	sources map[io.Reader]*input.Source
