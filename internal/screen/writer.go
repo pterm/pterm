@@ -159,7 +159,8 @@ func (w *Writer) screen() *screen {
 // unfinished line is held back until its newline arrives or the last region
 // closes, because the regions take the rows below the last complete line.
 // Decorators hold an unfinished line back in the same way, because they
-// wrap whole lines.
+// wrap whole lines. A line that is still unfinished after 64 KiB is printed
+// as it is.
 //
 // The bytes of p reach the terminal as they are, control characters and
 // escape sequences included. The screen never counts the rows of normal

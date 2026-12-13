@@ -727,6 +727,47 @@ func TestPartialLines(t *testing.T) {
 	})
 }
 
+// An unfinished line cannot wait forever: past a limit it leaves as a line
+// of its own, so the memory it holds stays bounded.
+func TestLongUnfinishedLine(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		v := newVT(80, 40)
+		w := NewWriter(v, v.config())
+
+		r := w.Open(Options{})
+		r.Set(Text("spin"))
+
+		// A line leaves when it is one byte over the limit.
+		const dots = 2*(maxPending+1) + 100
+
+		for range dots {
+			fmt.Fprint(w, ".")
+		}
+
+		s := w.screen()
+
+		s.lock()
+		held := len(s.pending)
+		s.unlock()
+
+		if held != 100 {
+			t.Errorf("bytes held back after %d bytes without a newline = %d; want 100", dots, held)
+		}
+
+		r.Erase()
+
+		rows := strings.Split(v.text(), "\n")
+		if got := strings.Count(v.text(), "."); got != dots {
+			t.Errorf("dots on the terminal = %d; want %d", got, dots)
+		}
+
+		// Two full lines and the rest, each starting on a row of its own.
+		if got, want := len(rows), 2*((maxPending+1+79)/80)+2; got != want {
+			t.Errorf("rows on the terminal = %d; want %d", got, want)
+		}
+	})
+}
+
 // Standard output and standard error of a program in a terminal share its
 // screen: a region of one must not start inside a line that the other left
 // unfinished.
