@@ -49,7 +49,8 @@ func seconds(left float64) int {
 // times a second, so the bar of the countdown moves in small steps.
 func (st *stage) playCover() {
 	if !st.centered {
-		pterm.Println(cover(0))
+		// A log has no use for a countdown.
+		pterm.Println(card())
 
 		return
 	}
@@ -66,8 +67,21 @@ func (st *stage) playCover() {
 	}
 }
 
-// cover draws the first screen for the seconds that are left. The logo
-// is in a double frame, and below it a bar gets shorter.
+// card is the logo in its frame, with the date in the footer.
+func card() pterm.Box {
+	return pterm.NewBox(
+		pterm.NewStack(logo(), "", pterm.Bold(tagline)).WithAlign(pterm.AlignCenter),
+	).
+		WithBorder(pterm.BorderDouble).
+		WithTone(pterm.TonePrimary).
+		WithTitle("v0.13").
+		WithTitleAlign(pterm.AlignCenter).
+		WithFooter(today()).
+		WithPadding(1, 6)
+}
+
+// cover draws the first screen for the seconds that are left: the card,
+// and below it a bar that gets shorter.
 func cover(left float64) pterm.Viewer {
 	const cells = 40
 
@@ -75,15 +89,7 @@ func cover(left float64) pterm.Viewer {
 	bar := paint(urgency(left), strings.Repeat("━", full)) + pterm.Faint(strings.Repeat("━", cells-full))
 
 	return pterm.NewStack(
-		pterm.NewBox(
-			pterm.NewStack(logo(), "", pterm.Bold(tagline)).WithAlign(pterm.AlignCenter),
-		).
-			WithBorder(pterm.BorderDouble).
-			WithTone(pterm.TonePrimary).
-			WithTitle("v0.13").
-			WithTitleAlign(pterm.AlignCenter).
-			WithFooter(today()).
-			WithPadding(1, 6),
+		card(),
 		"",
 		bar,
 		pterm.Muted("The demo starts in ")+paint(urgency(left), fmt.Sprintf("%d s", seconds(left))),

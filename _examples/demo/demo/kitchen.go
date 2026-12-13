@@ -163,6 +163,11 @@ func beansThisWeek(i int) pterm.Viewer {
 		}
 	}
 
+	span := "Monday"
+	if i > 0 {
+		span = "Monday to " + weekdays[i]
+	}
+
 	return pterm.NewStack(
 		pterm.NewPieChart([]pterm.DataPoint{
 			{Label: "Kenya AA", Value: sum[0]},
@@ -171,7 +176,7 @@ func beansThisWeek(i int) pterm.Viewer {
 			{Label: "Decaf", Value: sum[3]},
 		}),
 		"",
-		pterm.Muted("Monday to "+weekdays[i]),
+		pterm.Muted(span),
 	)
 }
 
