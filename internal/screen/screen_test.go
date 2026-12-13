@@ -476,29 +476,29 @@ func TestTallContent(t *testing.T) {
 		r := w.Open(Options{})
 		r.Set(Text(strings.Join(all, "\n")))
 
-		if got, want := v.text(), "item 0\nitem 1\nitem 2\nitem 3\n... 8 more lines"; got != want {
+		if got, want := v.text(), "item 0\nitem 1\nitem 2\nitem 3\nitem 4\n... 7 more lines"; got != want {
 			t.Errorf("text of a region taller than the terminal = %q; want %q", got, want)
 		}
 
 		fmt.Fprintln(w, "above")
 
-		if got, want := v.text(), "above\nitem 0\nitem 1\nitem 2\nitem 3\n... 8 more lines"; got != want {
+		if got, want := v.text(), "above\nitem 0\nitem 1\nitem 2\nitem 3\nitem 4\n... 7 more lines"; got != want {
 			t.Errorf("text after a write above the clipped region = %q; want %q", got, want)
 		}
 
-		// A second region is hidden completely behind the marker.
+		// A second region gets its row from the tall one.
 		below := w.Open(Options{})
 		below.Set(Text("below"))
 		synctest.Sleep(DefaultFrameInterval)
 
-		if got, want := v.text(), "above\nitem 0\nitem 1\nitem 2\nitem 3\n... 9 more lines"; got != want {
+		if got, want := v.text(), "above\nitem 0\nitem 1\nitem 2\nitem 3\n... 8 more lines\nbelow"; got != want {
 			t.Errorf("text with a second region below = %q; want %q", got, want)
 		}
 
 		r.Set(Text(strings.Join(all[:5], "\n")))
 		synctest.Sleep(DefaultFrameInterval)
 
-		if got, want := v.text(), "above\nitem 0\nitem 1\nitem 2\nitem 3\n... 2 more lines"; got != want {
+		if got, want := v.text(), "above\nitem 0\nitem 1\nitem 2\nitem 3\nitem 4\nbelow"; got != want {
 			t.Errorf("text after the region shrank to the limit = %q; want %q", got, want)
 		}
 
@@ -523,10 +523,10 @@ func TestTallContentMarker(t *testing.T) {
 
 		r := w.Open(Options{})
 
-		// The second line takes two rows and does not fit next to the marker.
+		// The second line takes two rows and just fits next to the marker.
 		r.Set(Text("one\n0123456789abcdef\nthree\nfour"))
 
-		if got, want := v.text(), "one\n(+3)"; got != want {
+		if got, want := v.text(), "one\n0123456789ab\ncdef\n(+2)"; got != want {
 			t.Errorf("text with a custom marker = %q; want %q", got, want)
 		}
 

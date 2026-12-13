@@ -9,6 +9,12 @@ type Options struct {
 	// Live regions ignore it.
 	Announce bool
 
+	// Tail says which lines stay when the region is taller than the rows it
+	// gets: the last ones, with the marker for the hidden lines on top. A
+	// log shows its newest lines this way. Without Tail the first lines
+	// stay and the marker follows them.
+	Tail bool
+
 	// OnInterrupt is called when the process receives SIGINT or SIGTERM
 	// while the region is open, or when [Interrupt] is called. It runs on
 	// another goroutine than the caller's, before the screen closes the
@@ -66,6 +72,7 @@ type Region struct {
 
 	live        bool
 	announce    bool
+	tail        bool
 	onInterrupt func()
 
 	// done is closed when the region is.
@@ -78,9 +85,10 @@ type Region struct {
 
 	// content is the current content. lines is its laid out form for
 	// laidCols columns and the decorators of generation laidGen, valid if
-	// laid is set.
+	// laid is set, and counts the rows each line takes.
 	content  Content
 	lines    []string
+	counts   []int
 	laid     bool
 	laidCols int
 	laidGen  uint64

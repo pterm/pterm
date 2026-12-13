@@ -18,8 +18,14 @@
 // number of rows the regions take at the current width, so lines that the
 // terminal wraps are erased completely. When the width changed since the last
 // frame, the row count of what is drawn is unknown; the screen leaves it
-// where it is and draws below it. Regions that are taller than the terminal
-// are cut off with a marker line until they close.
+// where it is and draws below it.
+//
+// The regions never take more rows than the terminal has, because a row
+// that scrolled off the top cannot be erased again. When they need more,
+// every region keeps at least one row and the tallest gives up rows first.
+// A region that got fewer rows than it has lines shows its first lines, or
+// with [Options.Tail] its last, and a marker line for the others. The
+// lines come back when there is room, and final content is never cut.
 //
 // Updates of region content are limited to one frame per
 // [Config.FrameInterval]. The first update after a pause is drawn at once,

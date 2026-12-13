@@ -68,8 +68,8 @@ type Config struct {
 	// such characters.
 	Sanitize func(text string) string
 
-	// More returns the marker line that stands for the last hidden lines of
-	// regions that are taller than the terminal.
+	// More returns the marker line that stands for the hidden lines of a
+	// region that is taller than the rows it gets.
 	More func(hidden int) string
 
 	// NoReraise says that the program handles SIGINT and SIGTERM itself
@@ -201,6 +201,7 @@ func (w *Writer) Open(o Options) *Region {
 		s:           s,
 		live:        w.cfg.Live,
 		announce:    o.Announce,
+		tail:        o.Tail,
 		onInterrupt: o.OnInterrupt,
 		done:        make(chan struct{}),
 	}

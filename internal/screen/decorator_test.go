@@ -254,9 +254,8 @@ func TestDecoratedTallContent(t *testing.T) {
 		r := w.Open(Options{})
 		r.Set(Content{Mark: "⠋ ", Text: "one\ntwo\nthree\nfour\nfive\nsix"})
 
-		// Four rows are free. The marker wraps behind the rail and takes
-		// two of them.
-		if got, want := v.text(), "⠋  one\n│  two\n│  ... 4 mor\n│  e lines"; got != want {
+		// The marker wraps behind the rail and takes two of the five rows.
+		if got, want := v.text(), "⠋  one\n│  two\n│  three\n│  ... 3 mor\n│  e lines"; got != want {
 			t.Errorf("text of a tall region under a decorator = %q; want %q", got, want)
 		}
 

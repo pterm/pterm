@@ -1,0 +1,220 @@
+package screen
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"testing/synctest"
+)
+
+// A region that is taller than the terminal must not push the regions below
+// it off the screen: a prompt has to stay visible under a long log.
+func TestTallRegionAbovePrompt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		v := newVT(30, 6)
+		w := NewWriter(v, v.config())
+
+		logs := w.Open(Options{})
+		prompt := w.Open(Options{})
+
+		prompt.Set(Text("? Continue [y/N]"))
+		synctest.Sleep(DefaultFrameInterval)
+		logs.Set(Text("l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8"))
+		synctest.Sleep(DefaultFrameInterval)
+
+		if got, want := v.text(), "l1\nl2\nl3\nl4\n... 4 more lines\n? Continue [y/N]"; got != want {
+			t.Errorf("text of a tall region above a prompt = %q; want %q", got, want)
+		}
+
+		logs.Erase()
+		prompt.Erase()
+
+		if got, want := v.text(), ""; got != want {
+			t.Errorf("text after Erase = %q; want %q", got, want)
+		}
+	})
+}
+
+// A region with Options.Tail keeps its last lines.
+func TestTailClipping(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		v := newVT(30, 6)
+		w := NewWriter(v, v.config())
+
+		fmt.Fprintln(w, "head")
+
+		logs := w.Open(Options{Tail: true})
+		prompt := w.Open(Options{})
+
+		prompt.Set(Text("? Continue [y/N]"))
+		synctest.Sleep(DefaultFrameInterval)
+
+		var lines []string
+
+		for i := 1; i <= 8; i++ {
+			lines = append(lines, fmt.Sprintf("l%d", i))
+			logs.Set(Text(strings.Join(lines, "\n")))
+			synctest.Sleep(DefaultFrameInterval)
+		}
+
+		if got, want := v.text(), "head\n... 4 more lines\nl5\nl6\nl7\nl8\n? Continue [y/N]"; got != want {
+			t.Errorf("text of a tall region with Tail = %q; want %q", got, want)
+		}
+
+		logs.Finish(Text(strings.Join(lines, "\n")))
+
+		if got, want := v.text(), "head\n"+strings.Join(lines, "\n")+"\n? Continue [y/N]"; got != want {
+			t.Errorf("text after Finish = %q; want %q", got, want)
+		}
+
+		prompt.Erase()
+	})
+}
+
+func TestBudget(t *testing.T) {
+	tests := []struct {
+		name  string
+		needs []int
+		limit int
+		want  []int
+	}{
+		{name: "everything fits", needs: []int{2, 3}, limit: 5, want: []int{2, 3}},
+		{name: "the tallest gives up rows", needs: []int{8, 1}, limit: 6, want: []int{5, 1}},
+		{name: "the tallest gives up rows first", needs: []int{2, 9, 3}, limit: 8, want: []int{2, 3, 3}},
+		{name: "then the next", needs: []int{2, 9, 3}, limit: 6, want: []int{2, 2, 2}},
+		{name: "the older of two equals goes first", needs: []int{4, 4}, limit: 5, want: []int{2, 3}},
+		{name: "every region keeps a row", needs: []int{9, 9, 9}, limit: 3, want: []int{1, 1, 1}},
+		{name: "one region and one row", needs: []int{7}, limit: 1, want: []int{1}},
+		{name: "more regions than rows", needs: []int{1, 5, 1, 2}, limit: 2, want: []int{0, 0, 1, 1}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := budget(tt.needs, tt.limit); !slices.Equal(got, tt.want) {
+				t.Errorf("budget(%v, %d) = %v; want %v", tt.needs, tt.limit, got, tt.want)
+			}
+		})
+	}
+}
+
+// What a region shows of its lines when it gets fewer rows than it needs.
+func TestClippedRegion(t *testing.T) {
+	const content = "one\ntwo\n0123456789abcdef\nfour\nfive"
+
+	tests := []struct {
+		rows int
+		tail bool
+		want string
+	}{
+		{rows: 6, want: "one\ntwo\n0123456789ab\ncdef\nfour\nfive"},
+		{rows: 5, want: "one\ntwo\n0123456789ab\ncdef\n(+2)"},
+		{rows: 4, want: "one\ntwo\n(+3)"},
+		{rows: 3, want: "one\ntwo\n(+3)"},
+		{rows: 2, want: "one\n(+4)"},
+		// One row is too little for a line and the marker: the line wins.
+		{rows: 1, want: "one"},
+		{rows: 5, tail: true, want: "(+2)\n0123456789ab\ncdef\nfour\nfive"},
+		{rows: 4, tail: true, want: "(+3)\nfour\nfive"},
+		{rows: 2, tail: true, want: "(+4)\nfive"},
+		{rows: 1, tail: true, want: "five"},
+	}
+
+	for _, tt := range tests {
+		t.Run(fmt.Sprintf("rows=%d/tail=%v", tt.rows, tt.tail), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				v := newVT(12, tt.rows)
+				cfg := v.config()
+				cfg.More = func(hidden int) string { return fmt.Sprintf("(+%d)", hidden) }
+				w := NewWriter(v, cfg)
+
+				r := w.Open(Options{Tail: tt.tail})
+				r.Set(Text(content))
+
+				if got := v.text(); got != tt.want {
+					t.Errorf("text of a region of 6 rows on %d = %q; want %q", tt.rows, got, tt.want)
+				}
+
+				r.Erase()
+
+				if got := v.text(); got != "" {
+					t.Errorf("text after Erase = %q; want it empty", got)
+				}
+			})
+		})
+	}
+}
+
+// With one row and a first line that takes two, the marker is all that fits,
+// and if the marker is too long as well, nothing is.
+func TestClippedRegionWithoutRoom(t *testing.T) {
+	tests := []struct {
+		name string
+		more func(hidden int) string
+		want string
+	}{
+		{name: "marker of one row", want: "... 2 more lines"},
+		{name: "marker of two rows", more: func(int) string { return "a marker that is longer than a row" }},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				v := newVT(20, 1)
+				cfg := v.config()
+				cfg.More = tt.more
+				w := NewWriter(v, cfg)
+
+				r := w.Open(Options{})
+				r.Set(Text("0123456789abcdefghijklmn\ntwo"))
+
+				if got := v.text(); got != tt.want {
+					t.Errorf("text of a region whose first line is taller than the terminal = %q; want %q", got, tt.want)
+				}
+
+				r.Erase()
+
+				if got := v.text(); got != "" {
+					t.Errorf("text after Erase = %q; want it empty", got)
+				}
+			})
+		})
+	}
+}
+
+// The regions may take every row of the terminal, the last one included.
+func TestRegionsFillTerminal(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		v := newVT(10, 4)
+		w := NewWriter(v, v.config())
+
+		fmt.Fprintln(w, "head 1")
+		fmt.Fprintln(w, "head 2")
+
+		// The last line ends in the last cell of the last row.
+		r := w.Open(Options{})
+		r.Set(Text("one\ntwo\nthree\n0123456789"))
+
+		if got, want := v.text(), "head 1\nhead 2\none\ntwo\nthree\n0123456789"; got != want {
+			t.Errorf("text of regions that fill the terminal = %q; want %q", got, want)
+		}
+
+		fmt.Fprintln(w, "log")
+		synctest.Sleep(DefaultFrameInterval)
+		r.Set(Text("ONE\ntwo\nthree\n0123456789"))
+		synctest.Sleep(DefaultFrameInterval)
+
+		if got, want := v.text(), "head 1\nhead 2\nlog\nONE\ntwo\nthree\n0123456789"; got != want {
+			t.Errorf("text after a write and an update = %q; want %q", got, want)
+		}
+
+		r.Set(Text("x"))
+		synctest.Sleep(DefaultFrameInterval)
+
+		if got, want := v.text(), "head 1\nhead 2\nlog\nx"; got != want {
+			t.Errorf("text after the regions shrank = %q; want %q", got, want)
+		}
+
+		r.Erase()
+	})
+}

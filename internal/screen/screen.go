@@ -532,70 +532,161 @@ func (s *screen) frame(scroll []byte) error {
 // compose returns the lines of all live regions and the rows each line
 // takes, cut to the height of the terminal.
 func (s *screen) compose(cols, height int) (lines []string, counts []int) {
+	var (
+		shown []*Region
+		needs []int
+		total int
+	)
+
 	for _, r := range s.regions {
 		if !r.live {
 			continue
 		}
 
 		if r.laidCols != cols || r.laidGen != s.decoGen || !r.laid {
-			r.lines = nil
+			r.lines, r.counts = nil, nil
 			if !r.content.empty() {
 				r.lines = s.layout(r.w, r.content, cols, nil)
+				r.counts = s.count(r.lines, cols)
 			}
 
 			r.laid, r.laidCols, r.laidGen = true, cols, s.decoGen
 		}
 
-		lines = append(lines, r.lines...)
-	}
-
-	counts = make([]int, len(lines))
-	total := 0
-
-	for i, line := range lines {
-		counts[i] = s.lw.rows(line, cols)
-		total += counts[i]
-	}
-
-	// Rows that scroll off the top cannot be erased again, and the last row
-	// stays free so the frame never makes the terminal scroll by itself.
-	limit := max(height-1, 1)
-	if height == 0 || total <= limit {
-		return lines, counts
-	}
-
-	return s.clip(lines, counts, cols, limit)
-}
-
-// clip keeps as many lines from the top as fit into limit rows together
-// with the marker line that counts the hidden ones.
-func (s *screen) clip(lines []string, counts []int, cols, limit int) ([]string, []int) {
-	used := make([]int, len(lines)+1)
-	for i, n := range counts {
-		used[i+1] = used[i] + n
-	}
-
-	for k := range slices.Backward(lines) {
-		if used[k] >= limit {
+		if len(r.lines) == 0 {
 			continue
 		}
 
-		// The marker is a line like any other: decorators apply to it.
-		marker := s.layout(s.lw, Text(s.lw.more(len(lines)-k)), cols, nil)
-		rows := make([]int, len(marker))
-		total := used[k]
-
-		for i, line := range marker {
-			rows[i] = s.lw.rows(line, cols)
-			total += rows[i]
+		need := 0
+		for _, n := range r.counts {
+			need += n
 		}
 
-		if total <= limit {
-			return append(lines[:k:k], marker...), append(counts[:k:k], rows...)
-		}
+		shown = append(shown, r)
+		needs = append(needs, need)
+		total += need
 	}
 
-	// Not even the marker fits.
+	// Rows that scroll off the top cannot be erased again.
+	var share []int
+	if height > 0 && total > height {
+		share = budget(needs, height)
+	}
+
+	for i, r := range shown {
+		l, c := r.lines, r.counts
+		if share != nil && share[i] < needs[i] {
+			l, c = s.clip(r, share[i], cols)
+		}
+
+		lines = append(lines, l...)
+		counts = append(counts, c...)
+	}
+
+	return lines, counts
+}
+
+// count returns the rows that each of lines takes at cols columns.
+func (s *screen) count(lines []string, cols int) []int {
+	counts := make([]int, len(lines))
+	for i, line := range lines {
+		counts[i] = s.lw.rows(line, cols)
+	}
+
+	return counts
+}
+
+// budget splits limit rows among regions that need more than that together.
+// The tallest gives up rows first, the older of two that are equally tall
+// before the younger. Every region keeps one row that way, unless there are
+// more regions than rows: then the oldest get none.
+func budget(needs []int, limit int) []int {
+	share := make([]int, len(needs))
+	total := 0
+
+	for i, n := range needs {
+		share[i] = min(n, limit)
+		total += share[i]
+	}
+
+	for ; total > limit; total-- {
+		tallest := 0
+
+		for i, n := range share {
+			if n > share[tallest] {
+				tallest = i
+			}
+		}
+
+		share[tallest]--
+	}
+
+	return share
+}
+
+// clip returns the lines of r that fit into limit rows, which is less than
+// the region needs: as many lines from its top, or with Options.Tail from
+// its end, as fit together with the marker line that counts the others.
+func (s *screen) clip(r *Region, limit, cols int) ([]string, []int) {
+	n := len(r.lines)
+
+	// keep returns the k lines that stay and their rows.
+	keep := func(k int) ([]string, []int) {
+		if r.tail {
+			return r.lines[n-k:], r.counts[n-k:]
+		}
+
+		return r.lines[:k], r.counts[:k]
+	}
+
+	// marker returns the lines of the marker for hidden lines, their rows
+	// and the sum of those. The marker is a line like any other:
+	// decorators apply to it.
+	marker := func(hidden int) (lines []string, counts []int, rows int) {
+		lines = s.layout(s.lw, Text(s.lw.more(hidden)), cols, nil)
+		counts = s.count(lines, cols)
+
+		for _, c := range counts {
+			rows += c
+		}
+
+		return lines, counts, rows
+	}
+
+	for k := n - 1; k >= 1; k-- {
+		lines, counts := keep(k)
+
+		used := 0
+		for _, c := range counts {
+			used += c
+		}
+
+		if used >= limit {
+			continue
+		}
+
+		mark, markCounts, rows := marker(n - k)
+		if used+rows > limit {
+			continue
+		}
+
+		if r.tail {
+			return slices.Concat(mark, lines), slices.Concat(markCounts, counts)
+		}
+
+		return slices.Concat(lines, mark), slices.Concat(counts, markCounts)
+	}
+
+	// No line fits next to the marker. One line of the region says more
+	// than the marker, if it fits by itself.
+	if lines, counts := keep(1); counts[0] <= limit {
+		return lines, counts
+	}
+
+	if mark, counts, rows := marker(n); rows <= limit {
+		return mark, counts
+	}
+
 	return nil, nil
 }
 

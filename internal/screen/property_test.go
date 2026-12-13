@@ -112,11 +112,12 @@ func runRandomOperations(t *testing.T, seed uint64) {
 			m.entry(mk, s)
 
 		case k < 10 && len(regions) < 4:
-			op = "Open"
+			tail := rng.IntN(3) == 0
+			op = fmt.Sprintf("Open(tail %v)", tail)
 
-			regions = append(regions, w.Open(Options{}))
+			regions = append(regions, w.Open(Options{Tail: tail}))
 
-			m.open()
+			m.open(tail)
 
 		case k < 14 && len(regions) > 0:
 			i := rng.IntN(len(regions))
@@ -129,14 +130,14 @@ func runRandomOperations(t *testing.T, seed uint64) {
 			op = fmt.Sprintf("region %d Set(%q, %q)", i, mk, s)
 
 			regions[i].Set(Content{Mark: mk, Text: s})
-			m.regions[i] = content{mark: mk, text: s}
+			m.regions[i] = content{mark: mk, text: s, tail: m.regions[i].tail}
 
 		case k < 15 && len(regions) > 0:
 			i := rng.IntN(len(regions))
 			op = fmt.Sprintf("region %d SetFunc(bar)", i)
 
 			regions[i].SetFunc(func(cols int) Content { return Text(strings.Repeat("=", cols)) })
-			m.regions[i] = content{bar: true}
+			m.regions[i] = content{bar: true, tail: m.regions[i].tail}
 
 		case k < 16 && len(regions) > 0:
 			i := rng.IntN(len(regions))
@@ -236,6 +237,9 @@ type content struct {
 
 	// bar stands for a view that fills the width it is given.
 	bar bool
+
+	// tail is the Options.Tail of the region.
+	tail bool
 }
 
 // model predicts the rows of a terminal behind a screen. It works on whole
@@ -346,12 +350,12 @@ func (m *model) entry(mark, text string) {
 	m.print(m.lines(mark, text)...)
 }
 
-func (m *model) open() {
+func (m *model) open(tail bool) {
 	if len(m.regions) == 0 {
 		m.endTail()
 	}
 
-	m.regions = append(m.regions, content{})
+	m.regions = append(m.regions, content{tail: tail})
 }
 
 func (m *model) finish(i int, mark, text string) {
@@ -394,18 +398,58 @@ func (m *model) text() string {
 		usable -= len(d.Prefix)
 	}
 
-	var lines []string
+	// The lines of every region that shows something, and the rows they
+	// need.
+	var (
+		blocks = make([][]string, 0, len(m.regions))
+		tails  = make([]bool, 0, len(m.regions))
+		needs  = make([]int, 0, len(m.regions))
+		total  int
+	)
 
 	for _, r := range m.regions {
+		var lines []string
+
 		switch {
 		case r.bar:
-			lines = append(lines, m.lines("", strings.Repeat("=", max(usable, 1)))...)
+			lines = m.lines("", strings.Repeat("=", max(usable, 1)))
 		case r.mark != "" || r.text != "":
-			lines = append(lines, m.lines(r.mark, r.text)...)
+			lines = m.lines(r.mark, r.text)
+		default:
+			continue
 		}
+
+		need := len(wrapRows(m.cols, lines...))
+
+		blocks = append(blocks, lines)
+		tails = append(tails, r.tail)
+		needs = append(needs, need)
+		total += need
 	}
 
-	rows = append(rows, m.clip(lines)...)
+	// Regions that are taller than the terminal share its rows: the tallest
+	// gives up one row at a time until they fit or all are down to one row.
+	share := slices.Clone(needs)
+
+	for total > m.rows {
+		tallest := slices.Index(share, slices.Max(share))
+		if share[tallest] == 1 {
+			break
+		}
+
+		share[tallest]--
+		total--
+	}
+
+	// More regions than rows: the first ones do not show.
+	for i := 0; total > m.rows; i++ {
+		total -= share[i]
+		share[i] = 0
+	}
+
+	for i, lines := range blocks {
+		rows = append(rows, m.clip(lines, tails[i], share[i])...)
+	}
 
 	if m.tail != "" {
 		rows = append(rows, wrapRows(m.cols, m.tail)...)
@@ -414,27 +458,50 @@ func (m *model) text() string {
 	return trimRows(rows)
 }
 
-// clip returns the rows of the region lines that fit on the terminal: all
-// of them, or the first lines and a marker for the rest.
-func (m *model) clip(lines []string) []string {
-	all := wrapRows(m.cols, lines...)
-	limit := max(m.rows-1, 1)
-
-	if len(all) <= limit {
+// clip returns the rows of the lines of a region that gets limit rows: all
+// of them if they fit, and otherwise lines from one end, as many as fit
+// with a marker for the rest.
+func (m *model) clip(lines []string, tail bool, limit int) []string {
+	if all := wrapRows(m.cols, lines...); len(all) <= limit {
 		return all
 	}
 
-	for k := range slices.Backward(lines) {
-		hidden := len(lines) - k
-
-		marker := fmt.Sprintf("... %d more lines", hidden)
-		if hidden == 1 {
-			marker = "... 1 more line"
+	kept := func(k int) []string {
+		if tail {
+			return lines[len(lines)-k:]
 		}
 
-		if rows := wrapRows(m.cols, append(slices.Clone(lines[:k]), m.lines("", marker)...)...); len(rows) <= limit {
+		return lines[:k]
+	}
+
+	marker := func(hidden int) []string {
+		text := fmt.Sprintf("... %d more lines", hidden)
+		if hidden == 1 {
+			text = "... 1 more line"
+		}
+
+		return m.lines("", text)
+	}
+
+	for k := len(lines) - 1; k >= 1; k-- {
+		shown := slices.Concat(kept(k), marker(len(lines)-k))
+		if tail {
+			shown = slices.Concat(marker(len(lines)-k), kept(k))
+		}
+
+		if rows := wrapRows(m.cols, shown...); len(rows) <= limit {
 			return rows
 		}
+	}
+
+	// Too few rows for a line and the marker: one line if it fits, the
+	// marker if that fits, nothing otherwise.
+	if rows := wrapRows(m.cols, kept(1)...); len(rows) <= limit {
+		return rows
+	}
+
+	if rows := wrapRows(m.cols, marker(len(lines))...); len(rows) <= limit {
+		return rows
 	}
 
 	return nil
