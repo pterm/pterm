@@ -592,69 +592,55 @@ func TestSharedScreen(t *testing.T) {
 // before the region is drawn. Drawn after it, the write would land behind the
 // region and be erased with it.
 func TestRegionWaitsForRunningWrite(t *testing.T) {
-	v := newVT(40, 10)
+	synctest.Test(t, func(t *testing.T) {
+		v := newVT(40, 10)
 
-	second := &gated{vt: v, entered: make(chan struct{}), gate: make(chan struct{})}
-	stdout := NewWriter(v, v.config())
-	stderr := NewWriter(second, v.config())
+		second := &gated{vt: v, entered: make(chan struct{}), gate: make(chan struct{})}
+		stdout := NewWriter(v, v.config())
+		stderr := NewWriter(second, v.config())
 
-	written := make(chan struct{})
+		go fmt.Fprintln(stderr, "late line")
 
-	go func() {
-		defer close(written)
+		<-second.entered
 
-		fmt.Fprintln(stderr, "late line")
-	}()
+		opened := make(chan *Region, 1)
 
-	<-second.entered
+		go func() {
+			r := stdout.Open(Options{})
+			r.Set(Text("region"))
 
-	opened := make(chan *Region)
+			opened <- r
+		}()
 
-	go func() {
-		r := stdout.Open(Options{})
-		r.Set(Text("region"))
+		// Open has gone as far as it gets while the write is running.
+		synctest.Wait()
 
-		opened <- r
-	}()
-
-	// The region has to wait for the write. Its goroutine shows that it
-	// does, or Open returns, which is the failure.
-	for !blockedOnLock("(*Writer).Open") {
 		select {
-		case r := <-opened:
+		case <-opened:
 			t.Error("Open returned while a write on its terminal was running")
-			close(second.gate)
-			<-written
-			r.Erase()
-
-			return
-
 		default:
-			runtime.Gosched()
 		}
-	}
 
-	close(second.gate)
+		close(second.gate)
 
-	r := <-opened
+		r := <-opened
 
-	<-written
+		if got, want := v.text(), "late line\nregion"; got != want {
+			t.Errorf("text after a region opened during a write = %q; want %q", got, want)
+		}
 
-	if got, want := v.text(), "late line\nregion"; got != want {
-		t.Errorf("text after a region opened during a write = %q; want %q", got, want)
-	}
+		fmt.Fprintln(stderr, "next line")
 
-	fmt.Fprintln(stderr, "next line")
+		if got, want := v.text(), "late line\nnext line\nregion"; got != want {
+			t.Errorf("text after a later write of the second stream = %q; want %q", got, want)
+		}
 
-	if got, want := v.text(), "late line\nnext line\nregion"; got != want {
-		t.Errorf("text after a later write of the second stream = %q; want %q", got, want)
-	}
+		r.Erase()
 
-	r.Erase()
-
-	if got := openScreens(); got != 0 {
-		t.Errorf("screens with open regions = %d; want 0", got)
-	}
+		if got := openScreens(); got != 0 {
+			t.Errorf("screens with regions or decorators = %d; want 0", got)
+		}
+	})
 }
 
 func TestPartialLines(t *testing.T) {

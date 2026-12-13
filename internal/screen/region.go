@@ -14,7 +14,9 @@ type Options struct {
 	// another goroutine than the caller's, before the screen closes the
 	// region with its last content and passes the signal on. Typically it
 	// finishes the region with a line that says what was interrupted and
-	// tells its owner to stop. Static regions never get the call.
+	// tells its owner to stop. It should return quickly: after one second
+	// the signal is passed on without waiting for it. Static regions never
+	// get the call.
 	OnInterrupt func()
 }
 
@@ -95,7 +97,7 @@ func (r *Region) Set(c Content) {
 		return
 	}
 
-	s.mu.Lock()
+	s.lock()
 	defer s.unlock()
 
 	if r.closed {
@@ -141,7 +143,7 @@ func (r *Region) SetFunc(view func(cols int) Content) {
 		return
 	}
 
-	s.mu.Lock()
+	s.lock()
 	defer s.unlock()
 
 	if r.closed {
@@ -185,7 +187,7 @@ func (r *Region) Refresh() {
 		return
 	}
 
-	s.mu.Lock()
+	s.lock()
 	defer s.unlock()
 
 	if r.closed || !r.live || r.view == nil {
@@ -215,7 +217,7 @@ func (r *Region) end(c Content, keep bool) {
 		return
 	}
 
-	s.mu.Lock()
+	s.lock()
 	defer s.unlock()
 
 	if r.closed {

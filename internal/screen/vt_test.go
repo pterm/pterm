@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"io"
 	"regexp"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -252,22 +251,7 @@ func openScreens() int {
 	return len(registry.held)
 }
 
-// blockedOnLock reports whether a goroutine that runs the function named fn
-// waits for a mutex.
-func blockedOnLock(fn string) bool {
-	buf := make([]byte, 1<<20)
-	buf = buf[:runtime.Stack(buf, true)]
-
-	for stack := range strings.SplitSeq(string(buf), "\n\n") {
-		header, _, _ := strings.Cut(stack, "\n")
-		if strings.Contains(header, "sync.Mutex.Lock") && strings.Contains(stack, fn) {
-			return true
-		}
-	}
-
-	return false
-}
-
+// safeBuffer is a bytes.Buffer
 // safeBuffer is a bytes.Buffer for writers on several goroutines.
 type safeBuffer struct {
 	mu  sync.Mutex

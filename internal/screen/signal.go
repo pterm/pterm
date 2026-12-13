@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sync"
 	"syscall"
+	"time"
 )
 
 // watch is the signal handling of the package. A handler for SIGINT and
@@ -56,6 +57,9 @@ var raise = raiseSignal
 // [Config.NoReraise], because nobody else has seen this signal yet.
 // Whatever the program does about sig without this package happens next:
 // the default action ends the process, a handler of the program runs.
+//
+// The cleanup has one second. A terminal that takes no output and a
+// callback that does not return cannot keep the signal from being sent.
 //
 // Interrupt returns if the process survives, and it may return before the
 // default action has ended the process. The caller should stop what it is
@@ -205,20 +209,15 @@ func (w *watcher) interrupt() {
 	w.quiet = watch.quiet > 0
 	watch.Unlock()
 
-	registry.Lock()
-	screens := slices.Clone(registry.held)
-	registry.Unlock()
-
-	for _, s := range screens {
-		s.interrupt()
-	}
+	onScreens((*screen).interrupt)
 
 	watch.Lock()
 
 	if watch.w == w {
 		watch.w = nil
 
-		// Regions opened during the cleanup need a handler of their own.
+		// Regions that opened during the cleanup, and regions that the
+		// cleanup has not reached in time, need a handler of their own.
 		if watch.live > 0 {
 			startWatcher()
 		}
@@ -231,30 +230,74 @@ func (w *watcher) interrupt() {
 	signal.Stop(w.ch)
 }
 
+// onScreens runs clean for every screen with open regions or decorators,
+// and returns when all calls have returned or interruptGrace has passed.
+//
+// A terminal that takes no output keeps its screen locked, and a callback
+// of the program may not return. Neither may stop a signal from ending the
+// program, so the cleanup does not wait for them forever. A call that is
+// late runs on and restores its terminal once it gets the chance.
+func onScreens(clean func(*screen)) {
+	registry.Lock()
+	screens := slices.Clone(registry.held)
+	registry.Unlock()
+
+	done := make(chan struct{})
+
+	// The goroutines end with the calls of clean.
+	go func() {
+		defer close(done)
+
+		var wg sync.WaitGroup
+
+		for _, s := range screens {
+			wg.Go(func() { clean(s) })
+		}
+
+		wg.Wait()
+	}()
+
+	timer := time.NewTimer(interruptGrace)
+	defer timer.Stop()
+
+	select {
+	case <-done:
+	case <-timer.C:
+	}
+}
+
 // interrupt runs the interrupt callbacks of the live regions and closes
 // the regions that the callbacks left open with their last content.
 func (s *screen) interrupt() {
-	s.mu.Lock()
-	regions := slices.Clone(s.regions)
-	s.mu.Unlock()
-
-	for _, r := range regions {
-		if !r.live || r.onInterrupt == nil {
-			continue
-		}
-
-		s.mu.Lock()
-		closed := r.closed
-		s.mu.Unlock()
-
+	for _, r := range s.openRegions() {
 		// The callback runs without the lock: it closes its own region.
-		if !closed {
+		if r.live && r.onInterrupt != nil && !s.closed(r) {
 			r.onInterrupt()
 		}
 	}
 
-	s.mu.Lock()
+	s.lock()
 	defer s.unlock()
 
 	s.abandon()
 }
+
+// openRegions returns the regions that are open on the screen.
+func (s *screen) openRegions() []*Region {
+	s.lock()
+	defer s.unlock()
+
+	return slices.Clone(s.regions)
+}
+
+// closed reports whether r is closed.
+func (s *screen) closed(r *Region) bool {
+	s.lock()
+	defer s.unlock()
+
+	return r.closed
+}
+
+// interruptGrace is how long the cleanup for a signal may take before the
+// signal is passed on without it.
+const interruptGrace = time.Second
