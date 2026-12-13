@@ -22,4 +22,9 @@
 //
 // Both are ignored when the CI environment variable is set, so CI never
 // rewrites a golden file.
+//
+// # Static output
+//
+// [NoEscapes] and [OnlySGR] check a raw output stream and report the offending
+// sequence with its byte offset.
 package vttest
