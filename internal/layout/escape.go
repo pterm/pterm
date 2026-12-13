@@ -364,6 +364,18 @@ func (st *style) plain() bool {
 	return st.n == 0 && st.link == ""
 }
 
+// paintsSpaces reports whether a space written in st shows on the screen,
+// as a colored or lined cell.
+func (st *style) paintsSpaces() bool {
+	for _, s := range [...]slot{slotBackground, slotReverse, slotUnderline, slotOverline, slotStrike} {
+		if st.params[s] != "" {
+			return true
+		}
+	}
+
+	return false
+}
+
 // apply updates st with seq and reports what seq did. Sequences other than
 // SGR and OSC 8 leave st unchanged.
 func (st *style) apply(seq string) seqKind {
