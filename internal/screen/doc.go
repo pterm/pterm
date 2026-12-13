@@ -60,9 +60,12 @@
 // runs the [Options.OnInterrupt] callbacks, closes every live region with
 // its last content, shows the cursor, removes its handler and sends the
 // same signal to the process again, so the default action ends the program
-// as if the package had not been there. The package never exits. No handler
-// is installed while no live region is open, and none for a signal that the
-// program ignores.
+// as if the package had not been there. No handler is installed while no
+// live region is open, and none for a signal that the program ignores.
+//
+// Windows cannot signal a single process, so the package ends the process
+// there instead, with the exit status of a program that Ctrl+C ended.
+// Everywhere else the package never exits.
 //
 // A program with its own os/signal handler receives the signal from the Go
 // runtime at the same time as this package, and a second time when the

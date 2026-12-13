@@ -84,6 +84,12 @@ type Config struct {
 	// live region open when the signal arrives sets NoReraise: one writer
 	// that knows of a handler in the program is enough. Writers without an
 	// open live region have no say.
+	//
+	// Windows has no way to send an interrupt to one process. There the
+	// package ends the process itself, with the exit status that Windows
+	// gives a program which Ctrl+C ended, 0xC000013A. This call of os.Exit,
+	// in [Exit], is the one exception to the rule that the library never
+	// ends the process, and NoReraise switches it off like the signal.
 	NoReraise bool
 
 	// FrameInterval is the shortest time between two frames that only
