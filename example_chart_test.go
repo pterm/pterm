@@ -82,6 +82,26 @@ func ExampleSparkline() {
 		WithValue("42 ms").
 		WithHint("p95, last 24 hours").
 		Render()
+
+	// Output:
+	// Latency   ▃▄▄▅▅▆▇█▇▆▅▅▄▃▃▂  42 ms  p95, last 24 hours
+}
+
+func ExampleSparkline_WithWarningAt() {
+	cores := []float64{12, 9, 15, 96, 14, 18, 81, 10}
+
+	// A fixed scale from 0 to 100 percent, and each column toned by its
+	// own level.
+	pterm.NewSparkline(cores).
+		WithLabel("CPU").
+		WithScale(0, 100).
+		WithWarningAt(0.75).
+		WithDangerAt(0.9).
+		WithValue("10%").
+		Render()
+
+	// Output:
+	// CPU   ▂▂▂█▂▂▇▂  10%
 }
 
 func ExampleHeatmap() {
