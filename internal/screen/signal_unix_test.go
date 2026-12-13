@@ -185,12 +185,12 @@ func signalHelper(mode string) {
 	fmt.Fprintln(w, "log")
 
 	spinner := w.Open(Options{})
-	spinner.Set("", "spinner frame")
+	spinner.Set(Text("spinner frame"))
 
 	var prompt *Region
 
-	prompt = w.Open(Options{OnInterrupt: func() { prompt.Finish("", "prompt interrupted") }})
-	prompt.Set("", "prompt?\n> answer")
+	prompt = w.Open(Options{OnInterrupt: func() { prompt.Finish(Text("prompt interrupted")) }})
+	prompt.Set(Text("prompt?\n> answer"))
 
 	watch.Lock()
 	watcher := watch.w

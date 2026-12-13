@@ -218,9 +218,9 @@ func (s *screen) open(r *Region) {
 	_ = s.frame(nil)
 }
 
-// close removes r from the screen. With keep, the entry of mark and final
-// is printed as normal output in its place.
-func (s *screen) close(r *Region, mark, final string, keep bool) {
+// close removes r from the screen. With keep, final is printed as normal
+// output in its place.
+func (s *screen) close(r *Region, final Content, keep bool) {
 	r.closed = true
 	r.view = nil
 	s.regions = slices.DeleteFunc(s.regions, func(x *Region) bool { return x == r })
@@ -234,7 +234,7 @@ func (s *screen) close(r *Region, mark, final string, keep bool) {
 	// error path, and a broken destination fails the next Write as well.
 	switch {
 	case keep:
-		_ = s.entry(r.w, mark, final)
+		_ = s.entry(r.w, final)
 
 	case r.live:
 		_ = s.frame(nil)
@@ -269,9 +269,8 @@ func (s *screen) write(w *Writer, p []byte) (int, error) {
 	return len(p), s.emit(w, block)
 }
 
-// entry prints text as normal output of w, on lines of its own, with mark
-// in front of the first.
-func (s *screen) entry(w *Writer, mark, text string) error {
+// entry prints c as normal output of w, on lines of its own.
+func (s *screen) entry(w *Writer, c Content) error {
 	var block []byte
 
 	if len(s.pending) > 0 {
@@ -280,7 +279,7 @@ func (s *screen) entry(w *Writer, mark, text string) error {
 		s.pending = nil
 	}
 
-	for _, line := range s.layout(w, mark, text, s.colsFor(w)) {
+	for _, line := range s.layout(w, c, s.colsFor(w)) {
 		block = append(block, line...)
 		block = append(block, '\n')
 	}
@@ -455,8 +454,8 @@ func (s *screen) compose(cols, height int) (lines []string, counts []int) {
 
 		if r.laidCols != cols || r.laidGen != s.decoGen || !r.laid {
 			r.lines = nil
-			if r.mark != "" || r.text != "" {
-				r.lines = s.layout(r.w, r.mark, r.text, cols)
+			if !r.content.empty() {
+				r.lines = s.layout(r.w, r.content, cols)
 			}
 
 			r.laid, r.laidCols, r.laidGen = true, cols, s.decoGen
@@ -497,7 +496,7 @@ func (s *screen) clip(lines []string, counts []int, cols, limit int) ([]string, 
 		}
 
 		// The marker is a line like any other: decorators apply to it.
-		marker := s.layout(s.lw, "", s.lw.more(len(lines)-k), cols)
+		marker := s.layout(s.lw, Text(s.lw.more(len(lines)-k)), cols)
 		rows := make([]int, len(marker))
 		total := used[k]
 
@@ -620,11 +619,11 @@ func (s *screen) resized() {
 // goroutine at a time runs them.
 func (s *screen) refresh() {
 	type job struct {
-		r          *Region
-		view       func(cols int) (mark, text string)
-		viewGen    uint64
-		version    uint64
-		mark, text string
+		r       *Region
+		view    func(cols int) Content
+		viewGen uint64
+		version uint64
+		content Content
 	}
 
 	cols := s.usable(s.lw.cols())
@@ -653,7 +652,7 @@ func (s *screen) refresh() {
 
 			s.unlocked(func() {
 				for i := range jobs {
-					jobs[i].mark, jobs[i].text = jobs[i].view(cols)
+					jobs[i].content = jobs[i].view(cols)
 				}
 			})
 
@@ -663,7 +662,7 @@ func (s *screen) refresh() {
 		for _, j := range jobs {
 			// A view that was replaced in the meantime has nothing to say.
 			if !j.r.closed && j.r.viewGen == j.viewGen {
-				j.r.setContent(j.mark, j.text)
+				j.r.setContent(j.content)
 				j.r.seen, j.r.seenCols = j.version, cols
 			}
 		}
@@ -691,7 +690,7 @@ func (s *screen) refresh() {
 func (s *screen) abandon() {
 	for _, r := range slices.Clone(s.regions) {
 		if r.live {
-			s.close(r, r.mark, r.text, true)
+			s.close(r, r.content, true)
 		}
 	}
 }
