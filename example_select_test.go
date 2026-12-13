@@ -2,6 +2,7 @@ package pterm_test
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/pterm/pterm"
 )
@@ -108,11 +109,17 @@ func ExampleMultiSelect() {
 	}
 
 	pterm.Success.Printf("Cleaning %d caches", len(picked))
+
+	// Output:
+	// ✓ What should be cleaned?  npm, pnpm, go build  default
+	// ✓ Cleaning 3 caches
 }
 
 func ExampleMultiSelect_WithValidate() {
 	people := []string{"ada", "grace", "linus", "margaret"}
 
+	// The check runs when the user submits. A default returned on a static
+	// output is not checked.
 	approvers, err := pterm.NewMultiSelect("Approvers", people).
 		WithValidate(func(picked []string) error {
 			if len(picked) < 2 {
@@ -121,10 +128,40 @@ func ExampleMultiSelect_WithValidate() {
 
 			return nil
 		}).
+		WithDefault(people[:2]).
 		Show()
 	if err != nil {
 		return
 	}
 
-	_ = approvers
+	pterm.Info.Println("Asking", strings.Join(approvers, " and "))
+
+	// Output:
+	// ✓ Approvers  ada, grace  default
+	// ● Asking ada and grace
+}
+
+func ExampleMultiSelect_WithFilter() {
+	packages := []string{"react", "react-dom", "redux", "vite", "vitest"}
+
+	// With the filter on, a and n are text for the filter. ctrl+a and
+	// ctrl+n tick and untick the options the filter lets through.
+	keys := pterm.NewKeyMap().
+		WithBinding(pterm.ActionSelectAll, "ctrl+a").
+		WithBinding(pterm.ActionSelectNone, "ctrl+n")
+
+	upgrade, err := pterm.NewMultiSelect("Upgrade", packages).
+		WithFilter(true).
+		WithKeyMap(keys).
+		WithDefault(nil).
+		Show()
+	if err != nil {
+		return
+	}
+
+	pterm.Info.Println(len(upgrade), "packages to upgrade")
+
+	// Output:
+	// ✓ Upgrade  none  default
+	// ● 0 packages to upgrade
 }

@@ -1,7 +1,6 @@
 package pterm
 
 import (
-	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -14,9 +13,6 @@ import (
 	"github.com/pterm/pterm/internal/prompt"
 	"github.com/pterm/pterm/internal/screen"
 )
-
-// errNoOptions is what a select returns that has nothing to ask.
-var errNoOptions = errors.New("pterm: select has no options")
 
 // defaultMaxRows is how many options a select shows at a time unless
 // WithMaxRows says otherwise.

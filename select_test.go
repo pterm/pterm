@@ -155,6 +155,13 @@ func TestSelectInterfaceOptions(t *testing.T) {
 			})
 		})
 	}
+
+	var buf strings.Builder
+
+	got, err := NewMultiSelect("Q", options).WithDefault([]any{[]int{1}, "x", "x"}).WithOutput(pinned(&buf)).Show()
+	if fmt.Sprint(got) != "[x]" || err != nil {
+		t.Errorf("static MultiSelect with slices in the default = %v, %v; want [x], nil", got, err)
+	}
 }
 
 func TestSafe(t *testing.T) {
@@ -192,6 +199,16 @@ func TestUnderlineStyledLabel(t *testing.T) {
 }
 
 func TestSelectDuplicates(t *testing.T) {
+	var buf strings.Builder
+
+	got, err := NewMultiSelect("Q", []string{"a", "b", "a"}).
+		WithOptionLabel(func(s string) string { return s + "!" }).
+		WithDefault([]string{"a"}).
+		WithOutput(pinned(&buf)).Show()
+	if len(got) != 1 || err != nil || buf.String() != "✓ Q  a!  default\n" {
+		t.Errorf("duplicate option in the default: Show = %q, %v, printed %q; want [a] once", got, err, buf.String())
+	}
+
 	c := choices[string]{options: []string{"a", "b", "a"}}
 	if i := c.index(c.source(Canvas{}), "a"); i != 0 {
 		t.Errorf("index of a duplicate = %d; want the first, 0", i)
@@ -405,6 +422,10 @@ func TestSelectNoOptionsInteractive(t *testing.T) {
 			if _, err := NewSelect[string]("Q", nil).WithOutput(out).Show(); !errors.Is(err, ErrNoOptions) {
 				t.Errorf("Select without options = %v; want %v", err, ErrNoOptions)
 			}
+
+			if _, err := NewMultiSelect[string]("Q", nil).WithOutput(out).Show(); !errors.Is(err, ErrNoOptions) {
+				t.Errorf("MultiSelect without options = %v; want %v", err, ErrNoOptions)
+			}
 		})
 
 		if got != "" {
@@ -457,7 +478,7 @@ func TestSelectNarrow(t *testing.T) {
 			out, vt := promptOutput(t, cols, 12)
 
 			go func() {
-				_, _ = NewSelect("Which caches should be cleaned?", []string{"日本語のキャッシュ", "\x1b[31mgo build\x1b[0m"}).
+				_, _ = NewMultiSelect("Which caches should be cleaned?", []string{"日本語のキャッシュ", "\x1b[31mgo build\x1b[0m"}).
 					WithOptionHint(func(string) string { return "a long hint" }).
 					WithOptionDetail(func(string) string { return "1.2 GB" }).
 					WithFilter(true).
@@ -583,7 +604,8 @@ func TestSelectEndingsLeaveNoGoroutine(t *testing.T) {
 	for _, keys := range [][]vttest.Keys{{vttest.Enter}, {escKey}, {vttest.CtrlC}, nil} {
 		synctest.Test(t, func(t *testing.T) {
 			scripted(t, keys, func(out *Output) {
-				_, _ = NewSelect("Q", regionNames).WithOutput(out).Show() // every ending is fine here
+				_, _ = NewSelect("Q", regionNames).WithOutput(out).Show()                       // every ending is fine here
+				_, _ = NewMultiSelect("Q", regionNames).WithFilter(true).WithOutput(out).Show() // every ending is fine here
 			})
 		})
 	}
@@ -598,13 +620,13 @@ func TestSelectContext(t *testing.T) {
 	}{
 		{"timeout", func() (context.Context, context.CancelFunc) {
 			return context.WithTimeout(context.Background(), 30*time.Second)
-		}, context.DeadlineExceeded, "▲ Q  timed out"},
+		}, context.DeadlineExceeded, "▲ Q  timed out\n▲ Q  timed out"},
 		{"canceled", func() (context.Context, context.CancelFunc) {
 			ctx, cancel := context.WithCancel(context.Background())
 			cancel()
 
 			return ctx, cancel
-		}, context.Canceled, "▲ Q  canceled"},
+		}, context.Canceled, "▲ Q  canceled\n▲ Q  canceled"},
 	}
 
 	for _, tt := range tests {
@@ -618,6 +640,11 @@ func TestSelectContext(t *testing.T) {
 				got, err := NewSelect("Q", regionNames).WithDefault("us-east-1").WithOutput(out).ShowContext(ctx)
 				if got != "us-east-1" || !errors.Is(err, tt.wantErr) {
 					t.Errorf("Select.ShowContext = %q, %v; want the default, %v", got, err, tt.wantErr)
+				}
+
+				picked, err := NewMultiSelect("Q", regionNames).WithDefault(regionNames[:1]).WithOutput(out).ShowContext(ctx)
+				if len(picked) != 1 || !errors.Is(err, tt.wantErr) {
+					t.Errorf("MultiSelect.ShowContext = %q, %v; want the default, %v", picked, err, tt.wantErr)
 				}
 
 				if got := strings.TrimRight(vt.Screen(), "\n"); got != tt.wantScreen {
