@@ -395,7 +395,9 @@ func (t Table) View(c Canvas) string {
 		widths: widths, shown: shown, aligns: aligns, opts: opts,
 	}
 
-	return clip(c, draw.lines(cells), ownWidth(c, t.width))
+	// A row of empty cells at the end is an empty last line, and a view
+	// never ends in a line break.
+	return clip(c, strings.TrimRight(draw.lines(cells), "\n"), ownWidth(c, t.width))
 }
 
 // WriteTo writes the table to w. See "Printing" in the package doc.

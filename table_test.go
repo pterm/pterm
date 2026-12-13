@@ -67,6 +67,8 @@ func TestTableLayout(t *testing.T) {
 	}{
 		{"no rows", NewTable(nil), 80, ""},
 		{"rows without cells", NewTable([][]string{{}, {}}), 80, ""},
+		{"an empty row at the end", NewTable([][]string{{"a"}, {}}), 80, "a"},
+		{"an empty row after a header", NewTable([][]string{{"a"}, {}}).WithHeader(true), 80, "A\n─"},
 		{"no header, no rule", NewTable(rows[1:]), 80, "alpha       5   first\nbeta    1,284   second"},
 		{
 			"header in capitals over a rule as wide as the table", NewTable(rows).WithHeader(true), 80,
@@ -334,8 +336,8 @@ func TestNewTableFromStructs(t *testing.T) {
 	}
 
 	// A nil pointer is a row of empty cells, which is an empty line.
-	pointers := []*service{{Name: "api", Uptime: time.Hour, Port: 1}, nil}
-	if got, want := NewTableFromStructs(pointers).View(Canvas{}), "NAME   UP FOR   PORT\n────────────────────\napi        1h      1\n"; got != want {
+	pointers := []*service{{Name: "api", Uptime: time.Hour, Port: 1}, nil, {Name: "db", Port: 2}}
+	if got, want := NewTableFromStructs(pointers).View(Canvas{}), "NAME   UP FOR   PORT\n────────────────────\napi        1h      1\n\ndb         0s      2"; got != want {
 		t.Errorf("table from pointers with a nil one:\n%q\nwant:\n%q", got, want)
 	}
 
