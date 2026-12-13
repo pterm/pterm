@@ -1,6 +1,9 @@
 package pterm
 
-import "errors"
+import (
+	"errors"
+	"slices"
+)
 
 // Errors returned by prompts. A prompt may wrap them with detail, so check
 // with [errors.Is]. A timeout has no error here: ShowContext returns
@@ -84,13 +87,38 @@ func (h *hinted) Unwrap() error { return h.err }
 // Hint returns the hint, which is how the error block finds it.
 func (h *hinted) Hint() string { return h.hint }
 
-// hintOf returns the outermost hint in the chain of err, or "".
+// hintOf returns the outermost hint in the chain of err, or "". It looks
+// at the errors of the chain in the order of [errors.As], at most
+// [maxCauses] of them, so that a chain that wraps itself ends.
 func hintOf(err error) string {
-	var carrier interface{ Hint() string }
+	hint, visits := "", 0
 
-	if errors.As(err, &carrier) {
-		return carrier.Hint()
+	var walk func(err error) bool
+
+	walk = func(err error) bool {
+		if err == nil || visits >= maxCauses {
+			return false
+		}
+
+		visits++
+
+		if carrier, ok := err.(interface{ Hint() string }); ok {
+			hint = carrier.Hint()
+
+			return true
+		}
+
+		var carrier interface{ Hint() string }
+		if as, ok := err.(interface{ As(target any) bool }); ok && as.As(&carrier) && carrier != nil {
+			hint = carrier.Hint()
+
+			return true
+		}
+
+		return slices.ContainsFunc(unwrap(err), walk)
 	}
 
-	return ""
+	walk(err)
+
+	return hint
 }

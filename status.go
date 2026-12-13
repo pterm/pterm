@@ -328,8 +328,8 @@ type cause struct {
 	head string
 }
 
-// maxCauses bounds the causes of one error block, so that a chain that
-// wraps itself cannot print forever.
+// maxCauses bounds the errors that one error block reads from a chain,
+// and so its causes, so that a chain that wraps itself ends.
 const maxCauses = 32
 
 // chainOf returns the errors that err wraps, outermost first. A wrapper
@@ -337,13 +337,17 @@ const maxCauses = 32
 func chainOf(err error) []cause {
 	var out []cause
 
+	visits := 0
+
 	var walk func(err error)
 
 	walk = func(err error) {
 		for _, inner := range unwrap(err) {
-			if inner == nil || len(out) >= maxCauses {
+			if inner == nil || visits >= maxCauses {
 				continue
 			}
+
+			visits++
 
 			if inner.Error() != err.Error() {
 				out = append(out, cause{full: inner.Error(), head: headOf(inner)})
@@ -363,7 +367,9 @@ func chainOf(err error) []cause {
 func headOf(err error) string {
 	text := err.Error()
 
-	for inner := err; ; {
+	inner := err
+
+	for range maxCauses {
 		wrapped := unwrap(inner)
 		if len(wrapped) != 1 || wrapped[0] == nil {
 			return text
@@ -378,6 +384,8 @@ func headOf(err error) string {
 
 		return strings.TrimSuffix(text, ": "+inner.Error())
 	}
+
+	return text
 }
 
 // unwrap returns the errors that err wraps directly: one for an error with

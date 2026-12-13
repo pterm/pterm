@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"strings"
 	"testing"
+	"time"
 
 	"atomicgo.dev/color"
 	"github.com/pterm/pterm/internal/layout"
@@ -234,6 +235,50 @@ type loop struct{ n int }
 func (l loop) Error() string { return fmt.Sprint("loop ", l.n) }
 
 func (l loop) Unwrap() error { return loop{l.n + 1} }
+
+// self is an error that wraps itself.
+type self struct{}
+
+func (self) Error() string { return "self" }
+
+func (e self) Unwrap() error { return e }
+
+// pair is one of two errors that wrap each other.
+type pair struct{ other *pair }
+
+func (p *pair) Error() string { return "pair" }
+
+func (p *pair) Unwrap() error { return p.other }
+
+func TestErrorChainThatWrapsItself(t *testing.T) {
+	a := &pair{}
+	a.other = &pair{other: a}
+
+	for _, err := range []error{self{}, a, fmt.Errorf("outer: %w", self{})} {
+		done := make(chan string, 1)
+
+		go func() {
+			out := pinned(io.Discard)
+			done <- Error.WithOutput(out).Sprint(err) + NewCalloutFromError(err).View(Canvas{}) + inspection{v: err}.View(Canvas{})
+		}()
+
+		// The deadline turns a hang into a failure instead of a test that
+		// runs until the binary times out.
+		select {
+		case got := <-done:
+			if !strings.Contains(got, "self") && !strings.Contains(got, "pair") {
+				t.Errorf("%q: the error block lost the message: %q", err, got)
+			}
+
+		case <-time.After(10 * time.Second):
+			t.Fatalf("%q: printing an error that wraps itself did not return", err)
+		}
+
+		if got := hintOf(err); got != "" {
+			t.Errorf("hintOf(%q) = %q; want nothing", err, got)
+		}
+	}
+}
 
 func FuzzStatus(f *testing.F) {
 	f.Add("Listening on :8080", "pid 4821", 40)
