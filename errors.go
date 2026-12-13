@@ -47,6 +47,10 @@ var (
 	//
 	//	pterm: not interactive: "Project name" has no default answer, set one with WithDefault
 	//
+	// The error a prompt returns is a value of its own that carries the
+	// question, so it does not equal ErrNotInteractive: test it with
+	// errors.Is(err, ErrNotInteractive), which matches, and not with ==.
+	//
 	// A program meant to run unattended gives every prompt a default, or
 	// asks only when [Output.Interactive] reports true.
 	ErrNotInteractive = errors.New("pterm: not interactive")
