@@ -981,3 +981,38 @@ func TestSpinnerContextWins(t *testing.T) {
 		screenIs(t, vt, "after RunContext", "▲ Waiting  canceled")
 	})
 }
+
+// Run returns ErrInterrupted when a signal ended the spinner and its
+// function returned nil, and what the function returned otherwise.
+func TestSpinnerRunInterrupted(t *testing.T) {
+	boom := errors.New("upload failed")
+
+	for _, tt := range []struct {
+		name    string
+		returns error
+		want    error
+	}{
+		{"nil", nil, ErrInterrupted},
+		{"an error", boom, boom},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				out, vt := liveOutput(t, 60, 4)
+
+				rs := NewSpinner("Uploading").WithTimer(false).WithOutput(out).Start()
+
+				// What the screen does when SIGINT arrives while fn runs.
+				err := rs.run(func() error {
+					rs.line.interrupted()
+
+					return tt.returns
+				})
+				if !errors.Is(err, tt.want) {
+					t.Errorf("run(fn that returns %v) after an interrupt = %v; want %v", tt.returns, err, tt.want)
+				}
+
+				screenIs(t, vt, "after the interrupt", "▲ Uploading  interrupted")
+			})
+		})
+	}
+}

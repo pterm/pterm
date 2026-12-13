@@ -39,7 +39,7 @@ func (*noCopy) Unlock() {}
 //	○ Installing dependencies  stopped after 4.1s    Stop
 //	▲ Installing dependencies  canceled        the context was canceled
 //	▲ Installing dependencies  timed out       the deadline of the context passed
-//	▲ Installing dependencies  interrupted     SIGINT or SIGTERM arrived
+//	▲ Installing dependencies  interrupted     a signal, such as SIGINT, ended it
 //
 // A final line is the mark, the text and a faint hint. The text is the
 // running text, unless the final method got operands or
@@ -53,8 +53,8 @@ func (*noCopy) Unlock() {}
 //
 // Several spinners and progress bars may run at once: a multi spinner is
 // several spinners that were started. They stack in the order they
-// started, and each collapses where it stands. Anything printed through
-// PTerm in the meantime appears above them. A spinner never wraps: on a
+// started. One that ends leaves its final line above the ones that still
+// run, where anything printed through PTerm in the meantime appears too. A spinner never wraps: on a
 // line that is too narrow the hint goes first, and the text is cut only
 // when it does not fit alone.
 //
@@ -225,6 +225,9 @@ func (s Spinner) WithOutput(o *Output) Spinner {
 // [RunningSpinner.Success], [RunningSpinner.Fail], [RunningSpinner.Warning]
 // or [RunningSpinner.Stop]. Until then the spinner keeps a goroutine and
 // the cursor hidden; a deferred Stop makes sure it ends.
+//
+// [os.Exit] skips deferred calls, so a program finishes its spinners
+// before it exits that way. [Fatal] restores the terminal itself.
 func (s Spinner) Start() *RunningSpinner {
 	return &RunningSpinner{line: s.startLine()}
 }
@@ -247,6 +250,10 @@ func (s Spinner) StartContext(ctx context.Context) *RunningSpinner {
 //     program knows whether it is handled.
 //   - fn panics: the spinner ends with the failure line, the terminal is
 //     put back in order and the panic continues.
+//   - a signal, such as SIGINT, ends the spinner while fn runs: the line
+//     reads "▲ text  interrupted" and fn runs on. When it returns nil,
+//     Run returns [ErrInterrupted]. Unless [Output.WithSignalReraise] is
+//     false, the signal usually ends the program before that.
 //
 // The usual call:
 //
@@ -264,7 +271,9 @@ func (s Spinner) Run(fn func() error) error {
 // the spinner ends at once with the line "▲ text  canceled", or
 // "▲ text  timed out" when the deadline of ctx passed. RunContext still
 // waits for fn and returns what fn returned, which is usually the error
-// of the context: [context.Canceled] or [context.DeadlineExceeded].
+// of the context: [context.Canceled] or [context.DeadlineExceeded]. Like
+// Run, it returns [ErrInterrupted] for a spinner that a signal ended while
+// fn returned nil.
 func (s Spinner) RunContext(ctx context.Context, fn func(ctx context.Context) error) error {
 	if ctx == nil {
 		ctx = context.Background()
@@ -333,7 +342,21 @@ func (rs *RunningSpinner) run(fn func() error) error {
 
 	rs.Success()
 
+	// A signal ended the line before, and the program has not learned of
+	// it from fn.
+	if l := rs.running(); l != nil && l.endedAs(endInterrupted) {
+		return ErrInterrupted
+	}
+
 	return nil
+}
+
+// endedAs reports whether the line has ended the way end says.
+func (l *liveLine) endedAs(end ending) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	return l.ended && l.ending == end
 }
 
 // running returns the line of the handle, or nil if there is none.

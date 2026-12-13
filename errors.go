@@ -24,8 +24,9 @@ var (
 	// end the flow as canceled, not as failed.
 	ErrCanceled = errors.New("pterm: canceled")
 
-	// ErrInterrupted reports that Ctrl+C ended a prompt. Handle it like
-	// [ErrCanceled]: the person wants out.
+	// ErrInterrupted reports that Ctrl+C ended a prompt, or that a signal
+	// ended a spinner while the function of [Spinner.Run] ran. Handle it
+	// like [ErrCanceled]: the person wants out.
 	//
 	// By default the program rarely sees it. PTerm restores the terminal
 	// and sends the interrupt signal to the process, which ends a program
