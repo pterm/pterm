@@ -25,6 +25,11 @@ func ExampleSection() {
 			{Key: "Platform", Value: "linux/amd64"},
 		}),
 	).WithHint("where this run happens").Render()
+
+	// Output:
+	// Runtime  where this run happens
+	//   Go         1.27.4
+	//   Platform   linux/amd64
 }
 
 func ExampleSection_nested() {
@@ -34,6 +39,35 @@ func ExampleSection_nested() {
 		pterm.NewSection("api", pterm.NewList([]string{"5 of 5 replicas ready"})),
 		pterm.NewSection("scheduler", pterm.NewList([]string{"1 of 3 replicas ready"})),
 	).Render()
+
+	// Output:
+	// Services
+	//   api
+	//     • 5 of 5 replicas ready
+	//
+	//   scheduler
+	//     • 1 of 3 replicas ready
+}
+
+func ExampleNewSection() {
+	// Content of any kind: text, statuses, printers.
+	pterm.NewSection("Deploy",
+		"Rolled out api 1.4.2 to production.",
+		pterm.Success.Sprint("5 of 5 replicas healthy"),
+		pterm.NewSection("Replicas", pterm.NewTable([][]string{
+			{"api-7d9f8", "ready"},
+			{"api-2xk4p", "ready"},
+		})),
+	).WithHint("production").Render()
+
+	// Output:
+	// Deploy  production
+	//   Rolled out api 1.4.2 to production.
+	//   ✓ 5 of 5 replicas healthy
+	//
+	//   Replicas
+	//     api-7d9f8   ready
+	//     api-2xk4p   ready
 }
 
 func ExampleRule() {
