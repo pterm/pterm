@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"runtime"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -178,6 +179,17 @@ func TestSignal(t *testing.T) {
 	}
 }
 
+// paused reports whether the regions of w are off the terminal for a stop
+// of the process.
+func paused(w *Writer) bool {
+	s := w.screen()
+
+	s.lock()
+	defer s.unlock()
+
+	return s.paused
+}
+
 // signalHelper is the child of TestSignal: it opens regions on its standard
 // output and waits for the signal.
 func signalHelper(mode string) {
@@ -197,6 +209,14 @@ func signalHelper(mode string) {
 	raise = func(sig os.Signal) {
 		raised.Add(1)
 		raiseSignal(sig)
+	}
+
+	// continued is closed when the process runs again after a stop.
+	continued := make(chan struct{})
+
+	stopSelf = func() {
+		stopProcess()
+		close(continued)
 	}
 
 	w := NewWriter(os.Stdout, Config{
@@ -237,6 +257,21 @@ func signalHelper(mode string) {
 	// the read returns instead, the parent has given up, or the signal was
 	// one that the program ignores.
 	_, _ = io.Copy(io.Discard, os.Stdin)
+
+	if mode == "suspend" {
+		// The process was stopped and continued in between. The parent
+		// expects the regions back on the terminal before they finish.
+		<-continued
+
+		for paused(w) {
+			runtime.Gosched()
+		}
+
+		spinner.Finish(Text("spinner frame"))
+		prompt.Finish(Text("prompt?\n> answer"))
+
+		os.Exit(0)
+	}
 
 	if mode == "ignore" || mode == "inherit" {
 		spinner.Finish(Text("spinner frame"))

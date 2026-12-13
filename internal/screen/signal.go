@@ -22,14 +22,20 @@ var watch struct {
 	w     *watcher
 }
 
-// watcher is one installed handler. Its goroutine handles one signal or
-// ends when stop is closed; done is closed when it has returned.
+// watcher is one installed handler. Its goroutine ends after it handled a
+// signal that ends programs, or when stop is closed; done is closed when it
+// has returned.
 type watcher struct {
 	// ch receives the signals of the operating system, forced those that
 	// Interrupt makes up. The two stay apart, because the program has seen
 	// the first kind and nobody has seen the second.
 	ch     chan os.Signal
 	forced chan os.Signal
+
+	// suspend receives the signal that asks the process to stop, resume the
+	// one that tells it that it runs again.
+	suspend chan os.Signal
+	resume  chan os.Signal
 
 	stop chan struct{}
 	done chan struct{}
@@ -137,7 +143,7 @@ func unwatchRegion(quiet bool) {
 		return
 	}
 
-	signal.Stop(w.ch)
+	w.uninstall()
 	close(w.stop)
 	<-w.done
 }
@@ -145,37 +151,66 @@ func unwatchRegion(quiet bool) {
 // startWatcher installs the handler. The caller holds the lock of watch.
 func startWatcher() {
 	w := &watcher{
-		ch:     make(chan os.Signal, 1),
-		forced: make(chan os.Signal),
-		stop:   make(chan struct{}),
-		done:   make(chan struct{}),
+		ch:      make(chan os.Signal, 1),
+		forced:  make(chan os.Signal),
+		suspend: make(chan os.Signal, 1),
+		resume:  make(chan os.Signal, 1),
+		stop:    make(chan struct{}),
+		done:    make(chan struct{}),
 	}
 	watch.w = w
 
 	// A signal that the program ignores stays ignored: a handler would
 	// replace the ignoring, and the program would lose its regions to a
 	// signal it asked not to get. Notify without signals means all of them.
-	if sigs := notIgnored(os.Interrupt, syscall.SIGTERM); len(sigs) > 0 {
-		signal.Notify(w.ch, sigs...)
+	notify := func(c chan os.Signal, sigs ...os.Signal) {
+		if sigs = notIgnored(sigs...); len(sigs) > 0 {
+			signal.Notify(c, sigs...)
+		}
 	}
 
-	// The goroutine ends after one signal, or when unwatchRegion closes stop.
+	notify(w.ch, os.Interrupt, syscall.SIGTERM)
+	notify(w.suspend, suspendSignals...)
+	notify(w.resume, resumeSignals...)
+
+	// The goroutine ends after a signal that ends programs, or when
+	// unwatchRegion closes stop.
 	go w.run()
+}
+
+// uninstall removes the handler from all signals.
+func (w *watcher) uninstall() {
+	signal.Stop(w.ch)
+	signal.Stop(w.suspend)
+	signal.Stop(w.resume)
 }
 
 func (w *watcher) run() {
 	defer close(w.done)
 
-	select {
-	case sig := <-w.ch:
-		w.interrupt()
-		w.pass(sig)
+	for handled := false; !handled; {
+		select {
+		case sig := <-w.ch:
+			w.interrupt()
+			w.pass(sig)
 
-	case sig := <-w.forced:
-		w.interrupt()
-		raise(sig)
+			handled = true
 
-	case <-w.stop:
+		case sig := <-w.forced:
+			w.interrupt()
+			raise(sig)
+
+			handled = true
+
+		case <-w.suspend:
+			w.suspendProcess()
+
+		case <-w.resume:
+			onScreens((*screen).resume)
+
+		case <-w.stop:
+			handled = true
+		}
 	}
 
 	// A signal that arrived while another one was handled, or while the
@@ -186,6 +221,91 @@ func (w *watcher) run() {
 		w.pass(sig)
 	default:
 	}
+}
+
+// resumeGrace is how long the screen waits for the signal that says that the
+// process runs again, when stopping the process came back at once.
+const resumeGrace = 100 * time.Millisecond
+
+// stopSelf stops the own process. Tests replace it.
+var stopSelf = stopProcess
+
+// suspendProcess does what Ctrl+Z asks for: it gives the terminals back to
+// the shell, stops the process, and draws the regions again once the
+// process runs on.
+//
+// The stop is not the one the signal stands for. Once a Go program has
+// called signal.Notify for SIGTSTP, the runtime keeps its own handler for
+// the signal, also after signal.Stop and signal.Reset, and that handler
+// drops a SIGTSTP that no channel wants. The default action, which stops
+// the process, cannot be reached any more. The screen sends itself SIGSTOP,
+// which no handler sees. The shell shows the job as stopped by that signal
+// and continues it like any other. A program that handles SIGTSTP itself
+// gets the signal too, since Go delivers it to every handler, and is
+// stopped all the same.
+func (w *watcher) suspendProcess() {
+	onScreens((*screen).suspend)
+
+	// The call returns when the process runs again, or at once where the
+	// process cannot be stopped, as the first process of a container.
+	stopSelf()
+
+	// The signal that tells of the continuing is on its way. Waiting for
+	// it here keeps it from starting a second redraw.
+	timer := time.NewTimer(resumeGrace)
+	defer timer.Stop()
+
+	select {
+	case <-w.resume:
+	case <-timer.C:
+	case <-w.stop:
+	}
+
+	onScreens((*screen).resume)
+}
+
+// suspend takes the regions off the terminal and leaves it as the shell
+// expects it, with the cursor showing and the echo on. The regions stay
+// open, and resume draws them again.
+func (s *screen) suspend() {
+	s.lock()
+	defer s.unlock()
+
+	if s.lw == nil {
+		return
+	}
+
+	s.paused = true
+	s.frame()
+	s.restoreEcho()
+}
+
+// resume draws the regions again after the process was stopped. Whoever had
+// the terminal in between left the cursor anywhere, so the regions start
+// over on the row it is on, which a shell leaves empty.
+func (s *screen) resume() {
+	s.lock()
+	defer s.unlock()
+
+	s.paused = false
+
+	if s.lw == nil {
+		return
+	}
+
+	s.lead = append(s.lead, seqReturn...)
+	s.lead = append(s.lead, seqEraseDown...)
+	s.lines, s.counts, s.placed = nil, nil, nil
+
+	// The frame states that the cursor is hidden once more.
+	s.hidden = false
+
+	s.muteEcho(s.lw)
+
+	// The regions are back at once. Their views run again if the terminal
+	// has another size by now.
+	s.frame()
+	s.resize()
 }
 
 // notIgnored returns those of sigs that the program does not ignore.
@@ -230,7 +350,7 @@ func (w *watcher) interrupt() {
 
 	// The handler stays installed until here, so a second signal during the
 	// cleanup cannot end the process with a hidden cursor.
-	signal.Stop(w.ch)
+	w.uninstall()
 }
 
 // onScreens runs clean for every screen with open regions or decorators,

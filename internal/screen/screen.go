@@ -115,6 +115,11 @@ type screen struct {
 	// told about. The next Write of a writer reports it.
 	err error
 
+	// paused says that the process is about to be stopped or was: the
+	// regions are off the terminal, and no frame draws them until the
+	// process runs again.
+	paused bool
+
 	// broken says that the write of a frame failed. What the terminal shows
 	// of that frame is unknown: nothing, a part, or all but the count. The
 	// next write that gets through repairs what it can.
@@ -271,12 +276,7 @@ func (s *screen) open(r *Region) {
 		s.lead = append(s.lead, s.style.close()...)
 
 		s.watchSize(w)
-
-		if w.cfg.DisableEcho != nil {
-			if restore := w.cfg.DisableEcho(); restore != nil {
-				s.echo.Store(&restore)
-			}
-		}
+		s.muteEcho(w)
 	}
 
 	// The frame hides the cursor.
@@ -661,6 +661,12 @@ func (s *screen) frame() {
 			s.hidden, s.placed = false, place
 		}
 
+	case s.paused && s.nlive > 0:
+		if s.hidden || s.broken {
+			b = append(b, seqShowCursor...)
+			s.hidden = false
+		}
+
 	case s.nlive > 0:
 		if !s.hidden || s.broken {
 			b = append(b, seqHideCursor...)
@@ -754,6 +760,10 @@ func (s *screen) rewrapped(cols int) bool {
 // takes, cut to the height of the terminal. cursor is the place in those
 // lines where the cursor is asked for, nil for nowhere.
 func (s *screen) compose(cols, height int) (lines []string, counts []int, cursor *spot) {
+	if s.paused {
+		return nil, nil, nil
+	}
+
 	var (
 		shown []*Region
 		needs []int
@@ -948,7 +958,7 @@ func (s *screen) request() {
 // lock while they run. Without, it leaves them to the timer: a write never
 // runs a view.
 func (s *screen) pump(views bool) {
-	for s.lw != nil && !s.refreshing {
+	for s.lw != nil && !s.refreshing && !s.paused {
 		now := time.Now()
 		interval := s.lw.interval()
 
@@ -1174,7 +1184,7 @@ func (s *screen) stopLive() {
 	s.lw = nil
 	s.lines, s.counts, s.placed = nil, nil, nil
 	s.last, s.lastScroll, s.settle = time.Time{}, time.Time{}, time.Time{}
-	s.dirty = false
+	s.dirty, s.paused = false, false
 
 	s.cancelTimer()
 	s.restoreEcho()
@@ -1182,6 +1192,18 @@ func (s *screen) stopLive() {
 	if stop := s.stopWatch; stop != nil {
 		s.stopWatch = nil
 		s.after = append(s.after, stop)
+	}
+}
+
+// muteEcho turns the echo of the terminal of w off for the live phase,
+// unless it is off already.
+func (s *screen) muteEcho(w *Writer) {
+	if w.cfg.DisableEcho == nil || s.echo.Load() != nil {
+		return
+	}
+
+	if restore := w.cfg.DisableEcho(); restore != nil {
+		s.echo.Store(&restore)
 	}
 }
 
