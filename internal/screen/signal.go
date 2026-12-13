@@ -327,9 +327,11 @@ func (w *watcher) pass(sig os.Signal) {
 
 // interrupt cleans up all screens and removes the handler.
 func (w *watcher) interrupt() {
+	// The handler may be on its way out, with the regions gone that would
+	// have spoken for the signal. What they said stands.
 	watch.Lock()
 	w.handling = true
-	w.quiet = watch.quiet > 0
+	w.quiet = w.quiet || watch.quiet > 0
 	watch.Unlock()
 
 	onScreens((*screen).interrupt)
