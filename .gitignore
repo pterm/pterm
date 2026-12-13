@@ -31,3 +31,9 @@ vendor/
 !/_examples/**/options.tape
 /_examples/**/.pterm-vhs-example
 /_examples/**/.pterm-vhs-run
+
+# Pinned tools installed by Taskfile.yml
+/.bin/
+
+# Temporary packages of scripts/skillcheck.go
+/_skillcheck*/
