@@ -103,6 +103,24 @@ func TestWrapText(t *testing.T) {
 			expected: []string{"日本語", "のテキ", "スト"},
 		},
 		{
+			name:     "Does not split ZWJ emoji sequences",
+			input:    "👨‍👩‍👧‍👦👨‍👩‍👧‍👦👨‍👩‍👧‍👦",
+			width:    4,
+			expected: []string{"👨‍👩‍👧‍👦👨‍👩‍👧‍👦", "👨‍👩‍👧‍👦"},
+		},
+		{
+			name:     "Does not split skin tone modifiers from their emoji",
+			input:    "👍🏽👍🏽👍🏽",
+			width:    4,
+			expected: []string{"👍🏽👍🏽", "👍🏽"},
+		},
+		{
+			name:     "Does not split flag emoji",
+			input:    "🇸🇦🇮🇶🇪🇬",
+			width:    4,
+			expected: []string{"🇸🇦🇮🇶", "🇪🇬"},
+		},
+		{
 			name:     "Normalizes CRLF",
 			input:    "first\r\nsecond",
 			width:    20,

@@ -4,12 +4,13 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/clipperhouse/uax29/v2/graphemes"
 	"github.com/mattn/go-runewidth"
 )
 
 // WrapText wraps text so that no line is visibly wider than width, preserving
 // explicit newlines. Lines break at spaces; a single word wider than a whole
-// line is broken at rune boundaries. Words that contain escape sequences are
+// line is broken at grapheme cluster boundaries. Words that contain escape sequences are
 // never broken apart, so that the sequences stay intact. A width of zero or
 // less disables wrapping and only splits at existing newlines.
 func WrapText(text string, width int) []string {
@@ -105,19 +106,23 @@ func breakWord(word string, width int) []string {
 		partWidth int
 	)
 
-	for _, r := range word {
-		runeWidth := runewidth.RuneWidth(r)
+	// Clusters, not runes: breaking inside a ZWJ sequence, a flag or a skin
+	// tone emoji leaves a lone joiner or modifier at the start of the next chunk.
+	clusters := graphemes.FromString(word)
+	for clusters.Next() {
+		cluster := clusters.Value()
+		clusterWidth := runewidth.StringWidth(cluster)
 
-		if partWidth > 0 && partWidth+runeWidth > width {
+		if partWidth > 0 && partWidth+clusterWidth > width {
 			parts = append(parts, part.String())
 			part.Reset()
 
 			partWidth = 0
 		}
 
-		part.WriteRune(r)
+		part.WriteString(cluster)
 
-		partWidth += runeWidth
+		partWidth += clusterWidth
 	}
 
 	if part.Len() > 0 {
