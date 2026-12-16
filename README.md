@@ -9,7 +9,7 @@
 > You can try v0.13 early (needs Go 1.27):
 >
 > ```sh
-> go get github.com/pterm/pterm@b9d0627f
+> go get github.com/pterm/pterm@next
 > ```
 >
 > The code and the new README are on the [`feat/v0.13`](https://github.com/pterm/pterm/tree/feat/v0.13) branch. The API can still change before the release, so I'm looking for feedback now. Please leave it in [#844](https://github.com/pterm/pterm/pull/844).
