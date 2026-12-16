@@ -25,7 +25,7 @@ A modern Go framework to make beautiful CLIs
 
 ---
 
-**[PTerm.sh](https://pterm.sh)** | **[Installation](#installation)** | **[Printers](#what-you-can-print)** | **[Testing](#test-what-your-cli-prints)** | **[AI Skills](#skills-for-ai-agents)** | **[Migration](#coming-from-v012)** | **[Documentation](https://pkg.go.dev/github.com/pterm/pterm)** | **[Examples](_examples)** | **[Q&A](https://github.com/pterm/pterm/discussions/categories/q-a)**
+**[PTerm.sh](https://pterm.sh)** | **[Installation](#installation)** | **[Coding agents](#coding-agents)** | **[Printers](#printers)** | **[Testing](#testing)** | **[Migration](#migration-from-v012)** | **[Documentation](https://pkg.go.dev/github.com/pterm/pterm)** | **[Examples](_examples)** | **[Q&A](https://github.com/pterm/pterm/discussions/categories/q-a)**
 
 ---
 
@@ -39,7 +39,7 @@ PTerm needs Go 1.27 or newer.
 go get github.com/pterm/pterm
 ```
 
-Your first program prints a few status lines. A hint follows each line in a quieter tone, and the helpers `Accent`, `Bold` and `Code` style words inside a line:
+This program prints status lines. `WithHint` adds a remark after the text, and `Accent`, `Bold` and `Code` style a word inside a line:
 
 ```go
 package main
@@ -72,13 +72,43 @@ func main() {
 
 <sub>Program: <a href="_examples/status/demo"><code>_examples/status/demo</code></a></sub>
 
-## What you can print
+## Coding agents
 
-Each part below is one thing a command-line tool needs to do, with the smallest code for it and what that code prints. The programs are in [`_examples/`](_examples), one folder per printer, and the full API is on [pkg.go.dev](https://pkg.go.dev/github.com/pterm/pterm). The package documentation starts with a table that finds the printer for a need.
+When a coding agent runs your program, PTerm detects it and prints plain lines without colors. A spinner or a progress bar prints one line at the start and one at the end, and nothing is redrawn. A prompt returns its default, or `ErrNotInteractive` if it has none, and never waits for a key. This is what an agent reads from [`_examples/progressbar/multiple`](_examples/progressbar/multiple), which shows three moving bars in a terminal:
 
-### Say what went wrong
+```text
+○ Pulling postgres:17
+○ Pulling redis:8
+○ Pulling acme/api:1.4.2
+● Using the layer cache of the last build
+✓ Pulled postgres:17  84.0 MB in 3.0s
+✓ Pulled redis:8  43.0 MB in 4.0s
+✓ Pulled acme/api:1.4.2  121.0 MB in 5.1s
+✓ All images are up to date
+```
 
-[`pterm.Error`](https://pkg.go.dev/github.com/pterm/pterm#Error) prints an error as a block with its hint and the errors it wraps. [`ErrorWithHint`](https://pkg.go.dev/github.com/pterm/pterm#ErrorWithHint) attaches the hint where the cause is known.
+For agents that write code with PTerm, there are [skills](skills). Install them into your project with:
+
+```sh
+npx skills add pterm/pterm
+```
+
+| Skill | Content |
+| --- | --- |
+| [`pterm`](skills/pterm/SKILL.md) | Printers, composition, output modes and common mistakes |
+| [`pterm-testing`](skills/pterm-testing/SKILL.md) | Tests with `ptermtest` for code that prints with PTerm |
+| [`pterm-theming`](skills/pterm-theming/SKILL.md) | Colors, themes, glyphs and environment variables |
+| [`pterm-migrate-v0-13`](skills/pterm-migrate-v0-13/SKILL.md) | Migration from v0.12 to v0.13 |
+
+The [page about coding agents](https://pterm.sh/docs/coding-agents/) describes the detection and the output in detail.
+
+## Printers
+
+These are the most common printers. [`_examples/`](_examples) has a folder for each printer, and [pkg.go.dev](https://pkg.go.dev/github.com/pterm/pterm) has the full API, with a table of printers by purpose at the top.
+
+### Error messages
+
+[`pterm.Error`](https://pkg.go.dev/github.com/pterm/pterm#Error) prints an error with its hint and the errors it wraps. [`ErrorWithHint`](https://pkg.go.dev/github.com/pterm/pterm#ErrorWithHint) adds a hint to an error value.
 
 ```go
 _, err := os.Open("/etc/acme/config.yaml")
@@ -111,9 +141,9 @@ pterm.Warning.Println(
 
 <sub>Program: <a href="_examples/status/error"><code>_examples/status/error</code></a></sub>
 
-### Show a table
+### Tables
 
-[`NewTable`](https://pkg.go.dev/github.com/pterm/pterm#NewTable) takes rows of strings, and `NewTableFromCSV` and `NewTableFromStructs` read the rows from a CSV file or a slice of structs. A column of numbers aligns right by itself, and a table that is too wide for the terminal shrinks its columns.
+[`NewTable`](https://pkg.go.dev/github.com/pterm/pterm#NewTable) takes rows of strings. `NewTableFromCSV` and `NewTableFromStructs` take a CSV file or a slice of structs. Columns of numbers are aligned right, and wide tables shrink to the width of the terminal.
 
 ```go
 running, degraded, stopped := pterm.ToneSuccess.Sprint("running"),
@@ -135,9 +165,9 @@ pterm.NewTable([][]string{
 
 <sub>Program: <a href="_examples/table/demo"><code>_examples/table/demo</code></a></sub>
 
-### Describe one thing
+### Key-value lists
 
-[`NewKeyValue`](https://pkg.go.dev/github.com/pterm/pterm#NewKeyValue) lines up the properties of one thing. A value can carry a hint, and a long value wraps under its own column.
+[`NewKeyValue`](https://pkg.go.dev/github.com/pterm/pterm#NewKeyValue) prints keys and values in two columns. A value can have a hint, and a long value wraps inside its column.
 
 ```go
 pterm.NewKeyValue([]pterm.Pair{
@@ -158,9 +188,9 @@ pterm.NewKeyValue([]pterm.Pair{
 
 <sub>Excerpt of <a href="_examples/keyvalue/demo"><code>_examples/keyvalue/demo</code></a>, which adds the long note</sub>
 
-### Show a hierarchy
+### Trees and lists
 
-[`NewTree`](https://pkg.go.dev/github.com/pterm/pterm#NewTree) draws nodes with branch lines. The same nodes make a bullet list with [`NewListFromNodes`](https://pkg.go.dev/github.com/pterm/pterm#NewListFromNodes), and [`Definitions`](_examples/definitions/demo) prints help text for flags.
+[`NewTree`](https://pkg.go.dev/github.com/pterm/pterm#NewTree) prints nodes with branch lines. The same nodes print as a bullet list with [`NewListFromNodes`](https://pkg.go.dev/github.com/pterm/pterm#NewListFromNodes), and [`Definitions`](_examples/definitions/demo) prints help text for flags.
 
 ```go
 pterm.NewTree([]pterm.Node{{
@@ -184,9 +214,9 @@ pterm.NewTree([]pterm.Node{{
 
 <sub>Program: <a href="_examples/tree/demo"><code>_examples/tree/demo</code></a></sub>
 
-### Show that work is going on
+### Spinners
 
-[`NewSpinner`](https://pkg.go.dev/github.com/pterm/pterm#NewSpinner) runs while a function runs, or gives you a handle to update and end. When it ends, it collapses into one status line with the time it took.
+[`NewSpinner`](https://pkg.go.dev/github.com/pterm/pterm#NewSpinner) shows a spinner. `Run` shows it until your function returns, and `Start` returns a handle to update and end it. At the end, a status line with the elapsed time replaces the spinner.
 
 ```go
 err := pterm.NewSpinner("Installing dependencies").
@@ -216,9 +246,9 @@ connect.Success("Connected to ", pterm.Accent("eu-west-1"))
 
 <sub>Excerpt of <a href="_examples/spinner/demo"><code>_examples/spinner/demo</code></a>, which also shows a failure and a warning</sub>
 
-### Run several tasks at once
+### Progress bars
 
-Start several spinners or [progress bars](https://pkg.go.dev/github.com/pterm/pterm#NewProgress) from different goroutines. They stack in the order they started, and what you print meanwhile appears above them.
+[`NewProgress`](https://pkg.go.dev/github.com/pterm/pterm#NewProgress) takes a text and a total. You can run several bars and spinners at once, from different goroutines. Other lines that you print with PTerm appear above them.
 
 ```go
 for _, image := range images {
@@ -245,9 +275,9 @@ for _, image := range images {
 
 <sub>Excerpt of <a href="_examples/progressbar/multiple"><code>_examples/progressbar/multiple</code></a></sub>
 
-### Ask a question
+### Prompts
 
-[`NewSelect`](https://pkg.go.dev/github.com/pterm/pterm#NewSelect) returns your own value, not a string, and typing filters the list. [`NewConfirm`](_examples/confirm/demo), [`NewInput`](_examples/input/demo) and [`NewNumberInput`](_examples/numberinput/demo) ask for yes or no, text and numbers. Where nobody can answer, in a pipe, in CI or under an AI agent, a prompt returns its default instead of waiting.
+[`NewSelect`](https://pkg.go.dev/github.com/pterm/pterm#NewSelect) takes a slice of any type and returns the chosen element. Typing filters the list. [`NewConfirm`](_examples/confirm/demo), [`NewInput`](_examples/input/demo) and [`NewNumberInput`](_examples/numberinput/demo) ask for a yes or no, for text and for numbers. In a pipe, in CI and under a coding agent, a prompt returns its default or `ErrNotInteractive`.
 
 ```go
 r, err := pterm.NewSelect("Which region?", regions).
@@ -266,9 +296,9 @@ r, err := pterm.NewSelect("Which region?", regions).
 
 <sub>Excerpt of <a href="_examples/select/demo"><code>_examples/select/demo</code></a></sub>
 
-### Let the user pick several
+### Multi-select
 
-[`NewMultiSelect`](https://pkg.go.dev/github.com/pterm/pterm#NewMultiSelect) works like a select with checkboxes. Space ticks an option, and the default ticks the options you pass to it.
+[`NewMultiSelect`](https://pkg.go.dev/github.com/pterm/pterm#NewMultiSelect) is a select with checkboxes. Space ticks an option, and `WithDefault` sets the options that are ticked at the start.
 
 ```go
 picked, err := pterm.NewMultiSelect("Which caches should be cleaned?", caches).
@@ -287,9 +317,9 @@ picked, err := pterm.NewMultiSelect("Which caches should be cleaned?", caches).
 
 <sub>Excerpt of <a href="_examples/multiselect/demo"><code>_examples/multiselect/demo</code></a></sub>
 
-### Frame a whole command
+### Flows
 
-[`NewFlow`](https://pkg.go.dev/github.com/pterm/pterm#NewFlow) puts a run of your program on one rail. Everything you print while it runs joins the rail: spinners, sections, warnings and prompts, with no change to the code that prints them.
+[`NewFlow`](https://pkg.go.dev/github.com/pterm/pterm#NewFlow) groups the output of a longer command. Spinners, sections, warnings and prompts print next to a line on the left while the flow runs.
 
 ```go
 flow := pterm.NewFlow("Deploy api").
@@ -321,9 +351,9 @@ err := flow.Run(func() error {
 
 <sub>Excerpt of <a href="_examples/flow/demo"><code>_examples/flow/demo</code></a></sub>
 
-### Draw a chart
+### Charts
 
-[`NewBarChart`](https://pkg.go.dev/github.com/pterm/pterm#NewBarChart) scales the bars to the room it has. [Sparklines](_examples/sparkline/demo), [meters](_examples/meter/demo), [pie charts](_examples/piechart/demo) and [heatmaps](_examples/heatmap/demo) take their data the same way.
+[`NewBarChart`](https://pkg.go.dev/github.com/pterm/pterm#NewBarChart) scales the bars to the width of the terminal. There are also [sparklines](_examples/sparkline/demo), [meters](_examples/meter/demo), [pie charts](_examples/piechart/demo) and [heatmaps](_examples/heatmap/demo).
 
 ```go
 pterm.NewBarChart([]pterm.DataPoint{
@@ -341,9 +371,9 @@ pterm.NewBarChart([]pterm.DataPoint{
 
 <sub>Program: <a href="_examples/barchart/demo"><code>_examples/barchart/demo</code></a></sub>
 
-### Compose a screen
+### Boxes, columns and stacks
 
-Every printer is a [`Viewer`](https://pkg.go.dev/github.com/pterm/pterm#Viewer), so it fits into another. A [`Box`](https://pkg.go.dev/github.com/pterm/pterm#NewBox) frames it, [`Columns`](_examples/columns/demo) set printers side by side, and a [`Stack`](_examples/stack/demo) groups them. Pass the printer, not its string, and the inner printer lays itself out for the room inside the frame.
+You can put printers into other printers. A [`Box`](https://pkg.go.dev/github.com/pterm/pterm#NewBox) draws a border around its content, [`Columns`](_examples/columns/demo) print it side by side, and a [`Stack`](_examples/stack/demo) prints it from top to bottom. Pass the printer itself and not its `String()`, so that it can adapt to the width inside the box.
 
 ```go
 pterm.NewBox("5 of 5 replicas healthy").WithTitle("Release 1.4.2").Render()
@@ -366,9 +396,9 @@ pterm.NewBox(services).WithTitle("Services").WithFooter("3 services").Render()
 
 <sub>Program: <a href="_examples/box/demo"><code>_examples/box/demo</code></a></sub>
 
-## One program, every terminal
+## Terminal support
 
-PTerm detects where it prints and adapts the same output. It picks colors that fit a dark or a light background and falls back from 24-bit color to 256, 16 or none. It draws ASCII where Unicode glyphs would break, and it wraps and shrinks to the width it has. Here is [`_examples/callout/demo`](_examples/callout/demo), unchanged, in six terminals:
+PTerm detects the background, the colors, the character set and the width of the terminal. It supports 24-bit color, 256 colors, 16 colors and no color, and it uses ASCII on terminals without Unicode. This is [`_examples/callout/demo`](_examples/callout/demo) in six terminals:
 
 <table>
 <tr>
@@ -385,35 +415,20 @@ PTerm detects where it prints and adapts the same output. It picks colors that f
 </tr>
 </table>
 
-In a pipe the output is plain text without escape sequences. In CI and under an AI coding agent it is static: nothing animates, and a prompt answers with its default instead of waiting. This is the spinner example from above, run with `> out.txt 2>&1`:
+In a pipe the output is plain text without escape sequences. In a pipe, in CI and under a coding agent it is also static, as shown in [Coding agents](#coding-agents).
 
-```text
-○ Installing dependencies
-✓ Installed 214 packages  2.2s
-○ Connecting
-✓ Connected to eu-west-1  token from keychain, 2.4s
-○ Running the migrations
-✗ Migration 0042 failed  1.4s
-┃ ✗ Error
-┃ relation "orders" does not exist
-○ Compiling
-▲ Compiled with 2 warnings  1.1s
-○ Watching for changes
-○ Watching for changes  stopped after 1.3s
-```
-
-The person at the terminal has the last word on the look. `PTERM_THEME` picks `dark`, `light` or `ansi`, `PTERM_THEME_ACCENT=#4fd6c8` recolors one tone, `PTERM_GLYPHS=ascii` switches to ASCII, and `NO_COLOR` and `FORCE_COLOR` work as everywhere else. In code, a theme changes the colors of every printer at once:
+Users of your program can change the look with environment variables. `PTERM_THEME` is `dark`, `light` or `ansi`, `PTERM_THEME_ACCENT=#4fd6c8` sets the color of one tone, and `PTERM_GLYPHS=ascii` turns Unicode off. `NO_COLOR` and `FORCE_COLOR` work too. In code, a theme sets the colors of all printers:
 
 ```go
 brand := pterm.ThemeAuto().WithColor(pterm.TonePrimary, color.Hex(0xFF5C8A))
 pterm.SetDefault(pterm.Default().WithTheme(brand))
 ```
 
-The [package documentation](https://pkg.go.dev/github.com/pterm/pterm#hdr-Environment_variables) lists every variable and which one wins, and the [`pterm-theming`](skills/pterm-theming/SKILL.md) skill covers themes, tones and glyphs.
+The [package documentation](https://pkg.go.dev/github.com/pterm/pterm#hdr-Environment_variables) lists all variables and their order. For themes, tones and glyphs, see [Theming](https://pterm.sh/docs/theming/).
 
-## Test what your CLI prints
+## Testing
 
-[`ptermtest`](https://pkg.go.dev/github.com/pterm/pterm/ptermtest) gives a test a terminal in memory. Its size, colors and glyphs are pinned, so the screen is the same on every machine, and scripted keys answer prompts:
+[`ptermtest`](https://pkg.go.dev/github.com/pterm/pterm/ptermtest) creates a terminal in memory for a test. Its size, colors and glyphs are fixed, so the result is the same on every machine. This test answers a prompt with scripted keys:
 
 ```go
 func TestSetup(t *testing.T) {
@@ -432,32 +447,17 @@ func TestSetup(t *testing.T) {
 }
 ```
 
-The [`pterm-testing`](skills/pterm-testing/SKILL.md) skill covers live printers under a fake clock and golden files.
+[Testing](https://pterm.sh/docs/testing/) also describes tests for spinners and progress bars.
 
-## Skills for AI agents
+## Migration from v0.12
 
-PTerm ships [agent skills](skills) that teach a coding agent the v0.13 API, so it picks the right printer and avoids the common mistakes. Install them into your project with:
+v0.13 is a rewrite with a new API and no compatibility layer. The import path is still `github.com/pterm/pterm`.
 
-```sh
-npx skills add pterm/pterm
-```
-
-| Skill | Use it to |
-| --- | --- |
-| [`pterm`](skills/pterm/SKILL.md) | Pick the printer for a task, compose output and handle output modes |
-| [`pterm-testing`](skills/pterm-testing/SKILL.md) | Test code that prints with PTerm, using `ptermtest` |
-| [`pterm-theming`](skills/pterm-theming/SKILL.md) | Set brand colors, themes, glyphs and the environment variables |
-| [`pterm-migrate-v0-13`](skills/pterm-migrate-v0-13/SKILL.md) | Move a program from v0.12 to v0.13 |
-
-## Coming from v0.12
-
-v0.13 is a rewrite with a new API and no compatibility layer. Printers are values that you configure with `With` methods and print with `Render`, colors are theme roles instead of constants, and the output adapts to the terminal by itself. The import path stays `github.com/pterm/pterm`.
-
-[`MIGRATION.md`](MIGRATION.md) lists the steps, the new name of every printer, option and color, and what was dropped. It also has a prompt that lets a coding agent do the migration. v0.12 stays available at its last release, [`v0.12.85`](https://github.com/pterm/pterm/tree/v0.12.85).
+[`MIGRATION.md`](MIGRATION.md) lists the steps, the new name of every printer, option and color, and what was dropped. It also has a prompt for a coding agent that does the migration. The last release of v0.12 is [`v0.12.85`](https://github.com/pterm/pterm/tree/v0.12.85).
 
 ## Contributing
 
-Bug reports, ideas and pull requests are welcome. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before you open a pull request. For questions, use [GitHub Discussions](https://github.com/pterm/pterm/discussions).
+Bug reports, ideas and pull requests are welcome. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) first. For questions, use [GitHub Discussions](https://github.com/pterm/pterm/discussions).
 
 ## License and credits
 
