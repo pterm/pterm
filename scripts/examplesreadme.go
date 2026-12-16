@@ -13,13 +13,19 @@
 // With -check nothing is written. The command then fails if a README file
 // is missing, outdated or left over from a deleted example.
 //
+// With -json nothing is written either. The command prints the examples with
+// their text and code as JSON, which the website reads, and does not look for
+// images.
+//
 // Usage:
 //
+//	go run scripts/examplesreadme.go -json
 //	go run scripts/examplesreadme.go [-check] [-assets <folder of the version>]
 package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -64,17 +70,35 @@ type file struct {
 func main() {
 	check := flag.Bool("check", false, "fail if a README file is not up to date, and write nothing")
 	assets := flag.String("assets", "", "`folder` of this version in a clone of pterm/assets")
+	asJSON := flag.Bool("json", false, "print the examples as JSON, and write nothing")
 	flag.Parse()
 
-	if err := run(*check, *assets); err != nil {
+	action := func() error { return run(*check, *assets) }
+	if *asJSON {
+		action = printJSON
+	}
+
+	if err := action(); err != nil {
 		fmt.Fprintln(os.Stderr, "examplesreadme:", err)
 		os.Exit(1)
 	}
 }
 
 func run(check bool, assets string) error {
-	printers, err := load(assets)
+	printers, err := load()
 	if err != nil {
+		return err
+	}
+
+	var failures []error
+
+	for _, examples := range printers {
+		for i := range examples {
+			failures = append(failures, examples[i].findImage(assets))
+		}
+	}
+
+	if err := errors.Join(failures...); err != nil {
 		return err
 	}
 
@@ -94,9 +118,45 @@ func run(check bool, assets string) error {
 	return nil
 }
 
+// printJSON prints the examples in the order of the README files.
+func printJSON() error {
+	type jsonFile struct {
+		Name string `json:"name"`
+		Code string `json:"code"`
+	}
+
+	type jsonExample struct {
+		Printer string     `json:"printer"`
+		Name    string     `json:"name"`
+		Summary string     `json:"summary"`
+		Files   []jsonFile `json:"files"`
+	}
+
+	printers, err := load()
+	if err != nil {
+		return err
+	}
+
+	var list []jsonExample
+
+	for _, e := range slices.Concat(printers...) {
+		files := make([]jsonFile, 0, len(e.files))
+		for _, f := range e.files {
+			files = append(files, jsonFile{Name: f.name, Code: f.code})
+		}
+
+		list = append(list, jsonExample{Printer: e.printer, Name: e.name, Summary: e.summary, Files: files})
+	}
+
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetEscapeHTML(false)
+
+	return enc.Encode(list)
+}
+
 // load reads all examples, grouped by printer, in the order of the folder
 // names. The demo of a printer comes first.
-func load(assets string) ([][]example, error) {
+func load() ([][]example, error) {
 	mains, err := filepath.Glob(examplesDir + "/*/*/main.go")
 	if err != nil {
 		return nil, err
@@ -108,7 +168,7 @@ func load(assets string) ([][]example, error) {
 	)
 
 	for _, main := range mains {
-		e, err := read(path.Dir(filepath.ToSlash(main)), assets)
+		e, err := read(path.Dir(filepath.ToSlash(main)))
 		if err != nil {
 			failures = append(failures, err)
 
@@ -132,7 +192,7 @@ func load(assets string) ([][]example, error) {
 	return printers, errors.Join(failures...)
 }
 
-func read(dir, assets string) (example, error) {
+func read(dir string) (example, error) {
 	e := example{printer: path.Base(path.Dir(dir)), name: path.Base(dir)}
 
 	names, err := filepath.Glob(dir + "/*.go")
@@ -160,14 +220,21 @@ func read(dir, assets string) (example, error) {
 		return e, err
 	}
 
+	return e, nil
+}
+
+// findImage sets the image of the example.
+func (e *example) findImage(assets string) error {
 	e.image = path.Join("examples", e.printer, e.name)
 	if e.printer+"/"+e.name == tour {
 		e.image = tourImage
 	}
 
-	e.ext, err = extension(dir, assets, e.image)
+	var err error
 
-	return e, err
+	e.ext, err = extension(path.Join(examplesDir, e.printer, e.name), assets, e.image)
+
+	return err
 }
 
 // extension returns ".gif" or ".png", the type of the image of an example.
