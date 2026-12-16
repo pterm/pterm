@@ -1,8 +1,20 @@
 <div align="center">
 
-# PTerm
+# 💻 PTerm | Pretty Terminal Printer
 
-Pretty terminal output for Go: status lines, tables, charts, spinners, progress bars and prompts.
+A modern Go framework to make beautiful CLIs
+
+<p>
+<a href="https://github.com/pterm/pterm/releases"><img src="https://img.shields.io/github/v/release/pterm/pterm?style=flat-square" alt="Latest release"></a>
+<a href="https://github.com/pterm/pterm/stargazers"><img src="https://img.shields.io/github/stars/pterm/pterm.svg?style=flat-square" alt="Stars"></a>
+<a href="https://github.com/pterm/pterm/fork"><img src="https://img.shields.io/github/forks/pterm/pterm.svg?style=flat-square" alt="Forks"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square" alt="License: MIT"></a>
+<a href="https://codecov.io/gh/pterm/pterm"><img src="https://img.shields.io/codecov/c/gh/pterm/pterm?color=magenta&logo=codecov&style=flat-square" alt="Test coverage"></a>
+<a href="https://github.com/pterm/pterm/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/Unit_Tests-6061-magenta?style=flat-square" alt="Unit tests"></a>
+<br>
+<a href="https://github.com/pterm/pterm/releases"><img src="https://img.shields.io/badge/platform-windows%20%7C%20macos%20%7C%20linux-informational?style=for-the-badge" alt="Platform: Windows, macOS, Linux"></a>
+<a href="https://x.com/MarvinJWendt"><img src="https://img.shields.io/badge/Twitter-%40MarvinJWendt-1DA1F2?logo=twitter&style=for-the-badge" alt="Twitter: @MarvinJWendt"></a>
+</p>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/pterm/assets/main/v0.13/readme/demo.dark.gif">
@@ -11,16 +23,15 @@ Pretty terminal output for Go: status lines, tables, charts, spinners, progress 
 
 <sub>Every line in this recording comes from PTerm. The program is <a href="_examples/demo/demo"><code>_examples/demo/demo</code></a>.</sub>
 
-<p>
-<a href="https://pkg.go.dev/github.com/pterm/pterm"><img src="https://img.shields.io/badge/go-reference-007d9c?style=flat-square&logo=go&logoColor=white" alt="Go reference"></a>
-<a href="https://github.com/pterm/pterm/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/pterm/pterm/ci.yml?branch=main&style=flat-square&label=ci" alt="CI"></a>
-<a href="https://github.com/pterm/pterm/releases"><img src="https://img.shields.io/github/v/release/pterm/pterm?style=flat-square&label=release" alt="Latest release"></a>
-<a href="LICENSE"><img src="https://img.shields.io/github/license/pterm/pterm?style=flat-square" alt="MIT license"></a>
-</p>
+---
+
+**[PTerm.sh](https://pterm.sh)** | **[Installation](#installation)** | **[Printers](#what-you-can-print)** | **[Testing](#test-what-your-cli-prints)** | **[AI Skills](#skills-for-ai-agents)** | **[Migration](#coming-from-v012)** | **[Documentation](https://pkg.go.dev/github.com/pterm/pterm)** | **[Examples](_examples)** | **[Q&A](https://github.com/pterm/pterm/discussions/categories/q-a)**
+
+---
 
 </div>
 
-## Install
+## Installation
 
 PTerm needs Go 1.27 or newer.
 
@@ -29,10 +40,10 @@ go get github.com/pterm/pterm
 ```
 
 > [!IMPORTANT]
-> PTerm v0.13 is in development, and this page describes it. `go get github.com/pterm/pterm` still installs v0.12, which has a different API. To try v0.13, install it from its branch:
+> PTerm v0.13 is in development, and this page describes it. `go get github.com/pterm/pterm` still installs v0.12, which has a different API. To try v0.13, install it from the `next` branch:
 >
 > ```sh
-> go get github.com/pterm/pterm@feat/v0.13
+> go get github.com/pterm/pterm@next
 > ```
 
 Your first program prints a few status lines. A hint follows each line in a quieter tone, and the helpers `Accent`, `Bold` and `Code` style words inside a line:
@@ -453,7 +464,7 @@ The [`pterm-migrate-v0-13`](skills/pterm-migrate-v0-13/SKILL.md) skill maps ever
 
 ## Contributing
 
-Bug reports, ideas and pull requests are welcome. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before you open a pull request. For questions, use [GitHub Discussions](https://github.com/pterm/pterm/discussions) or the [Discord server](https://discord.gg/vE2dNkfAmF).
+Bug reports, ideas and pull requests are welcome. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before you open a pull request. For questions, use [GitHub Discussions](https://github.com/pterm/pterm/discussions).
 
 ## License and credits
 

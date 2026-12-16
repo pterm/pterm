@@ -85,6 +85,14 @@ tasks:
     cmds:
       - bash scripts/readme-assets.sh {{.CLI_ARGS}}
 
+  unittestcount:
+    desc: Update the test count badge in README.md
+    vars:
+      COUNT:
+        sh: go test -json ./... | grep -c '"Action":"run"'
+    cmds:
+      - perl -pi -e 's/Unit_Tests-\d+-/Unit_Tests-{{.COUNT}}-/' README.md
+
   install:golangci-lint:
     internal: true
     status:
