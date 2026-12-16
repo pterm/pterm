@@ -104,15 +104,22 @@ func downloadDestination(outputPath string) (string, error) {
 		}
 
 		if !filepath.IsAbs(target) {
-			dir, err := filepath.EvalSymlinks(filepath.Dir(path))
-			if err != nil {
-				return "", err
+			dir, parentErr := filepath.EvalSymlinks(filepath.Dir(path))
+			if parentErr != nil {
+				return "", parentErr
 			}
 
-			target = filepath.Join(dir, target)
+			target = dir + string(os.PathSeparator) + target
 		}
 
-		path = target
+		targetDir, targetName := filepath.Split(target)
+
+		resolvedDir, err := filepath.EvalSymlinks(targetDir)
+		if err != nil {
+			return "", err
+		}
+
+		path = filepath.Join(resolvedDir, targetName)
 	}
 
 	return "", fmt.Errorf("too many symbolic links resolving %q", outputPath)
