@@ -4,6 +4,7 @@
 //	vtcapture paint -palette dark|light [flags]
 //	vtcapture theme -palette dark|light
 //	vtcapture vhs-keys <tape>
+//	vtcapture crop -in <gif> -out <gif> -width <pixels> -row-height <pixels> [flags]
 //
 // run executes a program in a pseudo terminal of a fixed size, feeds its
 // output into a virtual terminal and writes what that terminal shows once the
@@ -22,6 +23,9 @@
 //
 // vhs-keys prints the keys of a tape that VHS cannot press, so the script
 // skips the GIF instead of recording a tape that VHS rejects or misreads.
+//
+// crop cuts a recording down to its text column and to the rows that hold text
+// in any frame.
 package main
 
 import (
@@ -45,6 +49,8 @@ func main() {
 		err = themeCommand(os.Args[2:])
 	case "vhs-keys":
 		err = vhsKeysCommand(os.Args[2:])
+	case "crop":
+		err = cropCommand(os.Args[2:])
 	default:
 		usage()
 	}
@@ -56,7 +62,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: vtcapture run|paint|theme|vhs-keys [flags]")
+	fmt.Fprintln(os.Stderr, "usage: vtcapture run|paint|theme|vhs-keys|crop [flags]")
 	os.Exit(2) //nolint:forbidigo // a command, not the library
 }
 

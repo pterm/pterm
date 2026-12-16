@@ -7,8 +7,10 @@ Set FontFamily "DejaVu Sans Mono"
 Set FontSize 16
 Set LineHeight 1.2
 Set Padding 20
-Set Width 1100
-Set Height 636
+# 100 cells of 10 pixels and 30 of 22, and the same margin on both sides.
+# The demo centers on this grid, so another size here moves every scene.
+Set Width 1070
+Set Height 724
 Set Framerate 24
 Set CursorBlink false
 # A concealed prompt and, in run.sh, a hidden cursor: the last frames show
@@ -19,7 +21,7 @@ Enter
 Type "./run.sh"
 Enter
 Show
-# The show runs for about 100 seconds and ends on the card that names the
+# The show runs for about three minutes and ends on the card that names the
 # coffee; the timeout leaves room for a slow machine.
 Wait+Screen@300s /Enjoy your coffee/
 # GitHub loops the recording, so the last card stays long enough to read.

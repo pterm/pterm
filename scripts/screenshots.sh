@@ -18,6 +18,13 @@ static_rows=60
 font_family='DejaVu Sans Mono, Noto Sans Mono CJK SC, Noto Color Emoji'
 font_size=14
 png_zoom=2
+# vhs draws this font in cells of whole pixels. A window of the cells plus
+# the rest below has exactly the grid the program is told, with the same
+# margin on both sides. With another grid everything centered is off.
+gif_cell_width=9
+gif_cell_height=19
+gif_rest_width=66
+gif_rest_height=68
 gif_theme=dark
 themes=(dark light)
 
@@ -95,7 +102,7 @@ usage() {
 		                           of that variant; repeatable. Names: truecolor,
 		                           256color, 16color, nocolor, ascii (no color and
 		                           ASCII glyphs), narrow (40 columns), or all
-		  --timeout <seconds>      Kill an example after this long (default: 120)
+		  --timeout <seconds>      Kill an example after this long (default: 300)
 		  --no-gif                 Skip the GIF recordings, which are also skipped
 		                           when vhs or ffmpeg is missing
 		  --gif-theme <theme>      Theme of the GIF recordings: dark or light
@@ -198,7 +205,7 @@ record_gif() {
 
 	{
 		printf '#!/usr/bin/env bash\n'
-		printf 'stty cols %d rows %d\n' "${cols}" "${live_rows}"
+		printf 'stty size >%q\n' "${work_dir}/grid"
 		printf 'cd %q\n' "${dir}"
 		printf 'clear\n'
 		printf 'env -i'
@@ -217,8 +224,8 @@ record_gif() {
 		printf 'Set FontSize %d\n' "${font_size}"
 		printf 'Set LineHeight 1.2\n'
 		printf 'Set Padding 20\n'
-		printf 'Set Width %d\n' "$((cols * font_size * 6 / 10 + 140))"
-		printf 'Set Height %d\n' "$((live_rows * font_size * 12 / 10 + 60))"
+		printf 'Set Width %d\n' "$((cols * gif_cell_width + gif_rest_width))"
+		printf 'Set Height %d\n' "$((live_rows * gif_cell_height + gif_rest_height))"
 		printf 'Set Framerate 30\n'
 		printf 'Set CursorBlink false\n'
 		printf 'Set Theme %s\n' "${theme_json}"
@@ -249,6 +256,10 @@ record_gif() {
 		tail -n 5 "${work_dir}/vhs.log"
 		return 1
 	}
+	if ((! dry_run)) && [[ $(<"${work_dir}/grid") != "${live_rows} ${cols}" ]]; then
+		printf 'vhs opened a terminal of %s (rows, columns), not %s\n' "$(<"${work_dir}/grid")" "${live_rows} ${cols}"
+		return 1
+	fi
 }
 
 # capture_one <printer/example> renders one example and appends its manifest
@@ -697,7 +708,7 @@ main() {
 	source_dir="${repo_root}"
 	out_dir=''
 	out_file=''
-	timeout=120
+	timeout=300
 	no_gif=0
 	examples=()
 	no_gif_reason=''

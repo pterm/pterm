@@ -10,6 +10,7 @@ repo_root="$(cd "${script_dir}/.." && pwd)"
 list_file="${script_dir}/readme/images.txt"
 demo_tape="${script_dir}/readme/demo.tape"
 assets_dir="${repo_root}/docs/assets/readme"
+examples_dir="${repo_root}/docs/assets/examples"
 
 # The tour fills the README's width at 80 columns. The mode grid has two
 # images side by side, so they are about half as wide, and the narrow one
@@ -18,14 +19,20 @@ tour_cols=80
 modes_cols=42
 narrow_cols=28
 
-# Geometry of the GIFs that scripts/screenshots.sh records with vhs: font
-# size 14, line height 1.2, 20 pixels of padding, and the first column 32
-# pixels from the left edge. Cropping them to the margins of the stills
-# makes a GIF and a still of the same width show text of the same size.
-gif_font_size=14
-gif_padding=20
-gif_text_left=32
-gif_margin=16
+# Geometry of the GIFs that scripts/screenshots.sh records with vhs: cells
+# of 9 by 19 pixels, and the first one 33 pixels from the left edge and 34
+# from the top. The stills have cells of 8.4 pixels and margins of 20 and
+# 16; the GIF margins are larger by the same factor, so a GIF and a still of
+# the same width show text of the same size.
+gif_cell_width=9
+gif_cell_height=19
+gif_text_left=33
+gif_text_top=34
+gif_margin_x=21
+gif_margin_y=17
+
+# The grid of the hero recording, which is the window in demo.tape.
+hero_grid='30 100'
 
 # The hero GIFs above this size make the README slow to load.
 hero_max_bytes=$((3 * 1024 * 1024))
@@ -49,7 +56,13 @@ usage() {
 		Runs the examples in a clean environment, so CI, AI_AGENT and the other
 		variables that make PTerm static do not reach them.
 
+		With --examples it renders the examples into docs/assets/examples/ and
+		writes the README files below _examples/ instead. Names such as
+		table/demo limit it to these examples.
+
 		Options:
+		  --examples [name...]
+		                   Render the examples and write their README files
 		  --check          Only check the code blocks, capture nothing
 		  --no-hero        Keep the hero recordings that are there
 		  -h, --help       Show this help
@@ -163,29 +176,90 @@ check_readme() {
 # with the margins of a still: full terminal width, and the rows from the first
 # to the last one that holds something in any frame.
 crop_gif() {
-	local in="$1" out="$2" cols="$3" bg box bottom geometry
+	run "${work}/vtcapture" crop -in "$1" -out "$2" \
+		-x "$((gif_text_left - gif_margin_x))" -width "$(($3 * gif_cell_width + 2 * gif_margin_x))" \
+		-top "${gif_text_top}" -row-height "${gif_cell_height}" -margin "${gif_margin_y}"
+}
 
-	if ((dry_run)); then
-		run magick "${in}" -coalesce -crop '<geometry>' +repage -layers Optimize "${out}"
-		return 0
+# build_helper builds the capture helper, which crops GIFs.
+build_helper() {
+	(cd "${script_dir}/screenshots" && run go build -o "${work}/vtcapture" .)
+}
+
+# capture_all <out> <separator> <name...> captures examples in dark and light
+# into <out>/<printer><separator><example>.<theme>.png, or .gif for one that
+# moves.
+capture_all() {
+	local out="$1" separator="$2"
+	shift 2
+	local -a args=() moving=()
+	local name base kind theme
+
+	for name in "$@"; do
+		args+=(--example "${name}")
+	done
+	rm -rf "${work}/dark" "${work}/light"
+	capture "${work}/dark" --cols "${tour_cols}" --gif-theme dark "${args[@]}"
+
+	if ((! dry_run)); then
+		mapfile -t moving < <(jq -r '.examples[] | select(.kind != "static") | .name' "${work}/dark/manifest.json")
 	fi
-	need_file "${in}" 'GIF'
+	if ((${#moving[@]} > 0)); then
+		args=()
+		for name in "${moving[@]}"; do
+			args+=(--example "${name}")
+		done
+		capture "${work}/light" --cols "${tour_cols}" --gif-theme light "${args[@]}"
+	fi
 
-	bg="$(magick "${in}[0]" -format '%[pixel:p{3,3}]' info:)"
-	box="$(magick "${in}" -coalesce -fuzz 8% -fill black -opaque "${bg}" \
-		-fill white +opaque black -evaluate-sequence max -format '%@' info:)"
-	[[ $box =~ ^([0-9]+)x([0-9]+)\+([0-9]+)\+([0-9]+)$ ]] || die "No text found in ${in}"
-	bottom=$((BASH_REMATCH[2] + BASH_REMATCH[4]))
+	for name in "$@"; do
+		base="${out}/${name/\//${separator}}"
+		run mkdir -p "$(dirname "${base}")"
+		kind=static
+		((dry_run)) || kind="$(jq -r --arg n "${name}" '.examples[] | select(.name == $n) | .kind' "${work}/dark/manifest.json")"
+		for theme in dark light; do
+			if [[ ${kind} == static ]]; then
+				copy "${work}/dark/${name}.${theme}.png" "${base}.${theme}.png"
+			else
+				crop_gif "${work}/${theme}/${name}.gif" "${base}.${theme}.gif" "${tour_cols}"
+			fi
+		done
+	done
+}
 
-	geometry="$(awk -v cols="${cols}" -v bottom="${bottom}" -v size="${gif_font_size}" \
-		-v pad="${gif_padding}" -v left="${gif_text_left}" -v margin="${gif_margin}" 'BEGIN {
-		line = size * 1.2
-		rows = int((bottom - pad) / line + 0.999)
-		width = int(cols * size * 0.6 + 2 * pad + 0.5)
-		printf "%dx%d+%d+%d", width, int(rows * line + 2 * margin + 0.5), left - pad, pad - margin
-	}')"
-	debug "${in}: text box ${box}, crop ${geometry}"
-	run magick "${in}" -coalesce -crop "${geometry}" +repage -layers Optimize "${out}"
+# examples_readme [name...] captures the named examples, or all of them, into
+# docs/assets/examples/ and writes the README files below _examples/.
+examples_readme() {
+	local -a names=("$@")
+	local name
+
+	if ((${#names[@]} == 0)); then
+		# The tour of demo/demo is the hero GIF of README.md.
+		mapfile -t names < <(cd "${repo_root}/_examples" && find . -mindepth 3 -maxdepth 3 -name main.go |
+			sed 's|^\./||; s|/main\.go$||' | grep -vx 'demo/demo' | sort)
+	fi
+	for name in "${names[@]}"; do
+		need_file "${repo_root}/_examples/${name}/main.go" 'example'
+	done
+
+	section "Examples (${#names[@]})"
+	build_helper
+	capture_all "${work}/examples" / "${names[@]}"
+
+	(($# > 0)) || run rm -rf "${examples_dir}"
+	for name in "${names[@]}"; do
+		run mkdir -p "${examples_dir}/${name%/*}"
+		# An example that began or stopped moving changes its file type.
+		run rm -f "${examples_dir}/${name}".{dark,light}.{png,gif}
+		if ((dry_run)); then
+			run cp "${work}/examples/${name}.*" "${examples_dir}/${name%/*}/"
+		else
+			cp "${work}/examples/${name}".* "${examples_dir}/${name%/*}/"
+		fi
+	done
+
+	section 'README files'
+	(cd "${repo_root}" && run go run scripts/examplesreadme.go)
 }
 
 # record_hero <theme> <work> records the demo in one theme into the staging
@@ -201,7 +275,7 @@ record_hero() {
 	theme_json="$("${work}/vtcapture" theme -palette "${theme}")"
 	{
 		printf '#!/usr/bin/env bash\n'
-		printf 'stty cols 100 rows 30\n'
+		printf 'stty size >grid\n'
 		printf 'clear\n'
 		printf 'env -i HOME=%q PATH=/usr/bin:/bin LANG=C.UTF-8 TERM=xterm-256color COLORTERM=truecolor PTERM_THEME=%q ./demo\n' "${HOME}" "${theme}"
 		printf 'printf %q\n' '\033[?25l'
@@ -217,6 +291,8 @@ record_hero() {
 		tail -n 5 "${work}/vhs-${theme}.log" >&2
 		die "Recording the ${theme} demo failed"
 	}
+	[[ $(<"${work}/grid") == "${hero_grid}" ]] ||
+		die "The hero terminal has $(<"${work}/grid") rows and columns, not ${hero_grid}" 'Change Width and Height in scripts/readme/demo.tape'
 
 	local size
 	size="$(stat -c %s "${work}/demo.${theme}.gif" 2>/dev/null || stat -f %z "${work}/demo.${theme}.gif")"
@@ -224,7 +300,8 @@ record_hero() {
 }
 
 main() {
-	local hero=1 check_only=0
+	local hero=1 check_only=0 examples=0
+	local -a names=()
 	while [[ $# -gt 0 ]]; do
 		case "$1" in
 		-h | --help)
@@ -235,6 +312,8 @@ main() {
 		-n | --dry-run) dry_run=1 ;;
 		--check) check_only=1 ;;
 		--no-hero) hero=0 ;;
+		--examples) examples=1 ;;
+		[!-]*) names+=("$1") ;;
 		*) die "Unknown option: $1" 'See --help' ;;
 		esac
 		shift
@@ -263,44 +342,20 @@ main() {
 	mkdir -p "${stage}"
 	debug "work ${work}"
 
+	if ((examples)); then
+		examples_readme "${names[@]}"
+		return 0
+	fi
+	((${#names[@]} == 0)) || die "Unexpected argument: ${names[0]}" 'See --help'
+
 	section 'README code'
 	check_readme
 	((! check_only)) || return 0
 
-	local -a tour_args=()
-	for name in "${tour[@]}"; do
-		tour_args+=(--example "${name}")
-	done
+	build_helper
 
 	section 'Tour'
-	capture "${work}/tour-dark" --cols "${tour_cols}" --gif-theme dark "${tour_args[@]}"
-
-	local -a moving=()
-	if ((! dry_run)); then
-		mapfile -t moving < <(jq -r '.examples[] | select(.kind != "static") | .name' "${work}/tour-dark/manifest.json")
-	fi
-	if ((${#moving[@]} > 0)); then
-		local -a light_args=()
-		for name in "${moving[@]}"; do
-			light_args+=(--example "${name}")
-		done
-		capture "${work}/tour-light" --cols "${tour_cols}" --gif-theme light "${light_args[@]}"
-	fi
-
-	local kind base theme
-	for name in "${tour[@]}"; do
-		base="${name/\//-}"
-		kind=static
-		((dry_run)) || kind="$(jq -r --arg n "${name}" '.examples[] | select(.name == $n) | .kind' "${work}/tour-dark/manifest.json")"
-		if [[ ${kind} == static ]]; then
-			for theme in dark light; do
-				copy "${work}/tour-dark/${name}.${theme}.png" "${stage}/${base}.${theme}.png"
-			done
-		else
-			crop_gif "${work}/tour-dark/${name}.gif" "${stage}/${base}.dark.gif" "${tour_cols}"
-			crop_gif "${work}/tour-light/${name}.gif" "${stage}/${base}.light.gif" "${tour_cols}"
-		fi
-	done
+	capture_all "${stage}" - "${tour[@]}"
 
 	if ((${#modes[@]} > 0)); then
 		section 'Output modes'
@@ -318,9 +373,8 @@ main() {
 
 	if ((hero)); then
 		section 'Hero'
-		info 'Building _examples/demo/demo and the capture helper'
+		info 'Building _examples/demo/demo'
 		(cd "${repo_root}" && run go build -o "${work}/demo" ./_examples/demo/demo)
-		(cd "${script_dir}/screenshots" && run go build -o "${work}/vtcapture" .)
 		for theme in dark light; do
 			info "Recording the ${theme} demo"
 			record_hero "${theme}" "${work}"

@@ -85,6 +85,16 @@ tasks:
     cmds:
       - bash scripts/readme-assets.sh {{.CLI_ARGS}}
 
+  examples-readme:
+    desc: Render the examples and write the README files below _examples/ (names such as table/demo after -- limit it)
+    cmds:
+      - bash scripts/readme-assets.sh --examples {{.CLI_ARGS}}
+
+  examples-readme-check:
+    desc: Check that the README files below _examples/ match their examples
+    cmds:
+      - go run scripts/examplesreadme.go -check
+
   unittestcount:
     desc: Update the test count badge in README.md
     vars:
