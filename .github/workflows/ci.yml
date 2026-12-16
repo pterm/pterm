@@ -299,6 +299,9 @@ jobs:
       - name: Validate skills
         run: task skills | tee skills.txt
 
+      - name: Check the tables of the migration guide
+        run: task migration-check
+
       - name: Summary
         if: always()
         env:

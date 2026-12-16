@@ -39,13 +39,6 @@ PTerm needs Go 1.27 or newer.
 go get github.com/pterm/pterm
 ```
 
-> [!IMPORTANT]
-> PTerm v0.13 is in development, and this page describes it. `go get github.com/pterm/pterm` still installs v0.12, which has a different API. To try v0.13, install it from the `next` branch:
->
-> ```sh
-> go get github.com/pterm/pterm@next
-> ```
-
 Your first program prints a few status lines. A hint follows each line in a quieter tone, and the helpers `Accent`, `Bold` and `Code` style words inside a line:
 
 ```go
@@ -460,7 +453,7 @@ npx skills add pterm/pterm
 
 v0.13 is a rewrite with a new API and no compatibility layer. Printers are values that you configure with `With` methods and print with `Render`, colors are theme roles instead of constants, and the output adapts to the terminal by itself. The import path stays `github.com/pterm/pterm`.
 
-The [`pterm-migrate-v0-13`](skills/pterm-migrate-v0-13/SKILL.md) skill maps every old printer, option and color to its replacement, so an agent can do the move for you. v0.12 stays available at its last release, [`v0.12.85`](https://github.com/pterm/pterm/tree/v0.12.85).
+[`MIGRATION.md`](MIGRATION.md) lists the steps, the new name of every printer, option and color, and what was dropped. It also has a prompt that lets a coding agent do the migration. v0.12 stays available at its last release, [`v0.12.85`](https://github.com/pterm/pterm/tree/v0.12.85).
 
 ## Contributing
 

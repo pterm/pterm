@@ -9,8 +9,9 @@
 // " #" are rejected, because YAML reads them as a mapping or a comment and
 // agents then fail to load the skill.
 //
-// It then compiles every Go code block in skills/**/*.md against the module
-// in the current directory. A block with a package clause compiles as a file.
+// It then compiles every Go code block in skills/**/*.md and in MIGRATION.md
+// against the module in the current directory. A block with a package clause
+// compiles as a file.
 // A block with top-level declarations gets "package main" and, if it has none,
 // an empty main function. Any other block becomes the body of main. goimports
 // adds the imports. A block whose info string contains "nocompile", such as
@@ -53,9 +54,15 @@ func main() {
 		fail(err)
 	}
 
-	docs, err := markdownFiles("skills")
-	if err != nil {
-		fail(err)
+	var docs []string
+
+	for _, root := range []string{"skills", "MIGRATION.md"} {
+		files, err := markdownFiles(root)
+		if err != nil {
+			fail(err)
+		}
+
+		docs = append(docs, files...)
 	}
 
 	if len(skillFiles) == 0 && len(docs) == 0 {

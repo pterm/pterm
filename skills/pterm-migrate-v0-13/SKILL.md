@@ -22,6 +22,8 @@ v0.13 is a rewrite with a new API and no compatibility layer. The import path st
 | `pterm.FgRed`, `pterm.NewRGB`, `Style{...}` | role tones (`pterm.ToneDanger`), fixed colors from `atomicgo.dev/color` |
 | global switches (`DisableColor()`, `EnableDebugMessages()`) | an output: `pterm.SetDefault(pterm.Default().With...)` |
 
+### Before and after
+
 ```go nocompile
 // v0.12
 pterm.DefaultTable.WithHasHeader().WithBoxed().WithData(rows).Render()
@@ -58,7 +60,7 @@ pterm.Info.Println("Deploying to", choice)
 | `WithAlternateRowStyle` | `Table.WithStripes(true)` |
 | `WithRowSeparator` | `Table.WithRowLines(true)` |
 | `WithRightAlignment` | `Table.WithColumnAlign(column, AlignRight)`; number columns align right by themselves |
-| `WithCSVReader`, `putils.TableDataFromCSV` | `NewTableFromCSV(r)` |
+| `WithCSVReader`, `putils.TableDataFromCSV` | `NewTableFromCSV(r)`, which also returns an error |
 | `putils.TableFromStructSlice` | `NewTableFromStructs(items)` |
 | `DefaultBox`, `WithTitle`, `WithTitleTopCenter` | `NewBox(content...).WithTitle(t).WithTitleAlign(AlignCenter)` |
 | `WithTitleBottom*` | `Box.WithFooter(t)` |
@@ -69,7 +71,6 @@ pterm.Info.Println("Deploying to", choice)
 | `DefaultCenter`, `putils.CenterText` | `NewStack(content...).WithAlign(AlignCenter)`; to center live printers and prompts too, `NewInset().WithWidth(n).Start()` |
 | `DefaultSection.Println(t)` | `NewSection(t, content...).Render()`; `WithLevel(n)` |
 | `DefaultHeader.Println(t)` | `NewHeader(t).Render()`; `WithBadge`, `WithDescription`, `WithTone` |
-| `Header.WithFullWidth()` | dropped: the rule under a header always spans the width |
 | `DefaultBox.Println(t)`, `DefaultCenter.Println(t)` and other printers used as a `Println` target | the printer built from the text: `NewBox(t).Render()`, `NewStack(t).WithAlign(AlignCenter).Render()` |
 | `DefaultParagraph`, `WithMaxWidth` | `NewParagraph(text).WithWidth(n)` |
 | `DefaultBulletList`, `BulletListItem{Level, Text}` | `NewList(items)`, or `NewListFromNodes(nodes)` with `Node{Text, Children}` |
@@ -84,9 +85,8 @@ pterm.Info.Println("Deploying to", choice)
 | `Info`, `Success`, `Warning`, `Error`, `Fatal`, `Debug` | the same names, now `Status` values |
 | `Info.Printfln(f, a...)`, `Info.Sprintfln(f, a...)`, `Info.Sprintln(a...)` on any status | `Info.Printf(f, a...)`, which adds the newline; `Info.Sprintf(f, a...)`, `Info.Sprint(a...)`, both without the newline |
 | `pterm.Printfln(f, a...)` | `pterm.Println(fmt.Sprintf(f, a...))`; `pterm.Printf` adds no newline |
-| `pterm.Sprint`, `pterm.Sprintf`, `pterm.Sprintln(a...)`, `pterm.Sprintfln(f, a...)` | `fmt.Sprint`, `fmt.Sprintf`, `fmt.Sprintln(a...)`, `fmt.Sprintf(f+"\n", a...)`: PTerm has no string helpers |
 | `PrefixPrinter{Prefix: ...}` | `NewStatus(glyph)` or `Status.WithMark(unicode, ascii)` |
-| `WithScope(...)`, `WithShowLineNumber()` | the scope into the text or `Status.WithHint`; source lines through `slog` and `LogHandler.WithSource(true)` |
+| `pterm.Success.Prefix = ...` and other changes to a package printer | `GlyphsAuto().WithGlyph(GlyphSuccess, unicode, ascii)`, installed with `Output.WithGlyphs`, or a status of your own |
 
 ## Live printers
 
@@ -94,7 +94,6 @@ pterm.Info.Println("Deploying to", choice)
 |---|---|
 | `DefaultSpinner.Start(text)` | `NewSpinner(text).Start()`, or `.Run(fn)` to wrap a function |
 | `UpdateText(t)` | `RunningSpinner.Update(t)` |
-| `Info()` | dropped: end with `Success`, `Warning`, `Fail` or `Stop` |
 | `WithRemoveWhenDone` | `WithTransient(true)` |
 | `WithSequence`, `WithDelay` | `WithFrames(unicode, ascii)`, `WithInterval(d)` |
 | `WithShowTimer` | `WithTimer(on)` |
@@ -104,7 +103,7 @@ pterm.Info.Println("Deploying to", choice)
 | `WithShowCount`, `WithShowPercentage`, `WithShowElapsedTime` | `Progress.WithCount(true)`, `WithPercentage(true)`, `WithTimer(true)` |
 | `putils.DownloadFileWithProgressbar` | `bar := NewProgress(t, size).WithBytes(true).Start()`, then `io.Copy(dst, bar.Reader(src))`. `RunningProgress.Write` prints log lines under the bar and counts nothing |
 | `DefaultArea.Start()`, `Update(s)` | `NewArea().Start()`, `RunningArea.Update(content...)` |
-| `DefaultMultiPrinter` | dropped: start several spinners and bars; they stack by themselves |
+| `WithFullscreen()`, `WithCenter()`, `WithRemoveWhenDone()` on the area | `Area.WithFullscreen(true)`, `WithCenter(true)`, `WithTransient(true)` |
 | `putils.RunWithSpinner` | `Spinner.Run(fn)` |
 
 ## Prompts
@@ -132,12 +131,10 @@ pterm.Info.Println("Deploying to", choice)
 | `pterm.FgRed.Sprint(s)` and the other color constants | a role: `pterm.ToneDanger.Sprint(s)`, `pterm.Accent(s)`, `pterm.Muted(s)` |
 | `pterm.Red(s)`, `pterm.LightMagenta(s)`, `pterm.Gray(s)` and the other color functions | a role as for the constants: `pterm.ToneDanger.Sprint(s)`, `pterm.Accent(s)`, `pterm.Muted(s)`; where the exact color matters, `pterm.FixedTone(color.Red).Sprint(s)` |
 | `pterm.NewRGB(r, g, b)`, `NewRGBFromHEX` | `pterm.FixedTone(color.RGB(r, g, b))`, `color.Hex(0x8B8CF9)`, `color.Parse("#8b8cf9")` |
-| `RGB.Fade(min, max, current, end...)` | no equivalent in PTerm: `pterm.FixedTone(color.NewGradient(from, to).At((current - min) / (max - min)))`. For block letters and heatmaps, `WithGradient(tones...)` |
 | `pterm.NewStyle(pterm.FgRed, pterm.Bold)` | `pterm.NewStyle(pterm.ToneDanger).WithBold(true)` |
 | `pterm.Bold.Sprint(s)` | `pterm.Bold(s)` (a function now) |
 | `pterm.RemoveColorFromString(s)` | `color.Strip(s)` |
 | `ThemeDefault`, `With*Style` of a theme | `pterm.ThemeAuto().WithColor(tone, c)`, installed with `Output.WithTheme` |
-| per-printer styles (`WithHeaderStyle`, `WithBoxStyle`, ...) | dropped: the printer's tone (`WithTone`) or the theme's role |
 | `Checkmark`, `Selector` | `Glyphs.WithGlyph(GlyphCheckboxOn, ...)`, `GlyphPointer`, installed with `Output.WithGlyphs` |
 
 `color` is `atomicgo.dev/color`. The `pterm-theming` skill covers tones, themes and glyphs.
@@ -160,22 +157,43 @@ pterm.Info.Println("Deploying to", choice)
 | `WithLevel`, `WithCaller`, `WithTime`, `WithMaxWidth` | `LogHandler.WithMinLevel`, `WithSource`, `WithTime`, `WithWidth` |
 | `LogFormatterJSON` | `slog.NewJSONHandler(w, nil)` |
 
+## Dropped
+
+These have no counterpart with the same shape:
+
+| v0.12 | Use this instead |
+|---|---|
+| `DefaultMultiPrinter` | start several spinners and bars; they stack by themselves |
+| per-printer styles (`WithHeaderStyle`, `WithBoxStyle`, ...) | the printer's tone (`WithTone`) or the theme's role |
+| `pterm.Sprint`, `pterm.Sprintf`, `pterm.Sprintln(a...)`, `pterm.Sprintfln(f, a...)` | `fmt.Sprint`, `fmt.Sprintf`, `fmt.Sprintln(a...)`, `fmt.Sprintf(f+"\n", a...)` |
+| `pterm.Printo(a...)`, which overwrites the line | `NewSpinner(text).Start()` with `Update`, or `NewArea().Start()` with `Update` |
+| `pterm.Fprint(w, a...)`, `pterm.Fprintln(w, a...)` | `pterm.New(w).Print(a...)`, `pterm.New(w).Println(a...)` |
+| `RGB.Fade(min, max, current, end...)` | `pterm.FixedTone(color.NewGradient(from, to).At((current - min) / (max - min)))`. For block letters and heatmaps, `WithGradient(tones...)` |
+| `WithScope(...)`, `WithShowLineNumber()` on a status | the scope into the text or `Status.WithHint`; source lines through `slog` and `LogHandler.WithSource(true)` |
+| `Info()` on a running spinner | end with `Success`, `Warning`, `Fail` or `Stop` |
+| `Header.WithFullWidth()` | nothing: the rule under a header always spans the width |
+| `RecalculateTerminalSize()`, `FallbackTerminalWidth` | nothing: the size is read when something prints, and an unknown width cuts nothing |
+| `putils.PrintAverageExecutionTime` | `time.Since` and `pterm.Info.Println`, or a benchmark |
+
 ## Behavior that changed under the same idea
 
 - `Warning`, `Error` and `Fatal` print to stderr, not stdout.
-- In a pipe, in CI and under a coding agent, output is static: a spinner prints a start and a final line, and a prompt returns its default or `ErrNotInteractive` instead of waiting.
+- In a pipe, in CI and under a coding agent, output is static: a spinner prints a start and a final line, and a prompt returns its default or `ErrNotInteractive` instead of waiting. Under a coding agent the output also has no colors, on a terminal too, unless `FORCE_COLOR` is set.
 - A progress bar does not end at its total: finish it with `Success`, `Fail`, `Warning` or `Stop`.
 - `Stop` on a spinner, or on a bar short of its total, leaves a quiet "stopped" line, not a success. A bar that reached its total ends with the success line.
 - `Error.Println(err)` prints a block with the hint and the wrapped causes; attach a hint with `pterm.ErrorWithHint(err, hint)`.
+- A table prints its header in capitals and aligns columns of numbers right.
 - Text wider than the terminal wraps and tables shrink to fit; with an unknown width (a pipe) nothing is cut.
 
 ## Order of work
 
-1. Upgrade the module: `go get github.com/pterm/pterm@v0.13` (or the version the user names), then `go mod tidy`. Raise the `go` directive to 1.27 if the toolchain asks.
-2. Run `go build ./...`. The compile errors are the work list. The calls that still compile (`Println`, `Printf` and `Sprint` of the six statuses, `pterm.Println`, `pterm.Printf`) keep their meaning.
+1. Upgrade the module: `go get github.com/pterm/pterm@v0.13` (or the version the user names). It raises the `go` directive to 1.27. Leave `go mod tidy` for later: it fails while a file imports `putils`, which is gone.
+2. Run `go build -gcflags=-e ./...`, which lists all compile errors and not only the first ten of a package. They are the work list. An error inside another module means that it still uses the v0.12 API; a build holds one version of PTerm, so that module has to migrate first. The calls that still compile (`Println`, `Printf` and `Sprint` of the six statuses, `pterm.Println`, `pterm.Printf`) keep their meaning.
 3. Fix them in this order, so later steps compile against settled code: global settings and outputs, then statuses, then static printers, then live printers, then prompts, then colors and styles, then logging and `putils`.
-4. Search for what compiles but reads wrong: `grep -rn 'fmt.Print' --include=*.go .` and check each print that can run while a spinner, a progress bar or an area is live. It must go through PTerm (`pterm.Println`, or the `Output` as an `io.Writer`), or it tears the live line.
-5. Delete what v0.13 does by itself: width fallbacks, `RecalculateTerminalSize` calls, CI checks that only turned spinners off, `MultiPrinter` setup.
+4. Search for what compiles but reads wrong: `grep -rn 'fmt.Print' --include=*.go .` and check each print that can run while a spinner, a progress bar or an area is live. It must go through PTerm (`pterm.Println`, or the `Output` as an `io.Writer`), because a direct write breaks the live line.
+5. Check every `Show()` whose error was ignored. Without a terminal it now returns `ErrNotInteractive` and an empty answer, so set a safe `WithDefault` or handle the error.
+6. Run `go mod tidy`.
+7. Delete what v0.13 does by itself: width fallbacks, `RecalculateTerminalSize` calls, CI checks that only turned spinners off, `MultiPrinter` setup.
 
 ## Verify
 
