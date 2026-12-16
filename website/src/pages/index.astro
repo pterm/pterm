@@ -20,6 +20,17 @@ import { examples, groups } from '../lib/examples.ts';
 	}}
 >
 	<div class="landing not-content">
+		<Step title="Flows" id="flow">
+			<p>
+				A flow groups the output of a longer command. Steps, tables, warnings and prompts print next to a line on the left.
+			</p>
+			<div class="split flip">
+				<Excerpt id="flow/demo" from="flow := pterm.NewFlow" to="err := flow.Run" end={'\n\t// ...\n})'} />
+				<Terminal id="flow/demo" timeline />
+			</div>
+			<a class="more" href="/examples/flow/">Flow examples</a>
+		</Step>
+
 		<Step title="Status and error messages" id="messages">
 			<p>
 				<code>Info</code>, <code>Success</code>, <code>Warning</code> and <code>Error</code> print like
@@ -102,17 +113,6 @@ import { examples, groups } from '../lib/examples.ts';
 			</p>
 			<AgentOutput id="progressbar/multiple" />
 			<a class="more" href="/docs/coding-agents/">PTerm and coding agents</a>
-		</Step>
-
-		<Step title="Flows" id="flow">
-			<p>
-				A flow groups the output of a longer command. Steps, tables, warnings and prompts print next to a line on the left.
-			</p>
-			<div class="split flip">
-				<Excerpt id="flow/demo" from="flow := pterm.NewFlow" to="err := flow.Run" end={'\n\t// ...\n})'} />
-				<Terminal id="flow/demo" timeline />
-			</div>
-			<a class="more" href="/examples/flow/">Flow examples</a>
 		</Step>
 
 		<Step title="All examples" id="explore">

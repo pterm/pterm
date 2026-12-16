@@ -33,8 +33,9 @@ func main() {
 		WithHint("production, eu-central-1").
 		WithSuccessText("Deployed api 1.4.2")
 
-	// Everything printed inside Run joins the rail of the flow. The calls
-	// are the same as without a flow, and the flow sets the blank lines.
+	// Everything printed inside Run joins the rail of the flow.
+	// The calls are the same as without a flow, and the flow sets
+	// the blank lines.
 	err := flow.Run(func() error {
 		err := pterm.NewSpinner("Building image").
 			WithSuccessText("Built image").
