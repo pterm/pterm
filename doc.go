@@ -30,7 +30,7 @@
 //	side by side, grid               Columns
 //	wrap long text                   Paragraph
 //	"nothing here yet"               EmptyState
-//	tags                             Chip (quiet, several), Badge (loud, one)
+//	tags                             Chip (several), Badge (one per line)
 //	footer, result line, counts      Summary
 //	key legend of a waiting program  KeyHints
 //	table, CSV, slice of structs     Table
@@ -114,10 +114,10 @@
 // and so on. [Error] and [Fatal] print a block, the other four one line.
 //
 // Compose. Every printer is a [Viewer], and containers take Viewers and
-// strings as content. A [Flow] frames a stretch of the program: everything
-// printed while it is open joins its rail, with no change to the printing
-// code; an [Inset] keeps it in a column of the terminal the same way. See
-// "Composition" below.
+// strings as content. A [Flow] draws a rail next to everything that is
+// printed while it is open, and an [Inset] keeps it in one column of the
+// terminal, both with no change to the printing code. See "Composition"
+// below.
 //
 // Start. A live printer, a flow and an inset have Start, which returns a
 // handle to update and end them. A spinner, a flow and an inset also have
@@ -213,11 +213,10 @@
 //		pterm.NewBox(after).WithTitle("After"),
 //	).Render()
 //
-// A [Flow] composes differently: it is not a container you fill but a frame
-// around a stretch of your program. While a flow is open, everything
-// printed through its output joins the flow's rail, with no change to the
-// printing code: marks sit on the rail, blocks stand behind it, and a
-// section becomes a heading on it.
+// A [Flow] does not take content. While it is open, everything printed
+// through its output joins the flow's rail, with no change to the printing
+// code: marks sit on the rail, blocks stand behind it, and a section
+// becomes a heading.
 //
 //	err := pterm.NewFlow("Deploy api").Run(func() error {
 //		if err := pterm.NewSpinner("Building image").Run(build); err != nil {

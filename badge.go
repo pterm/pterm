@@ -2,8 +2,9 @@ package pterm
 
 import "io"
 
-// A Badge is a short label on a filled background, the loudest thing on a
-// line. Use at most one per line, and a [Chip] for tags that repeat.
+// A Badge is a short label on a filled background. It stands out more than
+// anything else on a line, so use at most one per line. For tags that
+// repeat, use a [Chip].
 //
 // A badge is one line high and a [Viewer], so it sits inside other text
 // as an operand of [Println]:

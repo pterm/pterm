@@ -141,7 +141,7 @@ func main() {
 }
 ```
 
-A `Flow` composes differently: it frames a stretch of the program, and everything printed through its output while it is open joins its rail, with no change to the printing code. Live printers, prompts, flows and statuses are not Viewers and cannot be content.
+A `Flow` composes differently: it takes no content, and everything printed through its output while it is open joins its rail, with no change to the printing code. Live printers, prompts, flows and statuses are not Viewers and cannot be content.
 
 ```go
 err := pterm.NewFlow("Deploy api").Run(func() error {

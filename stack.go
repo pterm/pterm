@@ -8,9 +8,8 @@ import (
 	"github.com/pterm/pterm/internal/layout"
 )
 
-// A Stack places content one below the other: a vertical layout, a group.
-// It also positions that content at the left, the center or the right of
-// the width.
+// A Stack prints its content from top to bottom as one group. It can also
+// align that content at the left, the center or the right of the width.
 //
 // Use it to make one unit of several printers: as one cell of [Columns],
 // as a value to return from a function, or to write several printers to a

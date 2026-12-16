@@ -6,15 +6,14 @@ import (
 	"github.com/pterm/pterm/internal/layout"
 )
 
-// A Section is a heading, the title of a part of the output, with its
-// content under it, two columns in:
+// A Section prints a heading and, below it, its content with an indent:
 //
 //	Runtime  where this run happens
 //	  Go         1.27.4
 //	  Platform   linux/amd64
 //
-// The section is a container: it takes what belongs under the heading and
-// indents it by the theme's [SpaceIndent].
+// The content can be strings and printers. The indent is the theme's
+// [SpaceIndent], two columns by default.
 //
 //	pterm.NewSection("Runtime",
 //		pterm.NewKeyValue(facts),
@@ -27,11 +26,10 @@ import (
 // package doc.
 //
 // A section without content is the heading alone. It does not indent what
-// the program prints after it: lines that arrive one by one under a
-// heading belong into a [Flow].
+// the program prints after it. To print lines one by one below a heading,
+// use a [Flow].
 //
-// Rendered while a [Flow] is open, a section does not indent its content:
-// there the rail is the structure and the heading a label on it.
+// While a [Flow] is open, a section does not indent its content.
 //
 // The zero Section is an empty heading without content and prints an empty
 // line.

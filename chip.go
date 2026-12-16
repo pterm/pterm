@@ -2,7 +2,7 @@ package pterm
 
 import "io"
 
-// A Chip is a quiet inline tag in brackets, such as [stable]. Unlike a
+// A Chip is an inline tag in brackets, such as [stable]. Unlike a
 // [Badge] it may repeat on a line. It is one line high and a [Viewer], so
 // it sits inside other text and in the cells of a [KeyValue] list:
 //

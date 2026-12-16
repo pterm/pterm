@@ -4,7 +4,7 @@
 
 [All badge examples](../README.md)
 
-Shows badges, the loudest label PTerm has.
+Shows badges, short labels on a filled background.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/pterm/assets/main/v0.13/examples/badge/demo.dark.png">
@@ -15,7 +15,7 @@ Shows badges, the loudest label PTerm has.
 <summary>Show code</summary>
 
 ```go
-// Command demo shows badges, the loudest label PTerm has.
+// Command demo shows badges, short labels on a filled background.
 package main
 
 import "github.com/pterm/pterm"

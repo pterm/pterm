@@ -7,8 +7,8 @@ import (
 	"github.com/pterm/pterm/internal/layout"
 )
 
-// An EmptyState says that there is nothing to show, and what the reader can
-// do about it. Print one instead of printing nothing.
+// An EmptyState tells the user that there is nothing to show and, with a
+// hint, what to do next. Use it where a list or a table has no rows.
 //
 //	○ No deployments yet
 //	  Create the first one with acme deploy <service>

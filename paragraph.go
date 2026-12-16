@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// A Paragraph is running text that wraps at word boundaries to fit the
+// A Paragraph prints text that wraps at word boundaries to fit the
 // width. Styled text inside it keeps its style across line breaks.
 //
 // The zero Paragraph is empty and prints an empty line.

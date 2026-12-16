@@ -2,8 +2,8 @@ package pterm
 
 import "io"
 
-// A Summary is the closing line of a run, a footer with the counts: a few
-// figures, each with what it counts, joined by separators.
+// A Summary prints the results of a run in one line, such as how many files
+// were removed and skipped. Use it as the last line of the output.
 //
 //	3 removed · 1 skipped · 12.4 MB freed
 //

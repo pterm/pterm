@@ -7,9 +7,9 @@ import (
 	"github.com/pterm/pterm/internal/layout"
 )
 
-// A Box frames content that must stand apart: a panel with a border.
-// Frames are loud: for plain facts a [KeyValue] list or a [Callout] is
-// usually the better choice.
+// A Box draws a border around its content, with an optional title and
+// footer. For a list of facts, a [KeyValue] list is usually easier to read,
+// and for a note a [Callout].
 //
 //	╭─ Release 1.4.2 ───────────╮
 //	│ 5 of 5 replicas healthy   │

@@ -1,4 +1,4 @@
-// Command demo shows badges, the loudest label PTerm has.
+// Command demo shows badges, short labels on a filled background.
 package main
 
 import "github.com/pterm/pterm"

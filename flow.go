@@ -12,9 +12,10 @@ import (
 	"github.com/pterm/pterm/internal/screen"
 )
 
-// A Flow tells a run from top to bottom along a rail, from a start line to
-// an end line that states the outcome: the steps of a deploy, a wizard, an
-// installer.
+// A Flow connects the output of a run with a vertical line on the left, the
+// rail. It starts with a title and ends with a line that states the
+// outcome. Use it for a run with several steps, such as a deploy, a wizard
+// or an installer.
 //
 //	┌ Deploy api  production
 //	│
@@ -30,10 +31,8 @@ import (
 //	│
 //	└ Deployed api 1.4.2  2m 9s
 //
-// A flow needs no API of its own for what happens inside it. While a flow
-// is open on an output, everything printed through that output joins the
-// rail. The printers do not know about the flow. Call them as you would
-// without one:
+// While a flow is open on an output, everything printed through that
+// output joins the rail. Use the printers as usual:
 //
 //	err := pterm.NewFlow("Deploy api").WithHint("production").Run(func() error {
 //		if err := pterm.NewSpinner("Building image").Run(build); err != nil {
@@ -59,7 +58,7 @@ import (
 //     left, two columns less: tables, key-value lists, boxes, callouts,
 //     error blocks, charts, paragraphs, the options of an open prompt.
 //   - A [Section] is a heading behind the rail and does not indent its
-//     content: the rail is the structure.
+//     content.
 //   - The flow sets the blank lines: one bare piece of rail after the start
 //     line, before the end line, before a heading and around every block.
 //     Consecutive status lines stay together.

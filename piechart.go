@@ -10,7 +10,7 @@ import (
 	"github.com/pterm/pterm/internal/layout"
 )
 
-// A PieChart plots values as shares of a disc, 16 columns wide and 8 rows
+// A PieChart plots values as slices of a disc, 16 columns wide and 8 rows
 // high, with a legend beside it that lists each label and its share. The
 // slices start at twelve o'clock and run clockwise in the order of the
 // points.

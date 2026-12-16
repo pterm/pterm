@@ -6,17 +6,16 @@ import (
 	"github.com/pterm/pterm/internal/screen"
 )
 
-// An Inset is a column of the terminal that everything printed while it is
-// open stays in: printers, status lines, live printers and prompts. It
-// centers output that would start at the left edge, here between the bars
-// that stand for the edges of the terminal:
+// An Inset keeps everything that is printed while it is open in one column
+// of the terminal: printers, status lines, live printers and prompts. By
+// default the column is centered. The bars below are the edges of the
+// terminal:
 //
 //	|                    Order 4711                    |
 //	|                    ✓ Ground 36 g of Kenya AA     |
 //	|                    ⠋ Heating water  3s           |
 //
-// The printers do not know about the inset. Call them as you would
-// without one:
+// Use the printers as usual while the inset is open:
 //
 //	in := pterm.NewInset().WithWidth(60).Start()
 //	defer in.Stop()
