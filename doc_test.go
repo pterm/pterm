@@ -18,7 +18,10 @@ func TestPrinterMap(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, rest, _ := strings.Cut(string(doc), "// # Which printer for what\n")
+	// Git checks the file out with CRLF on Windows.
+	text := strings.ReplaceAll(string(doc), "\r\n", "\n")
+
+	_, rest, _ := strings.Cut(text, "// # Which printer for what\n")
 
 	printerMap, _, ok := strings.Cut(rest, "\n// # ")
 	if !ok {
