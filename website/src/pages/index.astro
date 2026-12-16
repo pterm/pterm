@@ -1,4 +1,5 @@
 ---
+import { Code } from '@astrojs/starlight/components';
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
 import AgentOutput from '../components/AgentOutput.astro';
 import Excerpt from '../components/Excerpt.astro';
@@ -7,6 +8,12 @@ import Step from '../components/Step.astro';
 import Terminal from '../components/Terminal.astro';
 import { site } from '../data/site.ts';
 import { examples, groups } from '../lib/examples.ts';
+import { excerpt } from '../lib/excerpt.ts';
+
+const messages = [
+	excerpt('status/demo', 'pterm.Info', 'pterm.Warning'),
+	excerpt('status/error', '// The hint can travel', 'Could not start'),
+].join('\n\n');
 ---
 
 <StarlightPage
@@ -36,6 +43,7 @@ import { examples, groups } from '../lib/examples.ts';
 				<code>Info</code>, <code>Success</code>, <code>Warning</code> and <code>Error</code> print like
 				<code>fmt.Println</code>. An error also shows the errors it wraps, and a hint if you add one.
 			</p>
+			<div class="code"><Code code={messages} lang="go" /></div>
 			<div class="pair">
 				<div class="print"><Terminal id="status/demo" /></div>
 				<div class="print"><Terminal id="status/error" /></div>
@@ -156,6 +164,11 @@ import { examples, groups } from '../lib/examples.ts';
 	.charts > * {
 		min-width: 0;
 		margin: 0;
+	}
+
+	.code {
+		max-width: 62rem;
+		margin-top: 2.25rem;
 	}
 
 	@media (min-width: 62rem) {
