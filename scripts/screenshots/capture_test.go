@@ -3,6 +3,8 @@
 package main
 
 import (
+	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -30,12 +32,12 @@ func TestCaptureAltScreen(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, _, _, err := capture([]string{"sh", "-c", tt.script}, p, 40, 10, 10*time.Second, nil, true)
+			got, err := capture([]string{"sh", "-c", tt.script}, p, captureOptions{cols: 40, rows: 10, timeout: 10 * time.Second, screenOnly: true})
 			if err != nil {
 				t.Skipf("no pty: %v", err)
 			}
 
-			plain := stripStyles(got)
+			plain := stripStyles(got.screen)
 			if tt.want != "" && !strings.Contains(plain, tt.want) || tt.want == "" && strings.TrimSpace(plain) != "" {
 				t.Errorf("capture(%q) = %q; want %q", tt.script, plain, tt.want)
 			}
@@ -70,4 +72,44 @@ func stripStyles(s string) string {
 	}
 
 	return b.String()
+}
+
+// TestCaptureFrames checks that a recording holds the screens in order and
+// that a line shown twice is stored once.
+func TestCaptureFrames(t *testing.T) {
+	p, err := lookupPalette("dark")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const script = `printf 'top\none'; sleep 0.2; printf '\r\033[Ktwo'; sleep 0.2`
+
+	got, err := capture([]string{"sh", "-c", script}, p, captureOptions{cols: 40, rows: 10, timeout: 10 * time.Second, record: true})
+	if err != nil {
+		t.Skipf("no pty: %v", err)
+	}
+
+	var rec screencast
+	if err := json.Unmarshal([]byte(got.frames), &rec); err != nil {
+		t.Fatalf("frames of %q are not JSON: %v", script, err)
+	}
+
+	var screens []string
+
+	for _, f := range rec.Frames {
+		var rows []string
+		for _, i := range f.Screen {
+			rows = append(rows, rec.Lines[i])
+		}
+
+		screens = append(screens, strings.Join(rows, "/"))
+	}
+
+	if want := []string{"top/one", "top/two"}; !slices.Equal(screens, want) {
+		t.Errorf("capture(%q) shows %q; want %q", script, screens, want)
+	}
+
+	if want := []string{"top", "one", "two"}; !slices.Equal(rec.Lines, want) {
+		t.Errorf("capture(%q) stores the lines %q; want %q", script, rec.Lines, want)
+	}
 }

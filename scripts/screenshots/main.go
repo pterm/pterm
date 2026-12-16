@@ -14,6 +14,9 @@
 // colors of -palette when asked (OSC 10 and 11), so a program that picks its
 // theme from the background picks the one the screenshot is painted with.
 //
+// With -frames it also writes every screen the program showed with the time it
+// appeared, which the website plays back.
+//
 // paint turns such text into text that every renderer draws the same way: the
 // 16 and 256 color indexes and the default colors are replaced by the
 // palette's true colors, and every line is padded to the full width.

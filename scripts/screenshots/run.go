@@ -31,6 +31,7 @@ func runCommand(args []string) error {
 	screenOnly := fs.Bool("screen-only", false, "leave out the lines that scrolled off the screen")
 	statusFile := fs.String("status", "", "file to write the program's exit code to")
 	redrawsFile := fs.String("redraws", "", "file to write whether the program redrew its output, as live printers do: true or false")
+	framesFile := fs.String("frames", "", "file to write every screen the program showed to, with its time, as JSON")
 	paletteName := fs.String("palette", "dark", "palette whose default colors the terminal reports: dark or light")
 
 	if err := fs.Parse(args); err != nil {
@@ -54,24 +55,32 @@ func runCommand(args []string) error {
 		}
 	}
 
-	screen, code, redrew, err := capture(fs.Args(), p, *cols, *rows, *timeout, keys, *screenOnly)
+	got, err := capture(fs.Args(), p, captureOptions{
+		cols: *cols, rows: *rows, timeout: *timeout, keys: keys, screenOnly: *screenOnly, record: *framesFile != "",
+	})
 
 	// The screen is written even when the program failed: a partial render is
 	// what explains the failure.
-	if writeErr := writeOutput(*out, screen); writeErr != nil {
+	if writeErr := writeOutput(*out, got.screen); writeErr != nil {
 		return writeErr
 	}
 
 	// A non-zero exit is output like any other, a Fatal log line exits with 1
 	// on purpose, so it is reported rather than treated as a failure.
 	if *statusFile != "" {
-		if writeErr := os.WriteFile(*statusFile, []byte(strconv.Itoa(code)+"\n"), 0o600); writeErr != nil {
+		if writeErr := os.WriteFile(*statusFile, []byte(strconv.Itoa(got.code)+"\n"), 0o600); writeErr != nil {
 			return writeErr
 		}
 	}
 
 	if *redrawsFile != "" {
-		if writeErr := os.WriteFile(*redrawsFile, []byte(strconv.FormatBool(redrew)+"\n"), 0o600); writeErr != nil {
+		if writeErr := os.WriteFile(*redrawsFile, []byte(strconv.FormatBool(got.redrew)+"\n"), 0o600); writeErr != nil {
+			return writeErr
+		}
+	}
+
+	if *framesFile != "" {
+		if writeErr := writeOutput(*framesFile, got.frames); writeErr != nil {
 			return writeErr
 		}
 	}
@@ -79,21 +88,35 @@ func runCommand(args []string) error {
 	return err
 }
 
-// capture returns the final screen, the program's exit code and whether it
-// redrew its output, as a live printer does. The error is set
-// only when the program could not start or ran into the timeout.
-func capture(argv []string, p *palette, cols, rows int, timeout time.Duration, keys []keyStep, screenOnly bool) (string, int, bool, error) {
+type captureOptions struct {
+	cols, rows int
+	timeout    time.Duration
+	keys       []keyStep
+	screenOnly bool // leave out the lines that scrolled off the screen
+	record     bool // keep every screen, not only the last
+}
+
+type captured struct {
+	screen string // the final screen
+	code   int    // the exit code of the program
+	redrew bool   // the program redrew its output, as a live printer does
+	frames string // the screencast as JSON, empty without captureOptions.record
+}
+
+// capture runs a program in a terminal and returns what it showed. The error
+// is set only when the program could not start or ran into the timeout.
+func capture(argv []string, p *palette, o captureOptions) (captured, error) {
 	cmd := exec.Command(argv[0], argv[1:]...) //nolint:gosec // running the given command is the point
 
-	ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)}) //nolint:gosec // sizes are small flag values
+	ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: uint16(o.cols), Rows: uint16(o.rows)}) //nolint:gosec // sizes are small flag values
 	if err != nil {
-		return "", -1, false, fmt.Errorf("start %s: %w", argv[0], err)
+		return captured{code: -1}, fmt.Errorf("start %s: %w", argv[0], err)
 	}
 	// The program is gone by the time this runs, so a close error has no one
 	// left to matter to.
 	defer func() { _ = ptmx.Close() }()
 
-	term := cvt.NewEmulator(cols, rows)
+	term := cvt.NewEmulator(o.cols, o.rows)
 	term.SetScrollbackSize(10000)
 
 	// The terminal reports the default colors of the palette it is painted
@@ -113,13 +136,18 @@ func capture(argv []string, p *palette, cols, rows int, timeout time.Duration, k
 	go forwardReplies(ptmx, term, &exited)
 
 	// typeKeys returns after the last key or at the first failed write.
-	go typeKeys(ptmx, keys)
+	go typeKeys(ptmx, o.keys)
 
 	var (
 		mu        sync.Mutex
 		lastShown string
 		seen      redraws
+		rec       *recorder
 	)
+
+	if o.record {
+		rec = newRecorder(term, &mu)
+	}
 
 	output := make(chan struct{})
 
@@ -136,10 +164,12 @@ func capture(argv []string, p *palette, cols, rows int, timeout time.Duration, k
 				mu.Lock()
 				_, _ = term.Write(buf[:n]) // writes to an open emulator do not fail
 
+				rec.wrote()
+
 				// Only the main screen counts: what a program draws on the
 				// alternate screen is gone once it switches back.
 				if !term.IsAltScreen() {
-					if shown := renderLines(screenLines(term, !screenOnly), nil, 0); shown != "" {
+					if shown := renderLines(screenLines(term, !o.screenOnly), nil, 0); shown != "" {
 						lastShown = shown
 					}
 				}
@@ -160,7 +190,7 @@ func capture(argv []string, p *palette, cols, rows int, timeout time.Duration, k
 
 	var (
 		runErr error
-		code   int
+		got    captured
 	)
 
 	select {
@@ -171,20 +201,20 @@ func capture(argv []string, p *palette, cols, rows int, timeout time.Duration, k
 
 		switch {
 		case errors.As(err, &exitErr):
-			code = exitErr.ExitCode()
+			got.code = exitErr.ExitCode()
 		case err != nil:
 			runErr = fmt.Errorf("%s: %w", argv[0], err)
 		}
 
-	case <-time.After(timeout):
+	case <-time.After(o.timeout):
 		// The process may have exited in the meantime; the wait settles it.
 		_ = cmd.Process.Signal(syscall.SIGKILL)
 
 		<-waited //nolint:errcheck // the timeout is the error worth reporting
 		exited.Store(true)
 
-		code = -1
-		runErr = fmt.Errorf("%s: timed out after %s", argv[0], timeout)
+		got.code = -1
+		runErr = fmt.Errorf("%s: timed out after %s", argv[0], o.timeout)
 	}
 
 	// A background child can keep the terminal open after the program exits,
@@ -201,7 +231,15 @@ func capture(argv []string, p *palette, cols, rows int, timeout time.Duration, k
 	// cycles through pages, leaves nothing to show. The last main screen that
 	// held something stands in for it. A program that drew only on the
 	// alternate screen leaves an empty terminal, and that is what is shown.
-	return lastShown, code, seen.seen, runErr
+	got.screen, got.redrew = lastShown, seen.seen
+
+	if rec != nil {
+		if got.frames, err = rec.encode(); err != nil {
+			return got, err
+		}
+	}
+
+	return got, runErr
 }
 
 // redrawSeq matches the sequences that rewrite output already on the screen,
