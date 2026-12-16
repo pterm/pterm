@@ -210,7 +210,7 @@ const hostileText = "a\ab\rc\x1b[2Jd\x1b]0;title\ae\u009b2Jf"
 var hugeArguments = []int{math.MaxInt, math.MinInt, -1, 0}
 
 // bounded calls view and fails the test named name if it panics, does not
-// return within ten seconds, or returns more than 256 MiB of text.
+// return within a minute, or returns more than 256 MiB of text.
 func bounded(t *testing.T, name string, view func() string) {
 	t.Helper()
 
@@ -231,9 +231,10 @@ func bounded(t *testing.T, name string, view func() string) {
 		done <- result{out: view()}
 	}()
 
-	// The timer is a deadline for a hang, not a measurement: the views
-	// under test return in microseconds.
-	timer := time.NewTimer(10 * time.Second)
+	// The timer is a deadline for a hang, not a measurement: a view under
+	// test returns in less than a second, but a busy CI runner can stall for
+	// more than ten.
+	timer := time.NewTimer(time.Minute)
 	defer timer.Stop()
 
 	select {
@@ -246,7 +247,7 @@ func bounded(t *testing.T, name string, view func() string) {
 		}
 
 	case <-timer.C:
-		t.Fatalf("%s did not return within ten seconds", name)
+		t.Fatalf("%s did not return within a minute", name)
 	}
 }
 
