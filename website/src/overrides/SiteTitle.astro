@@ -1,0 +1,67 @@
+---
+import { site } from '../data/site.ts';
+---
+
+<a href="/" class="site-title" translate="no" aria-label="PTerm, home">
+	<span class="prompt" aria-hidden="true">❯</span>
+	<span class="name">{site.name}</span>
+	<span class="cursor" aria-hidden="true"></span>
+</a>
+
+<style>
+	.site-title {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.55ch;
+		font-family: var(--font-mono);
+		font-weight: 700;
+		font-size: 1.25rem;
+		letter-spacing: -0.04em;
+		line-height: 1;
+		text-decoration: none;
+		white-space: nowrap;
+	}
+
+	.prompt {
+		font-family: var(--font-mono);
+		color: var(--tone-accent);
+	}
+
+	.name {
+		background: var(--gradient);
+		background-clip: text;
+		color: transparent;
+	}
+
+	.cursor {
+		width: 0.55ch;
+		height: 1.05em;
+		background: var(--tone-accent);
+		opacity: 0;
+	}
+
+	.site-title:hover .cursor,
+	.site-title:focus-visible .cursor {
+		opacity: 1;
+		animation: blink 1.1s steps(1) infinite;
+	}
+
+	@keyframes blink {
+		50% {
+			opacity: 0;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.site-title .cursor {
+			animation: none !important;
+		}
+	}
+
+	@media (max-width: 30rem) {
+		.prompt,
+		.cursor {
+			display: none;
+		}
+	}
+</style>

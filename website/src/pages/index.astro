@@ -1,0 +1,274 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import AgentOutput from '../components/AgentOutput.astro';
+import Excerpt from '../components/Excerpt.astro';
+import Playground from '../components/Playground.astro';
+import Step from '../components/Step.astro';
+import Terminal from '../components/Terminal.astro';
+import { site } from '../data/site.ts';
+import { examples, groups } from '../lib/examples.ts';
+---
+
+<StarlightPage
+	frontmatter={{
+		title: 'PTerm: pretty terminal output for Go',
+		description: site.description,
+		template: 'splash',
+		pagefind: false,
+		hero: { title: site.tagline },
+		head: [{ tag: 'title', content: 'PTerm: pretty terminal output for Go' }],
+	}}
+>
+	<div class="landing not-content">
+		<Step title="Status and error messages" id="messages">
+			<p>
+				<code>Info</code>, <code>Success</code>, <code>Warning</code> and <code>Error</code> print like
+				<code>fmt.Println</code>. An error also shows the errors it wraps, and a hint if you add one.
+			</p>
+			<div class="pair">
+				<div class="print"><Terminal id="status/demo" /></div>
+				<div class="print"><Terminal id="status/error" /></div>
+			</div>
+			<a class="more" href="/examples/status/">Status examples</a>
+		</Step>
+
+		<Step title="Tables, lists and trees" id="data">
+			<p>
+				Tables take rows, structs or a CSV file. Columns of numbers are aligned right, and wide tables shrink to the width
+				of the terminal.
+			</p>
+			<div class="split">
+				<Excerpt id="table/demo" from="pterm.NewTable" to="Render()" />
+				<div class="print"><Terminal id="table/demo" /></div>
+			</div>
+			<div class="pair">
+				<div class="print"><Terminal id="keyvalue/demo" /></div>
+				<div class="print"><Terminal id="tree/demo" /></div>
+			</div>
+			<a class="more" href="/examples/table/">Table examples</a>
+		</Step>
+
+		<Step title="Spinners and progress bars" id="live">
+			<p>
+				You can run several at once and print other lines while they run.
+			</p>
+			<div class="split flip">
+				<Excerpt id="spinner/multiple" from="for _, image" to="pterm.Success" />
+				<Terminal id="spinner/multiple" />
+			</div>
+			<a class="more" href="/examples/progressbar/">Progress bar examples</a>
+		</Step>
+
+		<Step title="Prompts" id="prompts">
+			<p>
+				Select lists with a filter, confirmations, and inputs for text and numbers. Without a terminal, for example in CI, a
+				prompt returns its default or an error and never waits for a key.
+			</p>
+			<div class="pair">
+				<Terminal id="select/demo" />
+				<Terminal id="multiselect/demo" />
+			</div>
+			<a class="more" href="/examples/select/">Select examples</a>
+		</Step>
+
+		<Step title="Charts" id="charts">
+			<p>
+				Bar charts, heatmaps, pie charts, sparklines and meters.
+			</p>
+			<div class="charts">
+				<div class="print wide"><Terminal id="barchart/demo" /></div>
+				<div class="print"><Terminal id="heatmap/demo" columns="narrow" /></div>
+				<div class="print"><Terminal id="piechart/demo" columns="narrow" /></div>
+				<div class="print"><Terminal id="sparkline/demo" columns="narrow" /></div>
+				<div class="print"><Terminal id="meter/demo" columns="narrow" /></div>
+			</div>
+			<a class="more" href="/examples/barchart/">Bar chart examples</a>
+		</Step>
+
+		<Step title="Terminal support" id="terminals">
+			<p>
+				PTerm detects the width, the colors and the character set of the terminal. Drag the handle or pick another kind of
+				terminal to see the same program there.
+			</p>
+			<Playground />
+			<a class="more" href="/docs/output-modes/">Output modes</a>
+		</Step>
+
+		<Step title="Coding agents" id="agents">
+			<p>
+				When a coding agent runs your program, PTerm detects it and prints plain lines without colors. A spinner or a
+				progress bar prints one line at the start and one at the end, and a prompt never waits for a key. For agents that
+				write Go code, PTerm has skills.
+			</p>
+			<AgentOutput id="progressbar/multiple" />
+			<a class="more" href="/docs/coding-agents/">PTerm and coding agents</a>
+		</Step>
+
+		<Step title="Flows" id="flow">
+			<p>
+				A flow groups the output of a longer command. Steps, tables, warnings and prompts print next to a line on the left.
+			</p>
+			<div class="split flip">
+				<Excerpt id="flow/demo" from="flow := pterm.NewFlow" to="err := flow.Run" end={'\n\t// ...\n})'} />
+				<Terminal id="flow/demo" timeline />
+			</div>
+			<a class="more" href="/examples/flow/">Flow examples</a>
+		</Step>
+
+		<Step title="All examples" id="explore">
+			<p>
+				{examples.length} small programs, each with its output and its code.
+			</p>
+			<dl class="index">
+				{groups.map((group) => (
+					<div>
+						<dt>{group.name}</dt>
+						{group.printers.map((printer) => (
+							<dd><a href={`/examples/${printer.slug}/`}>{printer.title}</a></dd>
+						))}
+					</div>
+				))}
+			</dl>
+			<div class="actions">
+				<a class="button" href="/examples/">Browse the examples</a>
+				<a class="more" href="/docs/">Read the docs</a>
+			</div>
+		</Step>
+	</div>
+</StarlightPage>
+
+<style>
+	.landing {
+		--gap: clamp(1.75rem, 4vw, 3.5rem);
+	}
+
+	.pair,
+	.split,
+	.charts {
+		display: grid;
+		gap: var(--gap);
+		margin-top: 2.25rem;
+		align-items: start;
+	}
+
+	.pair > *,
+	.split > :global(*),
+	.charts > * {
+		min-width: 0;
+		margin: 0;
+	}
+
+	@media (min-width: 62rem) {
+		.pair,
+		.charts {
+			grid-template-columns: 1fr 1fr;
+		}
+
+		.split {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+			align-items: center;
+		}
+
+		.flip > :global(:first-child) {
+			order: 2;
+		}
+
+		.charts .wide {
+			grid-column: 1 / -1;
+			max-width: 47rem;
+		}
+	}
+
+	.more {
+		display: inline-block;
+		margin-top: 2rem;
+		font-family: var(--font-mono);
+		color: var(--tone-accent);
+		text-underline-offset: 0.35em;
+	}
+
+	.more:hover {
+		color: var(--strong);
+	}
+
+	.index {
+		columns: 10.5rem;
+		column-gap: 1.5rem;
+		margin-top: 2rem;
+	}
+
+	.index > div {
+		break-inside: avoid;
+		padding-bottom: 3rem;
+	}
+
+	.index dt {
+		/* A column drops the top margin of its first group, except in the first column. */
+		margin-block: 0 0.4rem;
+		font-family: var(--font-mono);
+		font-weight: 700;
+		color: var(--strong);
+	}
+
+	dd {
+		margin: 0;
+	}
+
+	dd a {
+		display: inline-block;
+		padding-block: 0.2rem;
+		color: var(--term-fg);
+		text-decoration: none;
+	}
+
+	dd a:hover {
+		color: var(--tone-accent);
+		text-decoration: underline;
+		text-underline-offset: 0.3em;
+	}
+
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0 1.75rem;
+	}
+
+	.button {
+		margin-top: 2.25rem;
+		padding: 0.7rem 1.25rem;
+		background: var(--tone-accent);
+		color: var(--tone-badge-text);
+		font-family: var(--font-mono);
+		font-weight: 700;
+		text-decoration: none;
+	}
+
+	.button:hover {
+		background: var(--strong);
+	}
+
+	/* Output appears line by line while it scrolls in, as a program prints it. */
+	@supports (animation-timeline: view()) {
+		@media (prefers-reduced-motion: no-preference) {
+			.print {
+				/* Longhands only, see src/components/Step.astro. */
+				animation-name: print;
+				animation-fill-mode: both;
+				animation-timing-function: steps(8);
+				animation-timeline: view();
+				animation-range: entry 15% entry 110%;
+			}
+		}
+	}
+
+	@keyframes print {
+		from {
+			clip-path: inset(0 0 100% 0);
+		}
+
+		to {
+			clip-path: inset(0);
+		}
+	}
+</style>

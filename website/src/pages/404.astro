@@ -1,0 +1,94 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+---
+
+<StarlightPage
+	frontmatter={{
+		title: 'Page not found',
+		description: 'This page does not exist. See the PTerm docs and examples instead.',
+		template: 'splash',
+		pagefind: false,
+		editUrl: false,
+		prev: false,
+		next: false,
+		head: [{ tag: 'meta', attrs: { name: 'robots', content: 'noindex' } }],
+	}}
+>
+	<div class="missing not-content">
+		<p class="path"><span aria-hidden="true">✗</span> open <span data-path>this page</span>: no such file or directory</p>
+		<p>The page may have moved. Try one of these:</p>
+		<ul>
+			<li><a href="/examples/">All examples</a> <span>every printer with output and code</span></li>
+			<li><a href="/docs/">Getting started</a> <span>install PTerm and print something</span></li>
+			<li><a href="/docs/migrate/">Migrate from v0.12</a> <span>steps and a table of old and new names</span></li>
+			<li><a href="/">Home</a></li>
+		</ul>
+	</div>
+</StarlightPage>
+
+<script>
+	document.querySelector('[data-path]')!.textContent = location.pathname;
+</script>
+
+<style>
+	:global(:root[data-theme]:has(.missing)) {
+		--sl-content-width: 52rem;
+	}
+
+	.missing {
+		padding-inline-start: 1.25rem;
+		border-inline-start: 3px solid var(--tone-danger);
+		font-size: 1.125rem;
+	}
+
+	p {
+		margin: 0 0 1rem;
+	}
+
+	.path {
+		font-family: var(--font-mono);
+		color: var(--strong);
+		overflow-wrap: anywhere;
+	}
+
+	.path [aria-hidden] {
+		font-family: var(--font-mono);
+		color: var(--tone-danger);
+	}
+
+	ul {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	li {
+		padding-block: 0.3rem;
+	}
+
+	a {
+		font-family: var(--font-mono);
+		color: var(--tone-accent);
+		text-underline-offset: 0.3em;
+	}
+
+	li span {
+		margin-inline-start: 1ch;
+		font-size: 1rem;
+		color: var(--tone-faint);
+	}
+
+	/* The pointer of a PTerm select follows the link in focus. */
+	li::before {
+		content: '❯ ';
+		font-family: var(--font-mono);
+		color: var(--tone-accent);
+		visibility: hidden;
+	}
+
+	li:hover::before,
+	li:focus-within::before,
+	ul:not(:hover, :focus-within) li:first-child::before {
+		visibility: visible;
+	}
+</style>

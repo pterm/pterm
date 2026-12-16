@@ -1,0 +1,86 @@
+---
+import { site } from '../data/site.ts';
+import mono from '../fonts/jetbrains-mono.woff2?url';
+import sans from '../fonts/inter.woff2?url';
+
+const { entry, head } = Astro.locals.starlightRoute;
+const { title, description = site.description, hero } = entry.data;
+
+const path = Astro.url.pathname.replace(/^\/|\/$/g, '');
+const url = new URL(Astro.url.pathname, site.url).href;
+const isMissing = path === '404';
+const preview = new URL(`/og/${isMissing || path === '' ? 'index' : path}.png`, site.url).href;
+
+const author = { '@type': 'Person', '@id': `${site.author.url}/#person`, name: site.author.name, url: site.author.url };
+
+const library = {
+	'@type': 'SoftwareSourceCode',
+	'@id': `${site.url}/#library`,
+	name: site.name,
+	description: site.description,
+	url: `${site.url}/`,
+	codeRepository: site.repository,
+	programmingLanguage: { '@type': 'ComputerLanguage', name: 'Go', url: 'https://go.dev' },
+	license: 'https://opensource.org/license/mit',
+	image: `${site.url}/og/index.png`,
+	author,
+};
+
+const website = {
+	'@type': 'WebSite',
+	'@id': `${site.url}/#website`,
+	name: site.name,
+	url: `${site.url}/`,
+	description: site.description,
+	inLanguage: 'en',
+	author: { '@id': author['@id'] },
+};
+
+/** The pages above this one, from the parts of its path. */
+const trail = [
+	{ name: site.name, path: '' },
+	{ name: path.startsWith('examples') ? 'Examples' : 'Docs', path: path.split('/')[0] ?? '' },
+	...(path.includes('/') ? [{ name: title, path }] : []),
+];
+
+const article = {
+	'@type': path === 'examples' ? 'CollectionPage' : 'TechArticle',
+	...(path === 'examples' ? { name: title } : { headline: title }),
+	description,
+	url,
+	image: preview,
+	inLanguage: 'en',
+	author,
+	about: { '@id': library['@id'] },
+	isPartOf: { '@id': website['@id'] },
+};
+
+const breadcrumbs = {
+	'@type': 'BreadcrumbList',
+	itemListElement: trail.map((step, i) => ({
+		'@type': 'ListItem',
+		position: i + 1,
+		name: step.name,
+		item: `${site.url}/${step.path}${step.path ? '/' : ''}`,
+	})),
+};
+
+/** The 404 answers for every address, so it names none of them. */
+const tags = head.filter(({ attrs }) => !isMissing || (attrs?.['rel'] !== 'canonical' && attrs?.['property'] !== 'og:url'));
+
+const graph = hero ? [library, website, author] : [article, breadcrumbs, library, website];
+---
+
+{tags.map(({ tag: Tag, attrs, content }) => <Tag {...attrs} set:html={content} />)}
+{[sans, mono].map((font) => <link rel="preload" href={font} as="font" type="font/woff2" crossorigin />)}
+<meta name="theme-color" content="#24273A" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<meta name="author" content={site.author.name} />
+<meta property="og:image" content={preview} />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content={`${title}. ${description}`} />
+<meta name="twitter:image" content={preview} />
+{!isMissing && (
+	<script is:inline type="application/ld+json" set:html={JSON.stringify({ '@context': 'https://schema.org', '@graph': graph })} />
+)}

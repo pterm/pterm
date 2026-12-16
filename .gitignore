@@ -30,6 +30,7 @@ vendor/
 !/_examples/**/keys.tape
 !/_examples/**/options.tape
 !/scripts/readme/*.tape
+!/website/public/*.svg
 /_examples/**/.pterm-vhs-example
 /_examples/**/.pterm-vhs-run
 

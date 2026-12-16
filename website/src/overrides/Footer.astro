@@ -1,0 +1,80 @@
+---
+import EditLink from '@astrojs/starlight/components/EditLink.astro';
+import Pagination from '@astrojs/starlight/components/Pagination.astro';
+import { site } from '../data/site.ts';
+
+const { entry } = Astro.locals.starlightRoute;
+const isLanding = Boolean(entry.data.hero);
+---
+
+<footer class:list={{ landing: isLanding }}>
+	{!isLanding && (
+		<>
+			<EditLink />
+			<Pagination />
+		</>
+	)}
+	<div class="about">
+		<p>
+			PTerm is made by <a href={site.author.url} rel="author">{site.author.name}</a> and
+			<a href={`${site.repository}/graphs/contributors`}>contributors</a>, and released under the
+			<a href={`${site.repository}/blob/main/LICENSE`}>MIT license</a>.
+		</p>
+		<nav aria-label="Footer">
+			<a href="/docs/">Docs</a>
+			<a href="/examples/">Examples</a>
+			<a href={site.reference}>API reference</a>
+			<a href={site.repository}>GitHub</a>
+			<a href={`${site.repository}/discussions`}>Questions</a>
+		</nav>
+	</div>
+</footer>
+
+<style>
+	footer {
+		display: flex;
+		flex-direction: column;
+		gap: 1.5rem;
+		margin-top: 4rem;
+	}
+
+	.about {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 1rem 3rem;
+		padding-block: 1.5rem;
+		font-size: 0.9375rem;
+		color: var(--tone-muted);
+	}
+
+	footer:not(.landing) .about {
+		border-top: 1px solid var(--line);
+	}
+
+	.landing {
+		margin-top: clamp(4rem, 10vw, 7rem);
+	}
+
+	nav {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem 1.5rem;
+		font-family: var(--font-mono);
+	}
+
+	.about a {
+		color: var(--term-fg);
+		text-underline-offset: 0.3em;
+		text-decoration-color: var(--line);
+	}
+
+	nav a {
+		text-decoration: none;
+	}
+
+	.about a:hover {
+		color: var(--tone-accent);
+		text-decoration: underline;
+	}
+</style>

@@ -66,7 +66,7 @@ tasks:
       - bash scripts/api-diff.sh --update
 
   skills:
-    desc: Validate skill frontmatter and compile the Go code blocks in skills/ and MIGRATION.md
+    desc: Validate skill frontmatter and compile the Go code blocks in skills/, MIGRATION.md and the website docs
     cmds:
       - go run scripts/skillcheck.go -goimports-version {{.GOIMPORTS_VERSION}}
 
@@ -105,6 +105,34 @@ tasks:
     cmds:
       - go run scripts/migrationguide.go -check
 
+  website:
+    desc: Capture the examples and start the dev server of pterm.sh on port 4321 (needs Node and pnpm)
+    dir: website
+    deps: [install:website]
+    cmds:
+      - pnpm dev
+
+  website:generate:
+    desc: Capture the examples again for a running dev server
+    dir: website
+    deps: [install:website]
+    cmds:
+      - pnpm generate
+
+  website:build:
+    desc: Build pterm.sh into website/dist/ and check its links
+    dir: website
+    deps: [install:website]
+    cmds:
+      - pnpm build
+
+  website:check:
+    desc: Check the types of the website (after website:build or website:generate)
+    dir: website
+    deps: [install:website]
+    cmds:
+      - pnpm check
+
   unittestcount:
     desc: Update the test count badge in README.md
     vars:
@@ -122,3 +150,9 @@ tasks:
       - mv "{{.BIN_DIR}}/golangci-lint{{exeExt}}" "{{.GOLANGCI_LINT}}"
     env:
       GOBIN: "{{.BIN_DIR}}"
+
+  install:website:
+    internal: true
+    dir: website
+    cmds:
+      - pnpm install --frozen-lockfile --silent

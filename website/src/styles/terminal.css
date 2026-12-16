@@ -1,0 +1,53 @@
+/* Output of PTerm as text, see src/components/Terminal.astro. */
+
+.screen {
+	--cell: 0.6em;
+
+	margin: 0;
+	font-family: var(--font-mono);
+	font-variant-ligatures: none;
+	/* A whole number of pixels, or the pieces of a vertical line show gaps. */
+	line-height: round(1.28em, 1px);
+	color: var(--term-fg);
+	white-space: pre;
+	tab-size: 8;
+}
+
+.screen .b {
+	font-weight: 700;
+}
+
+.screen .d {
+	opacity: 0.6;
+}
+
+.screen .i {
+	font-style: oblique;
+}
+
+.screen .u {
+	text-decoration: underline;
+}
+
+.screen .s {
+	text-decoration: line-through;
+}
+
+.screen .w2 {
+	display: inline-block;
+	width: calc(2 * var(--cell));
+	overflow: visible;
+}
+
+.screen .cursor {
+	position: absolute;
+	inset: 0 auto auto 0;
+	width: var(--cell);
+	height: 1lh;
+	background: var(--term-cursor);
+	mix-blend-mode: difference;
+}
+
+.screen .cursor[hidden] {
+	display: none;
+}

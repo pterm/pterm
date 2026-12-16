@@ -1,0 +1,85 @@
+---
+type Props = { title: string; id: string };
+
+const { title, id } = Astro.props;
+---
+
+<section class="step" aria-labelledby={id}>
+	<span class="mark" aria-hidden="true"><span class="open">○</span><span class="done">✓</span></span>
+	<h2 {id}>{title}</h2>
+	<slot />
+</section>
+
+<style>
+	.step {
+		position: relative;
+		padding-block: clamp(3rem, 8vw, 6rem) 0;
+	}
+
+	h2 {
+		margin-bottom: 0.9rem;
+		font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2rem);
+		font-weight: 700;
+		line-height: 1.15;
+		letter-spacing: -0.045em;
+		color: var(--strong);
+	}
+
+	/* The mark sits on the rail of the landing page, level with the title. */
+	.mark {
+		position: absolute;
+		inset-inline-start: calc(-1 * var(--rail));
+		display: grid;
+		width: calc(2 * var(--rail-x));
+		place-items: center;
+		background: var(--page);
+		font-family: var(--font-mono);
+		font-weight: 700;
+		font-size: 1.25rem;
+		line-height: calc(1.15 * clamp(1.5rem, 1.2rem + 1.2vw, 2rem));
+	}
+
+	.mark > * {
+		grid-area: 1 / 1;
+	}
+
+	.open {
+		color: var(--tone-faint);
+		visibility: hidden;
+	}
+
+	.done {
+		color: var(--tone-success);
+	}
+
+	/* A step is done when its mark passes the lit part of the rail, 65% down the window. */
+	@supports (animation-timeline: view()) {
+		.open,
+		.done {
+			visibility: visible;
+			/* Longhands only: the minifier moves the timeline into the shorthand, where browsers reject it. */
+			animation-name: hide;
+			animation-fill-mode: both;
+			animation-timing-function: linear;
+			animation-timeline: view();
+			animation-range: cover 34% cover 35%;
+		}
+
+		.done {
+			animation-direction: reverse;
+		}
+	}
+
+	@keyframes hide {
+		to {
+			opacity: 0;
+		}
+	}
+
+	/* The paragraphs of a step, from the slot. */
+	.step > :global(p) {
+		max-width: 42rem;
+		font-size: 1.125rem;
+		line-height: 1.6;
+	}
+</style>

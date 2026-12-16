@@ -1,0 +1,319 @@
+/*
+ * The look of pterm.sh. The page has the background of the terminal in the
+ * recordings, so real output sits on it without a frame around it. Colors are
+ * the --tone-* and --term-* variables that scripts/generate.ts takes from
+ * theme.go and scripts/screenshots/palette.go.
+ */
+
+@font-face {
+	font-family: 'Inter';
+	src: url('../fonts/inter.woff2') format('woff2');
+	font-weight: 400 700;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'JetBrains Mono';
+	src: url('../fonts/jetbrains-mono.woff2') format('woff2');
+	font-weight: 400 700;
+	font-display: swap;
+}
+
+/*
+ * The marks that JetBrains Mono lacks or draws too small. The sizes bring the
+ * cells of both fonts to its width of 0.6em.
+ */
+@font-face {
+	font-family: 'Marks Cascadia';
+	src: url('../fonts/marks-cascadia.woff2') format('woff2');
+	font-weight: 400 700;
+	size-adjust: 102.4%;
+	unicode-range: U+21B5, U+23CE, U+25C9, U+25CB, U+25E6, U+2713, U+276F, U+2800-28FF;
+}
+
+@font-face {
+	font-family: 'Marks DejaVu';
+	src: url('../fonts/marks-dejavu.woff2') format('woff2');
+	size-adjust: 99.7%;
+	unicode-range: U+2605-2606, U+2714, U+2716-2717;
+}
+
+:root,
+:root[data-theme='dark'] {
+	color-scheme: dark;
+
+	/* The page is the terminal. Code and inputs are one step darker. */
+	--page: var(--term-bg);
+	--sunken: #1d2030;
+	--raised: #2d3149;
+	--line: #3d4260;
+	--strong: var(--ansi-15);
+	--gradient: linear-gradient(90deg, var(--tone-primary), var(--tone-accent));
+
+	--font-mono: 'JetBrains Mono', 'Marks Cascadia', 'Marks DejaVu', ui-monospace, Menlo, Consolas, monospace;
+
+	--sl-font: 'Inter';
+	--sl-font-mono: var(--font-mono);
+
+	--sl-color-white: var(--strong);
+	--sl-color-gray-1: var(--ansi-15);
+	--sl-color-gray-2: var(--term-fg);
+	--sl-color-gray-3: #a3a9c4;
+	--sl-color-gray-4: #7d839f;
+	--sl-color-gray-5: var(--line);
+	--sl-color-gray-6: var(--sunken);
+	--sl-color-black: var(--page);
+
+	--sl-color-accent-low: #2b3350;
+	--sl-color-accent: var(--tone-primary);
+	--sl-color-accent-high: var(--tone-accent);
+	--sl-color-text: var(--term-fg);
+	--sl-color-text-accent: var(--tone-accent);
+	--sl-color-text-invert: var(--tone-badge-text);
+
+	--sl-color-bg-nav: var(--page);
+	--sl-color-bg-sidebar: var(--page);
+	--sl-color-bg-inline-code: var(--sunken);
+	--sl-color-hairline-light: var(--line);
+	--sl-color-hairline: var(--line);
+	--sl-color-hairline-shade: var(--line);
+	--sl-color-backdrop-overlay: rgb(14 16 26 / 0.75);
+
+	--sl-text-h1: 2.25rem;
+	--sl-text-h2: 1.625rem;
+	--sl-text-h3: 1.25rem;
+	--sl-text-h4: 1.0625rem;
+	--sl-line-height: 1.65;
+	--sl-content-width: 47rem;
+	--sl-sidebar-width: 16.5rem;
+}
+
+::selection {
+	background: var(--tone-primary);
+	color: var(--tone-badge-text);
+}
+
+body {
+	background: var(--page);
+	font-synthesis: none;
+	-webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4 {
+	font-family: var(--font-mono);
+	font-weight: 700;
+	letter-spacing: -0.03em;
+	text-wrap: balance;
+}
+
+:focus-visible {
+	outline: 2px solid var(--tone-accent);
+	outline-offset: 3px;
+	border-radius: 2px;
+}
+
+/* The landing page uses the whole window. */
+:root:has(.landing) {
+	--sl-content-width: 84rem;
+}
+
+/*
+ * The rail of the landing page, the frame of PTerm's Flow. It runs from the
+ * hero to the footer. Its background is fixed to the window: the part above 65%
+ * of the window is lit, so the rail fills while the page scrolls. Over the last
+ * part of the page the limit moves down too, so the rail is full at the end.
+ */
+@property --lit {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+
+@keyframes fill-rail {
+	from {
+		--lit: 65vh;
+	}
+
+	to {
+		--lit: 100vh;
+	}
+}
+
+:root:has(.landing) .sl-container {
+	--rail: clamp(1.75rem, 5vw, 4rem);
+	--rail-x: clamp(0.45rem, 1.2vw, 0.75rem);
+
+	position: relative;
+	padding-inline-start: var(--rail);
+}
+
+:root:has(.landing) .sl-container::before {
+	content: '';
+	position: absolute;
+	inset: clamp(1.5rem, 6vw, 4.5rem) auto 2.25rem calc(var(--rail-x) - 1px);
+	width: calc(var(--rail) - 1.75 * var(--rail-x));
+	/* A browser without scroll timelines shows the whole rail lit, like the marks of the steps. */
+	--lit: 100vh;
+	background: linear-gradient(var(--tone-primary), var(--tone-accent) var(--lit), var(--line) var(--lit)) fixed;
+	/* A vertical line with a short stub at each end, like the corners of the rail. */
+	clip-path: polygon(0 0, 100% 0, 100% 2px, 2px 2px, 2px calc(100% - 2px), 100% calc(100% - 2px), 100% 100%, 0 100%);
+}
+
+@supports (animation-timeline: scroll()) {
+	:root:has(.landing) .sl-container::before {
+		/* Longhands only, see src/components/Step.astro. */
+		animation-name: fill-rail;
+		animation-fill-mode: both;
+		animation-timing-function: linear;
+		animation-timeline: scroll(root);
+		animation-range: calc(100% - 35vh) 100%;
+	}
+}
+
+/* iOS does not fix backgrounds to the window. There the whole rail is lit. */
+@supports (-webkit-touch-callout: none) {
+	:root:has(.landing) .sl-container::before {
+		background: linear-gradient(var(--tone-primary), var(--tone-accent));
+	}
+}
+
+/* Starlight's frame, in the shapes of the rest of the site. */
+h1 {
+	font-weight: 700 !important;
+	letter-spacing: -0.045em;
+}
+
+.content-panel + .content-panel {
+	border-top: 0;
+	padding-top: 0;
+}
+
+/* The current page has the pointer of a PTerm select. */
+.sidebar-content a[aria-current='page'],
+.sidebar-content a[aria-current='page']:hover {
+	position: relative;
+	background: none;
+	color: var(--tone-accent);
+	font-weight: 700;
+}
+
+.sidebar-content a[aria-current='page']::before {
+	content: '❯';
+	position: absolute;
+	inset-inline-start: -0.45rem;
+	font-family: var(--font-mono);
+}
+
+.sidebar-content .large {
+	font-family: var(--font-mono);
+	font-size: 0.9375rem;
+	font-weight: 700;
+}
+
+starlight-toc h2,
+mobile-starlight-toc h2 {
+	font-size: 0.9375rem !important;
+	font-weight: 700;
+}
+
+starlight-menu-button button,
+nav.sidebar > button {
+	border-radius: 0 !important;
+}
+
+site-search > button {
+	border-radius: 0 !important;
+	background: var(--sunken) !important;
+	border-color: transparent !important;
+}
+
+site-search > button:hover {
+	border-color: var(--line) !important;
+}
+
+/* An aside is a callout: a bar in the color of its kind, and no box. */
+.starlight-aside {
+	padding: 0.1rem 0 0.1rem 1.25rem;
+	border-inline-start: 3px solid var(--aside, var(--tone-info));
+	background: none;
+	color: var(--term-fg);
+}
+
+.starlight-aside__title {
+	color: var(--aside, var(--tone-info));
+	font-family: var(--font-mono);
+	font-size: 1rem;
+}
+
+.starlight-aside--tip {
+	--aside: var(--tone-success);
+}
+
+.starlight-aside--caution {
+	--aside: var(--tone-warning);
+}
+
+.starlight-aside--danger {
+	--aside: var(--tone-danger);
+}
+
+.starlight-aside__icon {
+	display: none;
+}
+
+.sl-markdown-content :is(h2, h3, h4) {
+	font-weight: 700;
+}
+
+.sl-markdown-content code:not(pre *) {
+	margin: 0;
+	padding: 0.1em 0.3em;
+	font-size: 0.9em;
+}
+
+/* Long names in a table break, so the last column stays on the page. */
+.sl-markdown-content td code:not(pre *) {
+	overflow-wrap: anywhere;
+	white-space: normal;
+	box-decoration-break: clone;
+}
+
+.sl-markdown-content dt {
+	margin-top: 1.25rem;
+	font-weight: 700;
+}
+
+.sl-markdown-content dd {
+	margin: 0.35rem 0 0;
+}
+
+.pagination-links a {
+	border-radius: 0 !important;
+	box-shadow: none !important;
+	border-color: var(--line) !important;
+}
+
+.pagination-links a:hover {
+	border-color: var(--tone-accent) !important;
+}
+
+/* The menu button of phones, as quiet as the search button beside it. */
+.sl-menu-button {
+	border-radius: 0 !important;
+	background: none !important;
+	color: var(--term-fg) !important;
+	box-shadow: none !important;
+}
+
+/* The copy button shows without a pointer on the code. */
+.expressive-code .copy button {
+	opacity: 0.75 !important;
+}
+
+.landing p code {
+	padding: 0;
+	background: none;
+}

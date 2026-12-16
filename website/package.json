@@ -1,0 +1,27 @@
+{
+  "name": "pterm-website",
+  "type": "module",
+  "version": "0.0.0",
+  "private": true,
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "generate": "node scripts/generate.ts",
+    "dev": "pnpm generate && astro dev --port 4321 --host",
+    "build": "pnpm generate && astro build && node scripts/check-links.ts",
+    "preview": "astro preview",
+    "check": "astro sync && astro check"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "^0.43.3",
+    "astro": "^7.5.1",
+    "satori": "^0.65.0",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "typescript": "^6.0.3"
+  }
+}

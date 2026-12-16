@@ -21,8 +21,9 @@ You need Go 1.27 or newer and [Task](https://taskfile.dev). The tasks install th
 | `task examples-readme` | Renders the examples into a clone of [pterm/assets](https://github.com/pterm/assets) and writes their README files; names after `--`, such as `table/demo`, limit it. `task examples-readme-check` finds outdated ones |
 | `task update-snapshots` | Rewrites the golden files from the current output |
 | `task screenshots` | Renders the examples to images, for the before and after of a change to the look |
-| `task skills` | Checks the agent skills and compiles their Go blocks and those of `MIGRATION.md` |
+| `task skills` | Checks the agent skills and compiles their Go blocks and those of `MIGRATION.md` and the website docs |
 | `task migration` | Copies the tables of the `pterm-migrate-v0-13` skill into `MIGRATION.md`. `task migration-check` finds outdated ones |
+| `task website` | Starts the dev server of pterm.sh, see the Website section of `AGENTS.md` |
 
 `task --list` shows the rest.
 
