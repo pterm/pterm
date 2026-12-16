@@ -82,7 +82,7 @@ An output is interactive or static, and PTerm decides by itself:
 | a terminal | colors that fit the background, spinners and prompts live |
 | a pipe or a file | static, no escape sequences unless `FORCE_COLOR` is set, unknown width: nothing wrapped or cut |
 | CI (`CI` is set) | static; colors only where the writer is a terminal or `FORCE_COLOR` asks |
-| a coding agent (`AI_AGENT`, `AGENT` and the variables of single tools) | static |
+| a coding agent (`AI_AGENT`, `AGENT` and the variables of single tools) | static, no escape sequences unless `FORCE_COLOR` is set, also on a terminal |
 | `TERM=dumb` | static, no styling, ASCII glyphs |
 
 Static means: a spinner or a progress bar prints one start line and one final line, an area prints its last content when it stops, and a prompt returns its default answer or `ErrNotInteractive`. Nothing waits for a key. A program that runs unattended gives every prompt a default, or asks only when `out.Interactive()` is true.

@@ -289,7 +289,7 @@ func (o *Output) target(s stream) target {
 
 	level := set.level
 	if !set.hasLevel {
-		level = color.Detect(w)
+		level = agentLevel(color.Detect(w), env)
 	}
 
 	lk := &look{
@@ -315,6 +315,19 @@ func (o *Output) target(s stream) target {
 	t.sw = sh.screenWriter(s, w, t.config(w, in, env))
 
 	return t
+}
+
+// agentLevel returns the color level for an output whose writer has the level
+// detected. Under a coding agent a terminal counts as a pipe: the agent reads
+// text, and escape sequences are noise to it. A level that the person or the
+// program asks for, with FORCE_COLOR or [color.SetLevel], stays.
+func agentLevel(detected color.Level, env term.Env) color.Level {
+	// io.Discard is no terminal, so it has a level only when one is asked for.
+	if term.Agent(env) && color.Detect(io.Discard) == color.LevelNone {
+		return color.LevelNone
+	}
+
+	return detected
 }
 
 // asciiGlyphs reports whether the output draws the ASCII forms: what

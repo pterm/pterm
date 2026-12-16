@@ -35,6 +35,13 @@ func (e Env) enabled(key string) bool {
 	}
 }
 
+// Agent reports whether env marks the process as run by an AI coding agent.
+func Agent(env Env) bool {
+	_, _, ok := env.agent()
+
+	return ok
+}
+
 // agent returns the first variable that marks the process as run by an AI
 // coding agent, together with its value.
 func (e Env) agent() (key, value string, ok bool) {

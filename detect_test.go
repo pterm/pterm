@@ -58,6 +58,44 @@ const (
 
 type option = func(*Output) *Output
 
+// The level a terminal has, under a coding agent and without one.
+func TestAgentLevel(t *testing.T) {
+	tests := []struct {
+		name string
+		env  map[string]string
+		want color.Level
+	}{
+		{"no agent", nil, color.Level256},
+		{"AI_AGENT", map[string]string{"AI_AGENT": "codex"}, color.LevelNone},
+		{"AI_AGENT switched off", map[string]string{"AI_AGENT": "0"}, color.Level256},
+		{"the variable of one tool", map[string]string{"CURSOR_AGENT": "1"}, color.LevelNone},
+		{"FORCE_COLOR", map[string]string{"AI_AGENT": "codex", "FORCE_COLOR": "1"}, color.Level256},
+		{"CLICOLOR_FORCE", map[string]string{"AI_AGENT": "codex", "CLICOLOR_FORCE": "1"}, color.Level256},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cleanEnv(t, tt.env)
+
+			if got := agentLevel(color.Level256, os.LookupEnv); got != tt.want {
+				t.Errorf("agentLevel(256, %v) = %v; want %v", tt.env, got, tt.want)
+			}
+		})
+	}
+}
+
+// A program with a flag such as --color=always sets the level of the color
+// module, which no environment overrides.
+func TestAgentLevelKeepsSetLevel(t *testing.T) {
+	cleanEnv(t, map[string]string{"AI_AGENT": "codex"})
+	color.SetLevel(color.Level16)
+	t.Cleanup(color.ResetLevel)
+
+	if got := New(io.Discard).ColorLevel(); got != color.Level16 {
+		t.Errorf("ColorLevel() = %v after SetLevel(16) under an agent; want 16", got)
+	}
+}
+
 func TestDetection(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -80,6 +118,11 @@ func TestDetection(t *testing.T) {
 		{
 			"FORCE_COLOR on GitHub Actions", map[string]string{"GITHUB_ACTIONS": "true", "FORCE_COLOR": "1"},
 			nil, probeLevel, "truecolor",
+		},
+		{"AI_AGENT with FORCE_COLOR", map[string]string{"AI_AGENT": "codex", "FORCE_COLOR": "3"}, nil, probeLevel, "truecolor"},
+		{
+			"level option over AI_AGENT", map[string]string{"AI_AGENT": "codex"},
+			func(o *Output) *Output { return o.WithColorLevel(color.Level256) }, probeLevel, "256",
 		},
 		{
 			"level option over NO_COLOR", map[string]string{"NO_COLOR": "1"},

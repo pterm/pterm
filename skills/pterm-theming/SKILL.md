@@ -65,7 +65,7 @@ The look belongs to the person at the terminal: for theme and glyphs the variabl
 | glyphs | `WithGlyphs` | `PTERM_GLYPHS` | variable, option, locale and `TERM` |
 | mode | `WithMode` | `PTERM_MODE`, then `CI`, `AI_AGENT`, `TERM=dumb` | option, variable, is it a terminal |
 | width | `WithWidth` | `PTERM_WIDTH` | option, variable, terminal |
-| color level | `WithColorLevel` | `NO_COLOR`, `FORCE_COLOR`, `CLICOLOR_FORCE`, `CLICOLOR`, `TERM=dumb` | option, variables, terminal |
+| color level | `WithColorLevel` | `NO_COLOR`, `FORCE_COLOR`, `CLICOLOR_FORCE`, `CLICOLOR`, `AI_AGENT`, `TERM=dumb` | option, variables, terminal |
 
 - `PTERM_THEME`: `auto`, `dark`, `light` or `ansi`. `PTERM_THEME_ACCENT=#4fd6c8` recolors one role (`PRIMARY`, `ACCENT`, `SUCCESS`, `WARNING`, `DANGER`, `INFO`, `CODE`, `MUTED`, `FAINT`, `BORDER`, `BADGE_TEXT`); the value is a hex color, a color name or a palette index. A `FixedTone` is never replaced.
 - `PTERM_GLYPHS`: `auto`, `unicode` or `ascii`.

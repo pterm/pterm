@@ -332,7 +332,7 @@
 //	                                                           terminal
 //	color level  WithColorLevel   NO_COLOR, FORCE_COLOR,       option, variables,
 //	                              CLICOLOR_FORCE, CLICOLOR,    terminal
-//	                              TERM=dumb
+//	                              AI_AGENT, TERM=dumb
 //
 // Theme and glyphs are the look, and the look belongs to the person at the
 // terminal: there the variable wins over the option. A program that must
@@ -373,13 +373,14 @@
 //	CLICOLOR            0 switches colors off like NO_COLOR
 //	TERM=dumb           no styling at all, ASCII glyphs, static mode
 //	CI                  static mode
-//	AI_AGENT            a coding agent runs the program: static mode. The
-//	                    variables that single tools set count too: AGENT,
-//	                    CURSOR_AGENT, GEMINI_CLI, CODEX_CI, CODEX_THREAD_ID,
-//	                    CODEX_SANDBOX, COPILOT_CLI, AUGMENT_AGENT,
-//	                    CLINE_ACTIVE, QWEN_CODE, OPENCODE, GOOSE_TERMINAL,
-//	                    AMP_CURRENT_THREAD_ID, ANTIGRAVITY_AGENT and
-//	                    TRAE_AI_SHELL_ID.
+//	AI_AGENT            a coding agent runs the program: static mode and no
+//	                    styling, also on a terminal. FORCE_COLOR brings the
+//	                    colors back. The variables that single tools set
+//	                    count too: AGENT, CURSOR_AGENT, GEMINI_CLI,
+//	                    CODEX_CI, CODEX_THREAD_ID, CODEX_SANDBOX,
+//	                    COPILOT_CLI, AUGMENT_AGENT, CLINE_ACTIVE, QWEN_CODE,
+//	                    OPENCODE, GOOSE_TERMINAL, AMP_CURRENT_THREAD_ID,
+//	                    ANTIGRAVITY_AGENT and TRAE_AI_SHELL_ID.
 //	COLORFGBG           hint for light or dark when the terminal is not
 //	                    asked for its background
 //	SSH_CONNECTION, SSH_TTY
