@@ -16,6 +16,8 @@
 // adds the imports. A block whose info string contains "nocompile", such as
 // "```go nocompile", is skipped; use it for code that is wrong on purpose.
 //
+// Every _examples/ path the public skills name has to exist.
+//
 // Usage:
 //
 //	go run scripts/skillcheck.go -goimports-version v0.54.0
@@ -39,6 +41,7 @@ import (
 var (
 	namePattern  = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 	topLevelDecl = regexp.MustCompile(`^(func|type|var|const|import)[ (]`)
+	examplePath  = regexp.MustCompile(`_examples(/[a-z0-9_-]+)+`)
 )
 
 func main() {
@@ -68,6 +71,10 @@ func main() {
 	}
 
 	fmt.Printf("Checked the frontmatter of %d skills.\n", len(skillFiles))
+
+	for _, path := range docs {
+		problems = append(problems, checkExamplePaths(path)...)
+	}
 
 	blocks, err := goBlocks(docs)
 	if err != nil {
@@ -230,6 +237,25 @@ func parseFrontmatter(path string, lines []string) (map[string]string, []string)
 	}
 
 	return fields, problems
+}
+
+func checkExamplePaths(path string) []string {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return []string{err.Error()}
+	}
+
+	var problems []string
+
+	for i, line := range strings.Split(string(data), "\n") {
+		for _, example := range examplePath.FindAllString(line, -1) {
+			if _, err := os.Stat(example); err != nil {
+				problems = append(problems, fmt.Sprintf("%s:%d: %s does not exist", path, i+1, example))
+			}
+		}
+	}
+
+	return problems
 }
 
 type block struct {

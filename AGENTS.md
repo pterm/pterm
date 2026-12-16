@@ -84,4 +84,4 @@ Internal skills for working on this repo live in `.agents/skills/`; `.claude/ski
 - `writing-examples`: when writing a program under `_examples/` or a godoc `Example`.
 - `internal-tests`: when writing, fixing or reviewing a test, a golden file or a fuzz target.
 
-Public skills for programs that use PTerm live in `skills/`, named with the `pterm` prefix. `task skills` checks the frontmatter of both kinds and compiles every Go block in `skills/`.
+Public skills for programs that use PTerm live in `skills/`, named with the `pterm` prefix. `task skills` checks the frontmatter of both kinds, compiles every Go block in `skills/` and checks that the example folders they name exist. Write into them only what a user cannot look up in the installed module: how parts fit together, and mistakes. For everything else point at `go doc` or at `_examples/`, which `go get` downloads in the version the program uses. `website/` is a module of its own and not part of that download.

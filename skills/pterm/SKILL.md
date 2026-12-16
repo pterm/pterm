@@ -5,45 +5,22 @@ description: Use PTerm v0.13 (github.com/pterm/pterm) for terminal output in Go,
 
 # PTerm
 
-PTerm prints good-looking terminal output with one import and no setup. This skill covers v0.13. Read the API of the version the program uses with `go doc`, which is always current:
+PTerm prints good-looking terminal output with one import and no setup. This skill covers v0.13: how the parts fit together and what goes wrong. The API itself comes with the module, in exactly the version the program uses. Where the two differ, the module is right.
 
 ```sh
-go doc github.com/pterm/pterm          # the task map and the rules of the API
-go doc github.com/pterm/pterm.Table    # one type, its output and options
+go doc github.com/pterm/pterm          # "Which printer for what", then the rules of the API
+go doc github.com/pterm/pterm.Table    # one type: constructors, options, printed output
+dir=$(go list -mod=readonly -m -f '{{.Dir}}' github.com/pterm/pterm)
+ls "$dir/_examples"                    # complete programs, one folder per printer
 ```
 
+1. Pick the printer from "Which printer for what". It lists every printer under the words people search for, so read it before you build something by hand.
+2. Read `go doc` of the type.
+3. For a layout, a live printer or a prompt, read the programs in `$dir/_examples/<printer>/*/main.go`. The comment at the top of each says when to pick that variant.
+
+`go doc` fails until the module is in `go.mod`: run `go get github.com/pterm/pterm` first. If `$dir` is empty, run `go mod download github.com/pterm/pterm`.
+
 Other skills: `pterm-testing` for tests of a program that prints with PTerm, `pterm-theming` for colors, themes and glyphs, `pterm-migrate-v0-13` for code written against v0.12 (`DefaultTable`, `Srender`, `InteractiveSelectPrinter` and the like).
-
-## Pick the printer
-
-| The program wants to say | Use |
-|---|---|
-| what happened, in one line | `Info`, `Success`, `Warning`, `Debug` |
-| an error, with hint and causes | `Error` (a block), `Fatal` (and exit) |
-| one failed item among many | `NewStatus(GlyphError)` |
-| a heading with content under it | `NewSection` |
-| a banner at the top | `NewHeader` |
-| a note, a tip, an alert | `NewCallout` |
-| rows of data, CSV, a slice of structs | `NewTable`, `NewTableFromCSV`, `NewTableFromStructs` |
-| the properties of one thing | `NewKeyValue` |
-| flags and their help, a glossary | `NewDefinitions` |
-| a hierarchy | `NewTree`, `NewTreeFromIndented` |
-| a list, a task list with states | `NewList`, `NewChecklist` |
-| numbers as a picture | `NewBarChart`, `NewPieChart`, `NewMeter`, `NewSparkline`, `NewHeatmap` |
-| counts at the end of a run | `NewSummary` |
-| work of unknown length | `NewSpinner` |
-| work of known length | `NewProgress` |
-| a run in steps, a wizard | `NewFlow` |
-| a region that redraws | `NewArea` |
-| everything in a centered column, live printers and prompts included | `NewInset` |
-| a fresh screen for each step of a show | `Clear` |
-| yes or no | `NewConfirm` |
-| text, a password | `NewInput`, `Input.WithSecret` |
-| a number | `NewNumberInput` |
-| one or several of a list | `NewSelect`, `NewMultiSelect` |
-| logs through `slog` | `slog.New(pterm.NewLogHandler())` |
-
-The package doc has the full table, with a line for every word people search for.
 
 ## The API at a glance
 

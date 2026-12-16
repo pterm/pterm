@@ -5,7 +5,7 @@ description: Colors, themes, tones and glyphs in PTerm v0.13, with the PTERM_THE
 
 # Theming PTerm
 
-PTerm has no color constants. Printers hold **tones**, which name a role (`ToneAccent`, `ToneDanger`), and the output's **theme** gives each role a color when something prints. So one program fits a dark and a light terminal, and a theme restyles every printer at once. Raw colors come from `atomicgo.dev/color`. The `pterm` skill covers the library as a whole; `go doc github.com/pterm/pterm` has the full tables under "Colors and themes" and "Environment variables".
+PTerm has no color constants. Printers hold **tones**, which name a role (`ToneAccent`, `ToneDanger`), and the output's **theme** gives each role a color when something prints. So one program fits a dark and a light terminal, and a theme restyles every printer at once. Raw colors come from `atomicgo.dev/color`. The `pterm` skill covers the library as a whole; `go doc github.com/pterm/pterm` has the full tables under "Colors and themes" and "Environment variables". Complete programs are in the module: `_examples/theme/demo`, `_examples/theme/custom` and `_examples/theme/glyphs` below `go list -mod=readonly -m -f '{{.Dir}}' github.com/pterm/pterm`.
 
 ## Role tone or fixed color
 
