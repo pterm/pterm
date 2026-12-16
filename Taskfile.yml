@@ -81,7 +81,7 @@ tasks:
         bash scripts/screenshots.sh {{.CLI_ARGS}}
 
   readme:
-    desc: Regenerate the README images in docs/assets/readme/ from the examples (needs vhs, ffmpeg, rsvg-convert, ImageMagick; flags after --, see -- --help)
+    desc: Regenerate the README images in a clone of pterm/assets from the examples (needs vhs, ffmpeg, rsvg-convert, ImageMagick; flags after --, see -- --help)
     cmds:
       - bash scripts/readme-assets.sh {{.CLI_ARGS}}
 

@@ -5,7 +5,7 @@
 #   modes <printer/example>  the example in several output modes, for the
 #                            grid under "One program, every terminal"
 #
-# Each file lands in docs/assets/readme/ as <printer>-<example>.<theme>.png or
+# Each file lands in readme/ of pterm/assets as <printer>-<example>.<theme>.png or
 # .gif, the modes as modes-<mode>.png.
 
 tour status/demo

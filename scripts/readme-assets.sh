@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Regenerate every image of README.md in docs/assets/readme/ from the examples.
+# Regenerate the images of README.md and of the example READMEs, which live in
+# the repository github.com/pterm/assets.
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -9,8 +10,12 @@ source "${script_dir}/lib.sh"
 repo_root="$(cd "${script_dir}/.." && pwd)"
 list_file="${script_dir}/readme/images.txt"
 demo_tape="${script_dir}/readme/demo.tape"
-assets_dir="${repo_root}/docs/assets/readme"
-examples_dir="${repo_root}/docs/assets/examples"
+# A clone of github.com/pterm/assets, and its folder for this PTerm version. A
+# new minor version gets a new folder, here and in scripts/examplesreadme.go.
+assets_repo="${PTERM_ASSETS:-${repo_root}/../assets}"
+version_dir="${assets_repo}/v0.13"
+assets_dir="${version_dir}/readme"
+examples_dir="${version_dir}/examples"
 
 # The tour fills the README's width at 80 columns. The mode grid has two
 # images side by side, so they are about half as wide, and the narrow one
@@ -44,7 +49,7 @@ usage() {
 	cat <<-EOF
 		Usage: $(basename "$0") [options]
 
-		Regenerates every image of README.md in docs/assets/readme/: the hero
+		Regenerates every image of README.md: the hero
 		recording of _examples/demo/demo from scripts/readme/demo.tape, and the
 		stills and GIFs of the examples in scripts/readme/images.txt, in dark and
 		light, through scripts/screenshots.sh. The folder is replaced only when
@@ -56,7 +61,7 @@ usage() {
 		Runs the examples in a clean environment, so CI, AI_AGENT and the other
 		variables that make PTerm static do not reach them.
 
-		With --examples it renders the examples into docs/assets/examples/ and
+		With --examples it renders the examples and
 		writes the README files below _examples/ instead. Names such as
 		table/demo limit it to these examples.
 
@@ -228,7 +233,7 @@ capture_all() {
 }
 
 # examples_readme [name...] captures the named examples, or all of them, into
-# docs/assets/examples/ and writes the README files below _examples/.
+# the assets clone and writes the README files below _examples/.
 examples_readme() {
 	local -a names=("$@")
 	local name
@@ -259,7 +264,8 @@ examples_readme() {
 	done
 
 	section 'README files'
-	(cd "${repo_root}" && run go run scripts/examplesreadme.go)
+	(cd "${repo_root}" && run go run scripts/examplesreadme.go -assets "${version_dir}")
+	info 'Commit and push the images in the assets repository'
 }
 
 # record_hero <theme> <work> records the demo in one theme into the staging
@@ -320,6 +326,8 @@ main() {
 	done
 
 	((check_only)) || need go jq magick vhs ffmpeg rsvg-convert
+	((check_only)) || [[ -d ${assets_repo}/.git ]] ||
+		die "No clone of pterm/assets in ${assets_repo}" 'Run: git clone git@github.com:pterm/assets.git next to this repository, or set PTERM_ASSETS'
 	need_file "${list_file}" 'image list'
 	need_file "${demo_tape}" 'demo tape'
 
@@ -394,7 +402,8 @@ main() {
 
 	local total
 	total="$(du -sk "${assets_dir}" | awk '{print $1}')"
-	success "Wrote $(find "${assets_dir}" -type f | wc -l | tr -d ' ') images, ${total} KB, to docs/assets/readme/"
+	success "Wrote $(find "${assets_dir}" -type f | wc -l | tr -d ' ') images, ${total} KB, to ${assets_dir}"
+	info 'Commit and push them in the assets repository'
 }
 
 main "$@"
