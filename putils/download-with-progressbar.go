@@ -24,14 +24,23 @@ func (w *progressbarWriter) Write(p []byte) (int, error) {
 // DownloadFileWithProgressbar downloads a file, by url, and writes it to outputPath.
 // The download progress, will be reported via a progressbar.
 func DownloadFileWithProgressbar(progressbar *pterm.ProgressbarPrinter, outputPath, url string, mode os.FileMode) error {
-	path := filepath.Clean(outputPath)
+	path, err := downloadDestination(outputPath)
+	if err != nil {
+		return fmt.Errorf("could not resolve download path: %w", err)
+	}
 
-	out, err := os.Create(path)
+	out, err := os.CreateTemp(filepath.Dir(path), ".pterm-download-*")
 	if err != nil {
 		return fmt.Errorf("could not create download path: %w", err)
 	}
 
-	defer func() { _ = out.Close() }()
+	tempPath := out.Name()
+	defer func() {
+		if tempPath != "" {
+			_ = out.Close()
+			_ = os.Remove(tempPath)
+		}
+	}()
 
 	resp, err := http.Get(url) //nolint:gosec // the URL is intentionally caller-provided
 	if err != nil {
@@ -59,12 +68,54 @@ func DownloadFileWithProgressbar(progressbar *pterm.ProgressbarPrinter, outputPa
 		return err
 	}
 
-	err = os.Chmod(path, mode)
-	if err != nil {
+	if err := out.Chmod(mode); err != nil {
 		return fmt.Errorf("could not chmod file: %w", err)
 	}
 
+	if err := out.Close(); err != nil {
+		return fmt.Errorf("could not close download: %w", err)
+	}
+
+	if err := os.Rename(tempPath, path); err != nil {
+		return fmt.Errorf("could not replace file: %w", err)
+	}
+
+	tempPath = ""
+
 	return nil
+}
+
+func downloadDestination(outputPath string) (string, error) {
+	path := filepath.Clean(outputPath)
+	for range 255 {
+		info, err := os.Lstat(path)
+		switch {
+		case os.IsNotExist(err):
+			return path, nil
+		case err != nil:
+			return "", err
+		case info.Mode()&os.ModeSymlink == 0:
+			return path, nil
+		}
+
+		target, err := os.Readlink(path)
+		if err != nil {
+			return "", err
+		}
+
+		if !filepath.IsAbs(target) {
+			dir, err := filepath.EvalSymlinks(filepath.Dir(path))
+			if err != nil {
+				return "", err
+			}
+
+			target = filepath.Join(dir, target)
+		}
+
+		path = target
+	}
+
+	return "", fmt.Errorf("too many symbolic links resolving %q", outputPath)
 }
 
 // DownloadFileWithDefaultProgressbar downloads a file, by url, and writes it to outputPath.
