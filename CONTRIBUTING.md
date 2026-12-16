@@ -18,6 +18,7 @@ You need Go 1.27 or newer and [Task](https://taskfile.dev). The tasks install th
 | `task lint` | Runs `golangci-lint` with the set in `.golangci.yml` |
 | `task fmt` | Formats the code and applies the lint fixes |
 | `task examples` | Builds every program under `_examples/` and runs the ones that need no keys |
+| `task examples-readme` | Renders the examples and writes their README files; names after `--`, such as `table/demo`, limit it. `task examples-readme-check` finds outdated ones |
 | `task update-snapshots` | Rewrites the golden files from the current output |
 | `task screenshots` | Renders the examples to images, for the before and after of a change to the look |
 | `task skills` | Checks the agent skills and compiles their Go blocks |

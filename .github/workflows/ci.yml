@@ -205,6 +205,9 @@ jobs:
       - name: Build and run examples
         run: task examples
 
+      - name: Check the README files of the examples
+        run: task examples-readme-check
+
   vuln:
     name: Vulnerabilities
     runs-on: ubuntu-latest

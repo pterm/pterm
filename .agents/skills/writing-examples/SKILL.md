@@ -44,6 +44,10 @@ Each program reads top to bottom like a short tutorial that a newcomer understan
 
 `_examples/<printer>/<variant>/main.go`, all lowercase, words joined by hyphens: `_examples/table/from-csv/`. `<printer>` is the type in lowercase; a printer that existed in v0.12 keeps the folder name v0.12 used where that is reasonable (`progressbar` for `Progress`, `bulletlist` for `List`, `slog` for `LogHandler`), so screenshots of both versions line up. Every printer has a `demo`.
 
+### README files
+
+Every example folder, every printer folder and `_examples/` itself have a generated `README.md` with the output and the code. Never edit one. After a change to an example run `task examples-readme -- <printer>/<variant>`, which renders its image and rewrites the files. CI fails on an outdated one. The first paragraph of the package comment becomes the description.
+
 ### Interactive programs
 
 A program that asks gets a `keys.tape` beside its `main.go`: the key presses of a person answering it, in VHS syntax.
