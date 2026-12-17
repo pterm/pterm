@@ -53,6 +53,7 @@ func DownloadFileWithProgressbar(progressbar *pterm.ProgressbarPrinter, outputPa
 	if err != nil {
 		return fmt.Errorf("could not create download path: %w", err)
 	}
+
 	tmpPath := out.Name()
 	defer func() { _ = os.Remove(tmpPath) }()
 
