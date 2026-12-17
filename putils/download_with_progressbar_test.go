@@ -84,3 +84,20 @@ func TestDownloadFileWithProgressbarMissingContentLength(t *testing.T) {
 	err := DownloadFileWithProgressbar(discardProgressbar(), outputPath, server.URL, 0o600)
 	assert.ErrorContains(t, err, "could not determine file size")
 }
+
+func TestDownloadFileWithProgressbarHTTPErrorKeepsExistingFile(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "missing", http.StatusNotFound)
+	}))
+	t.Cleanup(server.Close)
+
+	outputPath := filepath.Join(t.TempDir(), "download.bin")
+	require.NoError(t, os.WriteFile(outputPath, []byte("original contents"), 0o600))
+
+	err := DownloadFileWithProgressbar(discardProgressbar(), outputPath, server.URL, 0o600)
+	require.ErrorContains(t, err, "unexpected status")
+
+	written, err := os.ReadFile(outputPath) //nolint:gosec // Path is test-controlled.
+	require.NoError(t, err)
+	assert.Equal(t, "original contents", string(written))
+}

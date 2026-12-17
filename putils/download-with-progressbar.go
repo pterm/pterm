@@ -26,13 +26,6 @@ func (w *progressbarWriter) Write(p []byte) (int, error) {
 func DownloadFileWithProgressbar(progressbar *pterm.ProgressbarPrinter, outputPath, url string, mode os.FileMode) error {
 	path := filepath.Clean(outputPath)
 
-	out, err := os.Create(path)
-	if err != nil {
-		return fmt.Errorf("could not create download path: %w", err)
-	}
-
-	defer func() { _ = out.Close() }()
-
 	resp, err := http.Get(url) //nolint:gosec // the URL is intentionally caller-provided
 	if err != nil {
 		return fmt.Errorf("error while downloading file: %w", err)
@@ -54,14 +47,32 @@ func DownloadFileWithProgressbar(progressbar *pterm.ProgressbarPrinter, outputPa
 		return fmt.Errorf("could not start progressbar: %w", err)
 	}
 
+	// Download next to the destination and rename at the end, so a failed
+	// download does not truncate a file that is already there.
+	out, err := os.CreateTemp(filepath.Dir(path), ".pterm-download-*")
+	if err != nil {
+		return fmt.Errorf("could not create download path: %w", err)
+	}
+	tmpPath := out.Name()
+	defer func() { _ = os.Remove(tmpPath) }()
+
 	counter := &progressbarWriter{pb: pb}
 	if _, err = io.Copy(out, io.TeeReader(resp.Body, counter)); err != nil {
+		_ = out.Close()
 		return err
 	}
 
-	err = os.Chmod(path, mode)
-	if err != nil {
+	if err = out.Chmod(mode); err != nil {
+		_ = out.Close()
 		return fmt.Errorf("could not chmod file: %w", err)
+	}
+
+	if err = out.Close(); err != nil {
+		return fmt.Errorf("could not close download file: %w", err)
+	}
+
+	if err = os.Rename(tmpPath, path); err != nil {
+		return fmt.Errorf("could not move download into place: %w", err)
 	}
 
 	return nil
