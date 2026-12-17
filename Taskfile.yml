@@ -105,7 +105,7 @@ tasks:
     cmds:
       - go run scripts/migrationguide.go -check
 
-  website:
+  website:dev:
     desc: Capture the examples and start the dev server of pterm.sh on port 4321 (needs Node and pnpm)
     dir: website
     deps: [install:website]
