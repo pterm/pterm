@@ -14,12 +14,12 @@ type part struct {
 }
 
 var parts = []part{
-	{"Take the order", []string{"Input", "Select", "MultiSelect", "NumberInput", "Confirm"}},
-	{"Brew it", []string{"Spinner", "Progress", "Error", "Flow"}},
-	{"The receipt", []string{"KeyValue", "Table", "Checklist", "Tree", "Definitions", "Columns", "Box", "Callout", "Badge"}},
-	{"The kitchen", []string{"Area", "Meter", "Sparkline", "BarChart", "PieChart", "Heatmap"}},
-	{"The logs", []string{"Info", "Success", "Warning", "Debug", "LogHandler", "Inspect"}},
-	{"Pick-up", []string{"Continue", "Summary"}},
+	{"Prompts", []string{"Input", "Select", "MultiSelect", "NumberInput", "Confirm"}},
+	{"Live printers", []string{"Spinner", "Progress", "Error", "Flow"}},
+	{"Data and layout", []string{"KeyValue", "Table", "Checklist", "Tree", "Definitions", "Columns", "Box", "Callout", "Badge"}},
+	{"Charts", []string{"Area", "Meter", "Sparkline", "BarChart", "PieChart", "Heatmap"}},
+	{"Status and logs", []string{"Info", "Success", "Warning", "Debug", "LogHandler", "Inspect"}},
+	{"End of a run", []string{"Continue", "Summary"}},
 }
 
 // bannerCols is the width of the banner that opens a chapter.

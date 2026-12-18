@@ -19,7 +19,7 @@ var errSteam = errors.New("steam pressure is 3.2 bar, the limit is 2.5 bar")
 // Above each printer stands the brew station: the steps of the order and
 // three gauges. It ticks off a step when the printer below it ends.
 func brew(st *stage, o *order) error {
-	st.title("Brew it", "These printers move while the work runs")
+	st.title("Live printers", "They update while the work runs")
 
 	s := newStation(o)
 

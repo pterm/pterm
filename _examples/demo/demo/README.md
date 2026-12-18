@@ -185,12 +185,12 @@ type part struct {
 }
 
 var parts = []part{
-	{"Take the order", []string{"Input", "Select", "MultiSelect", "NumberInput", "Confirm"}},
-	{"Brew it", []string{"Spinner", "Progress", "Error", "Flow"}},
-	{"The receipt", []string{"KeyValue", "Table", "Checklist", "Tree", "Definitions", "Columns", "Box", "Callout", "Badge"}},
-	{"The kitchen", []string{"Area", "Meter", "Sparkline", "BarChart", "PieChart", "Heatmap"}},
-	{"The logs", []string{"Info", "Success", "Warning", "Debug", "LogHandler", "Inspect"}},
-	{"Pick-up", []string{"Continue", "Summary"}},
+	{"Prompts", []string{"Input", "Select", "MultiSelect", "NumberInput", "Confirm"}},
+	{"Live printers", []string{"Spinner", "Progress", "Error", "Flow"}},
+	{"Data and layout", []string{"KeyValue", "Table", "Checklist", "Tree", "Definitions", "Columns", "Box", "Callout", "Badge"}},
+	{"Charts", []string{"Area", "Meter", "Sparkline", "BarChart", "PieChart", "Heatmap"}},
+	{"Status and logs", []string{"Info", "Success", "Warning", "Debug", "LogHandler", "Inspect"}},
+	{"End of a run", []string{"Continue", "Summary"}},
 }
 
 // bannerCols is the width of the banner that opens a chapter.
@@ -273,7 +273,7 @@ var errSteam = errors.New("steam pressure is 3.2 bar, the limit is 2.5 bar")
 // Above each printer stands the brew station: the steps of the order and
 // three gauges. It ticks off a step when the printer below it ends.
 func brew(st *stage, o *order) error {
-	st.title("Brew it", "These printers move while the work runs")
+	st.title("Live printers", "They update while the work runs")
 
 	s := newStation(o)
 
@@ -565,7 +565,7 @@ import (
 // coverSeconds is how long the cover stays on the screen.
 const coverSeconds = 15
 
-const tagline = "Make your Go CLI look good"
+const tagline = "Pretty terminal output for Go"
 
 func today() string {
 	return "Recorded on " + time.Now().Format("2 January 2006")
@@ -672,7 +672,7 @@ import (
 // order number in big letters and turns green when the coffee is picked
 // up.
 func finale(st *stage, o *order) error {
-	st.title("Pick-up", "The coffee is ready")
+	st.title("End of a run", "A key press and a summary")
 
 	// Continue waits for Enter. In a pipe it returns nil at once, so a
 	// script does not stop at it.
@@ -703,8 +703,7 @@ func finale(st *stage, o *order) error {
 	// The last card stays on the screen when the program ends.
 	st.cover(pterm.NewBox(
 		pterm.NewStack(
-			pterm.Bold("Now it is up to you"),
-			pterm.Muted("Try PTerm yourself:"),
+			pterm.Bold("Install PTerm"),
 			"",
 			pterm.Code("go get github.com/pterm/pterm"),
 			"",
@@ -834,7 +833,7 @@ var crema = pterm.FixedTone(color.Hex(0xD0894A))
 // chart per scene. Every scene plays in the frame of the kitchen screen,
 // and the charts grow in frame by frame.
 func kitchen(st *stage, _ *order) error {
-	st.title("The kitchen", "Charts and live numbers")
+	st.title("Charts", "Static charts and a live dashboard")
 
 	scenes := []struct {
 		name, note string
@@ -1045,7 +1044,7 @@ import (
 // The lines go into the log window of brewctl. It keeps the lines of the
 // whole chapter and counts them by level.
 func logs(st *stage, o *order) error {
-	st.title("The logs", "Status lines and log/slog")
+	st.title("Status and logs", "Status lines and a handler for log/slog")
 
 	w := newLogWindow(st)
 
@@ -1063,7 +1062,7 @@ func logs(st *stage, o *order) error {
 		return nil
 	}) // nothing in it fails
 
-	_ = w.scene("LogHandler", "Works with log/slog", func() error {
+	_ = w.scene("LogHandler", "A handler for log/slog", func() error {
 		// A program usually calls slog.SetDefault(slog.New(...)) at the
 		// start of main. The handler prints on stderr of the output, so it
 		// does not break a spinner or a flow that runs at the same time.
@@ -1081,7 +1080,7 @@ func logs(st *stage, o *order) error {
 	// Inspect prints any value for debugging, with its types and fields.
 	// pterm.Inspect prints on the default output, and Output.Inspect on
 	// another output.
-	return w.scene("Inspect", "Shows any Go value", func() error {
+	return w.scene("Inspect", "Prints any Go value", func() error {
 		w.as(levelNone).Inspect(*o)
 		st.p.wait(2.5)
 
@@ -1308,9 +1307,9 @@ func defaultOrder() order {
 // answered line with the hint "default". A prompt without a default
 // returns pterm.ErrNotInteractive there.
 func takeOrder(st *stage, o *order) error {
-	st.title("Take the order", "A script types the answers to five questions")
+	st.title("Prompts", "A script types the answers to five questions")
 
-	err := st.playUnder("Input", "Type a text", slip(o, 1), slipCols, promptRows, func() error {
+	err := st.playUnder("Input", "One line of text", slip(o, 1), slipCols, promptRows, func() error {
 		// st.p.answer gives the script the keys for the next prompt. With
 		// --interactive, and where nobody can answer, it does nothing.
 		st.p.answer("Ada", "enter")
@@ -1675,7 +1674,7 @@ import (
 // brewctl prints the receipt of the order on a roll of paper, one page for
 // each printer and one line after the other.
 func receipt(st *stage, o *order) error {
-	st.title("The receipt", "Printers for data")
+	st.title("Data and layout", "Tables, lists, trees and boxes")
 
 	// Chips go in one value together. A Viewer does not join a line with
 	// other text, so each chip is rendered to its string here.
@@ -1748,7 +1747,7 @@ func receipt(st *stage, o *order) error {
 
 		// Containers take printers as content and give them the width that
 		// is left. Give them the printer, not its String, to keep that.
-		{"Columns, Box", "Put printers side by side", pterm.NewColumns(
+		{"Columns, Box", "Printers side by side", pterm.NewColumns(
 			pterm.NewBox(pterm.NewList([]string{"Gentle froth", "Decaf mode", "Fewer spills"}).WithOrdered(true)).
 				WithTitle("New in 2.0"),
 			pterm.NewBox(pterm.NewEmptyState("No complaints yet").WithHint("brewctl feedback")).
@@ -1757,7 +1756,7 @@ func receipt(st *stage, o *order) error {
 
 		// A badge is loud and stands alone. Chips are quiet and come in
 		// groups.
-		{"Callout, Badge", "Make one message stand out", pterm.NewCallout(fmt.Sprint(
+		{"Callout, Badge", "A highlighted message and a label", pterm.NewCallout(fmt.Sprint(
 			pterm.NewBadge("new").WithTone(pterm.ToneSuccess),
 			" Decaf mode for deploys in the evening: ", pterm.Code("brewctl --decaf"),
 		)).WithTitle("Tip").WithTone(pterm.ToneInfo)},

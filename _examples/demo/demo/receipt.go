@@ -15,7 +15,7 @@ import (
 // brewctl prints the receipt of the order on a roll of paper, one page for
 // each printer and one line after the other.
 func receipt(st *stage, o *order) error {
-	st.title("The receipt", "Printers for data")
+	st.title("Data and layout", "Tables, lists, trees and boxes")
 
 	// Chips go in one value together. A Viewer does not join a line with
 	// other text, so each chip is rendered to its string here.
@@ -88,7 +88,7 @@ func receipt(st *stage, o *order) error {
 
 		// Containers take printers as content and give them the width that
 		// is left. Give them the printer, not its String, to keep that.
-		{"Columns, Box", "Put printers side by side", pterm.NewColumns(
+		{"Columns, Box", "Printers side by side", pterm.NewColumns(
 			pterm.NewBox(pterm.NewList([]string{"Gentle froth", "Decaf mode", "Fewer spills"}).WithOrdered(true)).
 				WithTitle("New in 2.0"),
 			pterm.NewBox(pterm.NewEmptyState("No complaints yet").WithHint("brewctl feedback")).
@@ -97,7 +97,7 @@ func receipt(st *stage, o *order) error {
 
 		// A badge is loud and stands alone. Chips are quiet and come in
 		// groups.
-		{"Callout, Badge", "Make one message stand out", pterm.NewCallout(fmt.Sprint(
+		{"Callout, Badge", "A highlighted message and a label", pterm.NewCallout(fmt.Sprint(
 			pterm.NewBadge("new").WithTone(pterm.ToneSuccess),
 			" Decaf mode for deploys in the evening: ", pterm.Code("brewctl --decaf"),
 		)).WithTitle("Tip").WithTone(pterm.ToneInfo)},

@@ -13,7 +13,7 @@ import (
 // order number in big letters and turns green when the coffee is picked
 // up.
 func finale(st *stage, o *order) error {
-	st.title("Pick-up", "The coffee is ready")
+	st.title("End of a run", "A key press and a summary")
 
 	// Continue waits for Enter. In a pipe it returns nil at once, so a
 	// script does not stop at it.
@@ -44,8 +44,7 @@ func finale(st *stage, o *order) error {
 	// The last card stays on the screen when the program ends.
 	st.cover(pterm.NewBox(
 		pterm.NewStack(
-			pterm.Bold("Now it is up to you"),
-			pterm.Muted("Try PTerm yourself:"),
+			pterm.Bold("Install PTerm"),
 			"",
 			pterm.Code("go get github.com/pterm/pterm"),
 			"",

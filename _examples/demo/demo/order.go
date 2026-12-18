@@ -50,9 +50,9 @@ func defaultOrder() order {
 // answered line with the hint "default". A prompt without a default
 // returns pterm.ErrNotInteractive there.
 func takeOrder(st *stage, o *order) error {
-	st.title("Take the order", "A script types the answers to five questions")
+	st.title("Prompts", "A script types the answers to five questions")
 
-	err := st.playUnder("Input", "Type a text", slip(o, 1), slipCols, promptRows, func() error {
+	err := st.playUnder("Input", "One line of text", slip(o, 1), slipCols, promptRows, func() error {
 		// st.p.answer gives the script the keys for the next prompt. With
 		// --interactive, and where nobody can answer, it does nothing.
 		st.p.answer("Ada", "enter")

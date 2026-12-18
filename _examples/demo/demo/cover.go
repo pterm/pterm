@@ -11,7 +11,7 @@ import (
 // coverSeconds is how long the cover stays on the screen.
 const coverSeconds = 15
 
-const tagline = "Make your Go CLI look good"
+const tagline = "Pretty terminal output for Go"
 
 func today() string {
 	return "Recorded on " + time.Now().Format("2 January 2006")

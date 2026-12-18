@@ -18,7 +18,7 @@ var crema = pterm.FixedTone(color.Hex(0xD0894A))
 // chart per scene. Every scene plays in the frame of the kitchen screen,
 // and the charts grow in frame by frame.
 func kitchen(st *stage, _ *order) error {
-	st.title("The kitchen", "Charts and live numbers")
+	st.title("Charts", "Static charts and a live dashboard")
 
 	scenes := []struct {
 		name, note string

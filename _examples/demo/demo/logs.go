@@ -17,7 +17,7 @@ import (
 // The lines go into the log window of brewctl. It keeps the lines of the
 // whole chapter and counts them by level.
 func logs(st *stage, o *order) error {
-	st.title("The logs", "Status lines and log/slog")
+	st.title("Status and logs", "Status lines and a handler for log/slog")
 
 	w := newLogWindow(st)
 
@@ -35,7 +35,7 @@ func logs(st *stage, o *order) error {
 		return nil
 	}) // nothing in it fails
 
-	_ = w.scene("LogHandler", "Works with log/slog", func() error {
+	_ = w.scene("LogHandler", "A handler for log/slog", func() error {
 		// A program usually calls slog.SetDefault(slog.New(...)) at the
 		// start of main. The handler prints on stderr of the output, so it
 		// does not break a spinner or a flow that runs at the same time.
@@ -53,7 +53,7 @@ func logs(st *stage, o *order) error {
 	// Inspect prints any value for debugging, with its types and fields.
 	// pterm.Inspect prints on the default output, and Output.Inspect on
 	// another output.
-	return w.scene("Inspect", "Shows any Go value", func() error {
+	return w.scene("Inspect", "Prints any Go value", func() error {
 		w.as(levelNone).Inspect(*o)
 		st.p.wait(2.5)
 
