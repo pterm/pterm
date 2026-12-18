@@ -1,0 +1,5 @@
+go test fuzz v1
+string("0\x1b ️0000")
+byte('\x05')
+bool(true)
+bool(false)

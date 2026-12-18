@@ -1,13 +1,16 @@
+// Command demo shows a header that opens the output of a command.
 package main
 
 import "github.com/pterm/pterm"
 
 func main() {
-	// By default the header is only as wide as its content plus the margin.
-	pterm.DefaultHeader.Println("This is the default header!")
+	// The badge names the program, the title the command, and the
+	// description says in one sentence what it does. A blank line follows
+	// the header.
+	pterm.NewHeader("deploy").
+		WithBadge("acme").
+		WithDescription("Roll out a service to a cluster").
+		Render()
 
-	pterm.Println()
-
-	// WithFullWidth stretches the header background across the whole terminal.
-	pterm.DefaultHeader.WithFullWidth().Println("This is a full-width header.")
+	pterm.Info.Println("Deploying api 1.4.2 to production")
 }

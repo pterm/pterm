@@ -1,15 +1,11 @@
+// Command colored shows big text that takes its colors from styled text.
+// Pick it to set one letter or word of a logo apart.
 package main
 
-import (
-	"github.com/pterm/pterm"
-	"github.com/pterm/pterm/putils"
-)
+import "github.com/pterm/pterm"
 
 func main() {
-	// Each LettersFromStringWithStyle call gets its own color, so parts of
-	// the big text can be highlighted independently.
-	pterm.DefaultBigText.WithLetters(
-		putils.LettersFromStringWithStyle("P", pterm.FgCyan.ToStyle()),
-		putils.LettersFromStringWithStyle("Term", pterm.FgLightMagenta.ToStyle())).
-		Render()
+	// Each big letter takes the color of the character it stands for;
+	// letters without a color of their own are in the primary tone.
+	pterm.NewBigText(pterm.Accent("P") + pterm.Primary("Term")).Render()
 }

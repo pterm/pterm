@@ -1,0 +1,219 @@
+---
+import { cellWidth, plainText, screenLines, toHTML, trimMargins } from '../lib/ansi.ts';
+import { poster, usedRows } from '../lib/cast.ts';
+import { recordings } from '../data/recordings.ts';
+import { findCapture, findExample } from '../lib/examples.ts';
+import type { Screen } from '../lib/types.ts';
+
+type Props = {
+	/** The example to show, as "table/demo". */
+	id: string;
+	/** Which capture to show. By default the space decides: 80 columns, or 44 on a phone. */
+	columns?: 'fit' | 'wide' | 'narrow';
+	/** The largest width of a character in pixels. It shrinks until the longest line fits. */
+	cell?: number;
+	/** Show the timeline next to the play button. */
+	timeline?: boolean;
+	/** Show what a coding agent reads. Only for the agentExamples of scripts/generate.ts. */
+	agent?: boolean;
+	/** Show one frame of a recording and no player. */
+	frozen?: boolean;
+	class?: string;
+};
+
+const { id, columns = 'fit', cell = 9, timeline = false, agent = false, frozen = false, class: className } = Astro.props;
+
+const { still, after } = recordings[id] ?? {};
+const example = findExample(id);
+const capture = findCapture(id);
+
+const wanted = agent && capture?.agent !== undefined ? { columns: 80, screen: capture.agent } : undefined;
+if (agent && capture && !wanted) throw new Error(`${id} is not in the agentExamples of scripts/generate.ts`);
+
+const screens: [name: string, screen: Screen][] = wanted
+	? [['only', wanted]]
+	: capture
+	? columns === 'fit' && capture.wide !== capture.narrow && capture.wide.columns !== capture.narrow.columns
+		? [['wide', capture.wide], ['narrow', capture.narrow]]
+		: [['only', columns === 'narrow' ? capture.narrow : capture.wide]]
+	: [];
+
+/** Returns the index of the last frame that contains a text. */
+function lastFrame({ cast }: Screen, text: string): number {
+	const index = cast?.frames.findLastIndex(({ screen }) =>
+		screen.some((i) => plainText(cast.lines[i] ?? '').includes(text)),
+	);
+	if (index === undefined || index < 0) throw new Error(`no frame of ${id} shows "${text}"`);
+
+	return index;
+}
+
+function startTime(screen: Screen): number {
+	return after ? (screen.cast?.frames[lastFrame(screen, after) + 1]?.at ?? 0) : 0;
+}
+
+function firstScreen(screen: Screen): string[] {
+	const { cast } = screen;
+	if (!cast) return screenLines(screen.screen);
+
+	const lines = still
+		? (cast.frames[lastFrame(screen, still)]?.screen.map((i) => cast.lines[i] ?? '') ?? [])
+		: poster(cast);
+
+	return frozen ? trimMargins(lines) : lines;
+}
+---
+
+<div class:list={['terminal', className]} style={`--max-cell:${cell}px`} data-pagefind-ignore="all">
+	{screens.length === 0 && <p class="missing">There is no output for this example yet.</p>}
+	{screens.map(([name, screen]) => {
+		const label = `Output of the ${example.printer}/${example.name} example${agent ? ' under a coding agent' : ''}`;
+		const lines = firstScreen(screen);
+		const html = lines.map(toHTML).join('\n');
+		const style = `--columns:${cellWidth((!frozen && screen.cast?.lines) || lines)};${screen.cast ? `--rows:${usedRows(screen.cast)}` : ''}`;
+
+		return screen.cast && !frozen ? (
+			<pterm-cast class:list={['output', name]} {style} data-src={`/recordings/${id}.${screen.columns}.json`} data-start={startTime(screen)}>
+				<pre class="screen" role="img" aria-label={label} set:html={html} />
+				<div class="controls" hidden>
+					<button type="button" aria-label="Play the recording">
+						<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+							<path class="play" d="M4 2.5v11l9-5.5z" />
+							<path class="pause" d="M4 3h3v10H4zM9 3h3v10H9z" />
+						</svg>
+					</button>
+					<input type="range" min="0" max="1000" value="0" aria-label="Position in the recording" hidden={!timeline} />
+				</div>
+			</pterm-cast>
+		) : (
+			<div class:list={['output', name]} {style}>
+				<pre class="screen" role="img" aria-label={label} set:html={html} />
+			</div>
+		);
+	})}
+</div>
+
+<script>
+	import '../lib/player.ts';
+</script>
+
+<style>
+	.terminal {
+		--pixel: 1px;
+
+		container-type: inline-size;
+	}
+
+	@media (min-resolution: 1.5dppx) {
+		.terminal {
+			--pixel: 0.25px;
+		}
+	}
+
+	.output {
+		display: block;
+		position: relative;
+		/* Whole pixels, or the blocks of a chart show seams between them. */
+		--width: round(down, min(var(--max-cell), 100cqw / var(--columns)), var(--pixel));
+
+		font-size: calc(var(--width) / 0.6);
+	}
+
+	pterm-cast .screen {
+		min-height: calc(var(--rows) * 1lh);
+	}
+
+	.output.narrow {
+		display: none;
+	}
+
+	@container (max-width: 34rem) {
+		.output.wide {
+			display: none;
+		}
+
+		.output.narrow {
+			display: block;
+		}
+	}
+
+	.controls:not([hidden]) {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		margin-top: 0.75rem;
+	}
+
+	button {
+		display: grid;
+		place-items: center;
+		width: 1.75rem;
+		height: 1.75rem;
+		margin-inline-start: -0.4rem;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--tone-faint);
+		cursor: pointer;
+	}
+
+	button:hover {
+		color: var(--tone-accent);
+	}
+
+	path {
+		fill: currentColor;
+	}
+
+	pterm-cast[data-playing] .play,
+	pterm-cast:not([data-playing]) .pause {
+		display: none;
+	}
+
+	input:not([hidden]) {
+		--done: 0%;
+
+		appearance: none;
+		flex: 1;
+		height: 1.75rem;
+		margin: 0;
+		background: none;
+		cursor: pointer;
+	}
+
+	input::-webkit-slider-runnable-track {
+		height: 4px;
+		background: linear-gradient(90deg, var(--tone-accent) var(--done), var(--line) 0);
+	}
+
+	input::-moz-range-track {
+		height: 4px;
+		background: linear-gradient(90deg, var(--tone-accent) var(--done), var(--line) 0);
+	}
+
+	input::-webkit-slider-thumb {
+		appearance: none;
+		width: 4px;
+		height: 16px;
+		margin-top: -6px;
+		background: var(--strong);
+	}
+
+	input::-moz-range-thumb {
+		width: 4px;
+		height: 16px;
+		border: 0;
+		border-radius: 0;
+		background: var(--strong);
+	}
+
+	.missing {
+		font-family: var(--font-mono);
+		color: var(--tone-faint);
+	}
+
+	noscript img {
+		width: 100%;
+		height: auto;
+	}
+</style>

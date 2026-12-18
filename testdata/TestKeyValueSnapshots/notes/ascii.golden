@@ -1,0 +1,6 @@
+Name   api
+Configured in ~/.config/acme
+Port   8080
+
+Restart the service to apply changes.
+

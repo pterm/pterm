@@ -1,34 +1,26 @@
+// Command custom_colors shows a heatmap with a gradient of its own: the
+// error rate of each service in each region, from green to red. Pick it
+// when high values are bad and the colors should say so.
 package main
 
-import (
-	"github.com/pterm/pterm"
-)
+import "github.com/pterm/pterm"
 
 func main() {
-	data := [][]float32{
-		{0.9, 0.2, -0.7, 0.4, -0.5, 0.6, -0.3, 0.8, -0.1, -1.0, 0.1, -0.8, 0.3},
-		{0.2, -0.7, -0.5, -0.3, -0.1, 0.1, 0.3, 0.5, 0.9, -0.9, -0.7, -0.5, -0.3},
-		{0.4, 0.4, -0.3, -1.0, 0.3, -0.2, -0.9, 0.5, -0.3, -1.0, 0.6, -0.2, -0.9},
-		{0.9, -0.5, -0.1, 0.3, 1, -0.7, -0.3, 0.1, 0.7, -0.9, -0.5, 0.2, 0.6},
-		{0.5, 0.6, 0.1, -0.2, -0.7, 0.8, 0.6, 0.1, -0.5, -0.7, 0.7, 0.3, 0.0},
+	errorRate := [][]float64{
+		{0.1, 0.4, 0.2},
+		{1.8, 0.9, 3.6},
+		{0.3, 0.2, 0.7},
+		{2.4, 5.1, 1.2},
 	}
 
-	headerData := pterm.HeatmapAxis{
-		XAxis: []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m"},
-		YAxis: []string{"1", "2", "3", "4", "5"},
-	}
+	regions := []string{"eu", "us", "ap"}
+	services := []string{"api", "auth", "web", "billing"}
 
-	pterm.Info.Println("The following table has no rgb (supported by every terminal), axis data and a legend.")
-	pterm.Println()
-
-	// WithColors replaces the default palette with custom ANSI background
-	// colors, mapped from the lowest to the highest value. Unlike RGB mode,
-	// this works in every terminal.
-	pterm.DefaultHeatmap.
-		WithData(data).
-		WithBoxed(false).
-		WithAxisData(headerData).
-		WithColors(pterm.BgBlue, pterm.BgRed, pterm.BgGreen, pterm.BgYellow).
-		WithLegend().
+	// Tones follow the theme. For colors that must not change with it,
+	// pass pterm.FixedTone.
+	pterm.NewHeatmap(errorRate).
+		WithAxes(regions, services).
+		WithGradient(pterm.ToneSuccess, pterm.ToneWarning, pterm.ToneDanger).
+		WithUnit("% errors").
 		Render()
 }

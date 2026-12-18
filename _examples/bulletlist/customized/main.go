@@ -1,34 +1,15 @@
+// Command customized shows a list with a bullet and a tone of its own. Pick
+// it to match the bullets to the look of a tool.
 package main
 
-import (
-	"github.com/pterm/pterm"
-)
+import "github.com/pterm/pterm"
 
 func main() {
-	// Every item can override the bullet symbol and style the bullet and
-	// text independently. Level controls the indentation depth.
-	bulletListItems := []pterm.BulletListItem{
-		{
-			Level:       0,
-			Text:        "Blue",
-			TextStyle:   pterm.NewStyle(pterm.FgBlue),
-			BulletStyle: pterm.NewStyle(pterm.FgRed),
-		},
-		{
-			Level:       1,
-			Text:        "Green",
-			TextStyle:   pterm.NewStyle(pterm.FgGreen),
-			Bullet:      "-",
-			BulletStyle: pterm.NewStyle(pterm.FgLightWhite),
-		},
-		{
-			Level:       2,
-			Text:        "Cyan",
-			TextStyle:   pterm.NewStyle(pterm.FgCyan),
-			Bullet:      ">",
-			BulletStyle: pterm.NewStyle(pterm.FgYellow),
-		},
-	}
-
-	pterm.DefaultBulletList.WithItems(bulletListItems).Render()
+	// A bullet of your own needs an ASCII form for terminals without
+	// Unicode.
+	pterm.NewList([]string{
+		"Pull the image",
+		"Stop the old container",
+		"Start the new one",
+	}).WithBullet("→", "->").WithTone(pterm.ToneAccent).Render()
 }

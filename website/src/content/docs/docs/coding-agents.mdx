@@ -1,0 +1,67 @@
+---
+title: Coding agents
+description: What a program built with PTerm prints when a coding agent runs it, and the skills for agents that write code with PTerm.
+---
+
+import { getCollection } from 'astro:content';
+import AgentOutput from '../../../components/AgentOutput.astro';
+import { site } from '../../../data/site.ts';
+
+## Skills
+
+Skills are instructions for coding agents. The ones for PTerm cover printers, common mistakes, testing and theming. They send the agent to the docs and examples of the PTerm version in your project, so they fit that version. Run this in your project:
+
+```sh
+npx skills add pterm/pterm
+```
+
+The command asks for your agents and copies the skills to the folders they read. These are available:
+
+<dl>
+	{(await getCollection('skills')).map(({ id, data }) => (
+		<>
+			<dt><a href={`${site.repository}/blob/main/skills/${id}/SKILL.md`}><code>{data.name}</code></a></dt>
+			<dd>{data.description}</dd>
+		</>
+	))}
+</dl>
+
+CI compiles the Go code in the skills against the current version of PTerm.
+
+## Output under an agent
+
+When a coding agent runs your program, PTerm uses [static mode](/docs/output-modes/):
+
+- A spinner or a progress bar prints one line at the start and one at the end. An area prints its last content. Nothing is redrawn.
+- A prompt returns its default. If it has none, `Show` returns `ErrNotInteractive`. No prompt waits for a key.
+- The output has no colors and no bold or underlined text. Marks and words such as `✓`, `✗` and "stopped" show the state.
+
+This is the output of [progressbar/multiple](/examples/progressbar/#multiple):
+
+<div class="not-content"><AgentOutput id="progressbar/multiple" /></div>
+
+In an 80-column terminal, this program writes about 70,000 bytes, most of them to redraw the bars. Under an agent it writes about 270 bytes.
+
+A confirmation with a default prints the answer it returns:
+
+<div class="not-content"><AgentOutput id="confirm/demo" /></div>
+
+## Detection
+
+PTerm detects an agent if `AI_AGENT` is set, or one of the variables that single tools set, such as `CURSOR_AGENT`, `GEMINI_CLI` and `CODEX_CI`. The API reference has [the full list](https://pkg.go.dev/github.com/pterm/pterm#hdr-Environment_variables). Output to a pipe is static and has no colors without any of these variables.
+
+To see what an agent sees, set the variable yourself:
+
+```sh
+AI_AGENT=1 go run .
+```
+
+`PTERM_MODE=interactive` and `FORCE_COLOR=3` bring back interactive mode and colors, for example to let an agent check a spinner in a pseudo-terminal.
+
+## Tests
+
+With [`ptermtest`](/docs/testing/), an agent can check the output of a program in a Go test. The package returns the screen as plain text and answers prompts with scripted keys.
+
+## Migration from v0.12
+
+The migration guide has a [prompt for a coding agent](/docs/migrate/#prompt-for-a-coding-agent) that moves a project to v0.13.

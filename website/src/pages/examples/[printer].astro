@@ -1,0 +1,248 @@
+---
+import type { GetStaticPaths } from 'astro';
+import { Code } from '@astrojs/starlight/components';
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import Terminal from '../../components/Terminal.astro';
+import { site } from '../../data/site.ts';
+import { exampleId, exampleTitle, explorerSidebar, printers, sourceURL, type Printer } from '../../lib/examples.ts';
+
+export const getStaticPaths = (() =>
+	printers.map((printer) => ({ params: { printer: printer.slug }, props: { printer } }))) satisfies GetStaticPaths;
+
+type Props = { printer: Printer };
+
+const { printer } = Astro.props;
+const { type } = printer;
+
+const options = type?.methods.filter((method) => method.name.startsWith('With')) ?? [];
+const number = printer.examples.length;
+
+const headings = [
+	...printer.examples.map((example) => ({ depth: 2, slug: example.name, text: exampleTitle(example) })),
+	...(type ? [{ depth: 2, slug: 'reference', text: 'Reference' }] : []),
+	...(options.length > 0 ? [{ depth: 2, slug: 'options', text: 'Options' }] : []),
+];
+
+/** Longer programs start folded, so the next example is not far away. */
+const foldAfter = 45;
+const lineCount = (code: string) => code.trimEnd().split('\n').length;
+
+/** "WithHeader returns a copy of the table that treats ..." as "Treats ...". */
+function shorten(synopsis: string): string {
+	const text = synopsis.replace(/^\w+ returns a copy of the [\w-]+(?: [\w-]+)?? (?:that|whose|which|with) /, '');
+
+	return text === synopsis ? synopsis : text.charAt(0).toUpperCase() + text.slice(1);
+}
+---
+
+<StarlightPage
+	frontmatter={{
+		title: printer.title,
+		description: `${printer.intro} ${number === 1 ? 'One example' : `${number} examples`} in Go with output and code.`,
+		head: [{ tag: 'title', content: `${printer.title} examples | ${site.name}` }],
+	}}
+	sidebar={explorerSidebar}
+	{headings}
+>
+	<div class="printer not-content">
+		<p class="intro">{printer.intro}</p>
+		{type && (
+			<ul class="constructors">
+				{type.constructors.map((constructor) => (
+					<li><a href={`${site.reference}#${constructor.name}`}>pterm.{constructor.signature}</a></li>
+				))}
+			</ul>
+		)}
+
+		{printer.examples.map((example) => {
+			const id = exampleId(example);
+
+			return (
+				<section aria-labelledby={example.name}>
+					<h2 id={example.name}><a href={`#${example.name}`}>{exampleTitle(example)}</a></h2>
+					<p>{example.summary}</p>
+					<div class="output"><Terminal {id} timeline cell={9} /></div>
+					{example.files.map((file) => (
+						<details open={example.files.length === 1 && lineCount(file.code) <= foldAfter}>
+							<summary><span>{file.name}</span> <small>{lineCount(file.code)} lines</small></summary>
+							<Code code={file.code} lang="go" />
+						</details>
+					))}
+					<a class="source" href={sourceURL(`_examples/${id}/main.go`)}>View {id} on GitHub</a>
+				</section>
+			);
+		})}
+
+		{type && (
+			<section aria-labelledby="reference">
+				<h2 id="reference"><a href="#reference">Reference</a></h2>
+				<div class="godoc" set:html={type.html} />
+				<a class="source" href={`${site.reference}#${type.name}`}>Read {type.name} on pkg.go.dev</a>
+			</section>
+		)}
+
+		{type && options.length > 0 && (
+			<section aria-labelledby="options">
+				<h2 id="options"><a href="#options">Options</a></h2>
+				<p>Every option returns a changed copy.</p>
+				<dl>
+					{options.map((option) => (
+						<div>
+							<dt><a href={`${site.reference}#${type.name}.${option.name}`}>{option.signature.replace(/ [\w[\], ]+$/, '')}</a></dt>
+							<dd>{shorten(option.synopsis)}</dd>
+						</div>
+					))}
+				</dl>
+			</section>
+		)}
+	</div>
+</StarlightPage>
+
+<style>
+	.printer {
+		--sl-content-width: 50rem;
+	}
+
+	p {
+		margin: 0;
+	}
+
+	.intro {
+		font-size: 1.1875rem;
+		line-height: 1.55;
+	}
+
+	.constructors {
+		margin: 1rem 0 0;
+		padding: 0;
+		list-style: none;
+		font-family: var(--font-mono);
+		font-size: 0.9375rem;
+	}
+
+	.constructors a,
+	dt a {
+		color: var(--tone-accent);
+		text-decoration: none;
+		overflow-wrap: anywhere;
+	}
+
+	.constructors a:hover,
+	dt a:hover {
+		text-decoration: underline;
+		text-underline-offset: 0.3em;
+	}
+
+	section {
+		margin-top: 3.5rem;
+	}
+
+	h2 {
+		margin: 0 0 0.35rem;
+		font-size: 1.625rem;
+		font-weight: 700;
+		line-height: 1.2;
+	}
+
+	h2 a {
+		color: var(--strong);
+		text-decoration: none;
+	}
+
+	h2 a:hover::after {
+		content: ' #';
+		color: var(--tone-faint);
+	}
+
+	.output {
+		margin-block: 1.5rem;
+	}
+
+	details {
+		margin-top: 0.25rem;
+		background: var(--sunken);
+	}
+
+	summary {
+		padding: 0.6rem 1.25rem;
+		font-family: var(--font-mono);
+		font-size: 0.875rem;
+		color: var(--term-fg);
+		cursor: pointer;
+	}
+
+	summary:hover {
+		color: var(--tone-accent);
+	}
+
+	summary small {
+		margin-inline-start: 1ch;
+		font-size: inherit;
+		color: var(--tone-faint);
+	}
+
+	.source {
+		display: inline-block;
+		margin-top: 0.75rem;
+		font-family: var(--font-mono);
+		font-size: 0.875rem;
+		color: var(--tone-muted);
+		text-underline-offset: 0.3em;
+		text-decoration-color: var(--line);
+	}
+
+	.source:hover {
+		color: var(--tone-accent);
+	}
+
+	.godoc {
+		margin-top: 1rem;
+	}
+
+	.godoc :global(p),
+	.godoc :global(li) {
+		margin: 0 0 1rem;
+	}
+
+	.godoc :global(a) {
+		color: var(--tone-accent);
+		text-underline-offset: 0.3em;
+		text-decoration-color: var(--tone-faint);
+	}
+
+	.godoc :global(a:hover) {
+		text-decoration-color: currentColor;
+	}
+
+	.godoc :global(pre) {
+		margin: 0 0 1.25rem;
+		padding: 1rem 1.25rem;
+		background: var(--sunken);
+		font-family: var(--font-mono);
+		font-size: 0.875rem;
+		line-height: round(1.5em, 1px);
+		overflow-x: auto;
+		tab-size: 4;
+	}
+
+	dl {
+		margin: 1.25rem 0 0;
+	}
+
+	dl > div {
+		padding-block: 0.75rem;
+		border-top: 1px solid var(--line);
+	}
+
+	dt {
+		font-family: var(--font-mono);
+		font-size: 0.9375rem;
+	}
+
+	dd {
+		margin: 0.15rem 0 0;
+		font-size: 0.9375rem;
+		line-height: 1.55;
+		color: var(--tone-muted);
+	}
+</style>

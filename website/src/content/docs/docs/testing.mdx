@@ -1,0 +1,96 @@
+---
+title: Testing
+description: How to test the output, the prompts and the spinners of a Go CLI with the ptermtest package.
+---
+
+The package `ptermtest` creates a terminal in memory for a test. It is 80 columns wide, has no colors and ignores environment variables, so the result is the same on every machine.
+
+## Printed output
+
+Pass a `*pterm.Output` to the code you want to test. In production, pass `pterm.Default()`.
+
+```go
+package report_test
+
+import (
+	"testing"
+
+	"github.com/pterm/pterm"
+	"github.com/pterm/pterm/ptermtest"
+)
+
+func Report(out *pterm.Output, rows [][]string) {
+	out.Println(pterm.NewTable(rows).WithHeader(true))
+	pterm.Warning.WithOutput(out).Println("disk almost full")
+}
+
+func TestReport(t *testing.T) {
+	term := ptermtest.New(t)
+
+	Report(term.Output(), [][]string{{"Name", "Status"}, {"api", "running"}})
+
+	want := "NAME   STATUS\n" +
+		"──────────────\n" +
+		"api    running\n" +
+		"▲ disk almost full"
+	if got := term.Screen(); got != want {
+		t.Errorf("Report printed:\n%s\nwant:\n%s", got, want)
+	}
+}
+```
+
+`Screen` returns the final screen as plain text.
+
+If the code prints to the default output, call `pterm.SetDefault(term.Output())` in the test and restore the old default in `t.Cleanup`. Such a test cannot run in parallel.
+
+## Prompts
+
+`NewInteractive` creates a terminal that reads keys. Send them before you call the code:
+
+```go
+func TestSetup(t *testing.T) {
+	term := ptermtest.NewInteractive(t)
+	term.Type("acme")
+	term.Press("enter")
+
+	name, err := pterm.NewInput("Project name").WithOutput(term.Output()).Show()
+	if err != nil || name != "acme" {
+		t.Errorf("Show() = %q, %v; want acme, nil", name, err)
+	}
+
+	if got, want := term.Screen(), "✓ Project name  acme"; got != want {
+		t.Errorf("screen:\n%s\nwant:\n%s", got, want)
+	}
+}
+```
+
+If there are not enough keys, the prompt returns `pterm.ErrInputClosed` instead of waiting. The test also fails if keys are left over.
+
+To test how your code behaves in CI, use `ptermtest.New`. Prompts then return their default or `pterm.ErrNotInteractive`.
+
+## Spinners and progress bars
+
+Run the test with `testing/synctest`. Its clock is fake, so a sleep takes no time and the elapsed time on the screen is exact:
+
+```go
+func TestBuild(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		term := ptermtest.New(t)
+
+		err := pterm.NewSpinner("Building").WithOutput(term.Output()).Run(func() error {
+			time.Sleep(3 * time.Second)
+
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if got, want := term.Screen(), "○ Building\n✓ Building  3.0s"; got != want {
+			t.Errorf("screen:\n%s\nwant:\n%s", got, want)
+		}
+	})
+}
+```
+
+The [reference of `ptermtest`](https://pkg.go.dev/github.com/pterm/pterm/ptermtest) also covers colors, pasted text and exit codes.

@@ -1,0 +1,6 @@
+--env <name>     Environment to deploy to. Defaults to the one named in
+                 acme.toml.
+--replicas <n>   Number of instances to run. The rollout replaces them one at a
+                 time, so a single replica means a short gap in service.
+-y, --yes        Answer every confirmation with yes.
+

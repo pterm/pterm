@@ -1,618 +1,398 @@
-package pterm_test
-
-// This file contains pterm's printer contract tests.
-//
-// Every printer must follow the conventions documented in printers.go. Instead
-// of repeating near-identical tests in every *_printer_test.go file, the
-// contracts are verified here once, systematically, for every printer:
-//
-//   - Builder contract: every With* method uses a value receiver, returns a
-//     pointer to a modified copy, never mutates the printer it was called on,
-//     and actually sets the field it is named after.
-//   - TextPrinter contract: the Print* methods write exactly what the
-//     corresponding Sprint* methods return, PrintOnError only prints non-nil
-//     errors, custom writers are honored, and styling can be stripped or
-//     disabled without changing the visible text layout.
-//   - RenderPrinter contract: Render() writes exactly what Srender() returns,
-//     and the same styling guarantees hold.
-//
-// The per-printer test files then only need to test the printer's actual
-// rendering behavior (layout, math, alignment), not the plumbing.
+package pterm
 
 import (
-	"encoding/csv"
+	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"reflect"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
-	"github.com/pterm/pterm"
+	"atomicgo.dev/color"
+	"github.com/pterm/pterm/internal/layout"
+	"github.com/pterm/pterm/internal/vttest"
 )
 
-// stripANSI removes all ANSI escape codes (colors, styles, hyperlinks) from s.
-func stripANSI(s string) string {
-	return pterm.RemoveColorFromString(s)
+// stringViewer is every static printer: a [Viewer] with the three verbs.
+type stringViewer interface {
+	Viewer
+	fmt.Stringer
+	io.WriterTo
+	Render()
 }
 
-// restoreGlobalStyling makes sure a test that toggles the global styling/color
-// state leaves it in the default (fully enabled) state for later tests.
-func restoreGlobalStyling(t *testing.T) {
-	t.Helper()
-	t.Cleanup(func() {
-		pterm.EnableStyling()
-		pterm.EnableColor()
-	})
+// contractViewers returns the printers that the contract tests run on, with
+// content that stresses them: styled cells, wide characters, long text. A
+// new printer joins the contract by adding its values here.
+func contractViewers() map[string]stringViewer {
+	styled := "\x1b[38;2;110;223;135mrunning\x1b[0m"
+	long := "The file moved to the shared config in the last release, so run the migration once."
+	rows := [][]string{
+		{"Name", "Status", "Region", "Replicas", "Note"},
+		{"api", styled, "eu-central-1", "5", "The file moved to the shared config in the last release."},
+		{"日本語のサービス", "degraded", "eu-west-1", "1", "line one\nline two"},
+		{"short"},
+	}
+
+	return map[string]stringViewer{
+		"table":          NewTable(rows).WithHeader(true),
+		"table/headless": NewTable(rows),
+		"table/bordered": NewTable(rows).WithHeader(true).WithBorder(BorderRounded).WithRowLines(true),
+		"table/options": NewTable(rows).WithHeader(true).WithStripes(true).
+			WithColumnShrink(4, ShrinkStart).WithColumnOptional(2, true).WithColumnMaxWidth(0, 8),
+		"table/width": NewTable(rows).WithHeader(true).WithWidth(30),
+		"stack": NewStack("The file moved to the shared config in the last release.", styled, NewTable(rows).WithHeader(true)).
+			WithGap(1),
+		"stack/align": NewStack("日本語のサービス", NewBox(styled)).WithAlign(AlignCenter).WithEachLine(true),
+		"stack/width": NewStack(NewTable(rows).WithHeader(true)).WithAlign(AlignRight).WithWidth(30),
+		"box":         NewBox(NewTable(rows).WithHeader(true), styled).WithTitle("Services in 日本語").WithFooter(styled),
+		"box/options": NewBox("The file moved to the shared config in the last release.").WithBorder(BorderDouble).
+			WithTone(ToneSuccess).WithPadding(1, 3).WithExpand(true).WithTitleAlign(AlignCenter).WithTitle("Moved"),
+		"box/none":  NewBox(styled, "日本語のサービス").WithBorder(BorderNone).WithTitle("Plain").WithFooter("end"),
+		"box/width": NewBox(NewTable(rows)).WithWidth(30),
+		"columns": NewColumns(NewBox(NewTable(rows).WithHeader(true)), styled,
+			"The file moved to the shared config in the last release."),
+		"columns/equal":  NewColumns(NewBox("a").WithExpand(true), NewBox("日本語のサービス")).WithEqualWidth(true),
+		"columns/widths": NewColumns(NewTable(rows), styled, "line one\nline two").WithWidths(24, 0, 12).WithGap(2),
+		"columns/width":  NewColumns(NewTable(rows), NewBox(styled)).WithWidth(30),
+
+		"keyvalue": NewKeyValue([]Pair{
+			{Key: "Status", Value: styled, Hint: "since 4d"},
+			{Key: "日本語のラベル", Value: "The file moved to the shared config in the last release."},
+			{Key: "Nested", Value: NewTable(rows).WithHeader(true)},
+			{Key: "a note between rows"},
+			{},
+		}),
+		"definitions": NewDefinitions([]Pair{
+			{Key: "--env <name>", Value: "Environment to deploy to. Defaults to the one named in acme.toml."},
+			{Key: "-y, --yes", Value: styled + " line one\nline two"},
+		}),
+		"list": NewListFromNodes([]Node{
+			{Text: "Build the image", Hint: "about 4 minutes", Children: []Node{{Text: "日本語のテキスト " + styled}}},
+			{Text: "The file moved to the shared config in the last release."},
+		}),
+		"list/ordered": NewList([]string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j"}).WithOrdered(true),
+		"tree": NewTree([]Node{{Text: "api", Children: []Node{
+			{Text: "cmd", Children: []Node{{Text: "server " + styled, Hint: "main package"}}},
+			{Text: "The file moved to the shared config in the last release.\nline two"},
+		}}}),
+		"checklist": NewChecklist([]CheckItem{
+			{Text: "Lint", State: CheckDone},
+			{Text: "日本語のテキスト", State: CheckFailed, Hint: "2 of 86 failed"},
+			{Text: "The file moved to the shared config in the last release.", State: CheckRunning},
+			{Text: styled, State: CheckSkipped},
+		}),
+
+		"paragraph":       NewParagraph(long + "\n\n" + styled + " 日本語のテキスト"),
+		"paragraph/width": NewParagraph(long).WithWidth(30),
+		"badge":           NewBadge("日本語 " + styled).WithTone(ToneWarning),
+		"chip":            NewChip("日本語 " + styled).WithTone(ToneSuccess),
+		"keyhints":        NewKeyHints([]Pair{{Key: "up down", Value: "move"}, {Key: "enter", Value: styled}, {Value: long}}),
+		"summary":         NewSummary([]Pair{{Value: 3, Key: "removed"}, {Value: styled, Key: "日本語"}, {Key: long}}),
+		"rule":            NewRule().WithTitle("Results " + styled),
+		"rule/width":      NewRule().WithTitle(long).WithWidth(30),
+		"header":          NewHeader("deploy").WithBadge("acme").WithDescription(long),
+		"section": NewSection("Runtime "+styled, long, NewTable(rows).WithHeader(true),
+			NewSection("日本語", Info.Sprint(long))).WithHint("where this run happens"),
+		"emptystate": NewEmptyState("No deployments yet " + styled).WithHint(long),
+		"callout": NewCallout(long, NewTable(rows).WithHeader(true)).
+			WithTitle("Heads up").WithTone(ToneWarning).WithHint(long),
+		"callout/error": NewCalloutFromError(fmt.Errorf("deploy: %w", ErrorWithHint(errors.New(long), "Run it again"))),
+
+		"meter": NewMeter(2.1, 6.2).WithLabel("日本語のディスク").WithHint(styled + " of the quota that was set for the team").
+			WithWarningAt(0.3).WithDangerAt(0.9),
+		"sparkline": NewSparkline([]float64{2, 3, -1, 8, 5, 0, 13, 21}).WithLabel("日本語 " + styled).
+			WithValue("42 ms").WithHint("The file moved to the shared config in the last release."),
+		"barchart": NewBarChart([]DataPoint{
+			{Label: "日本語のサービス", Value: 1284}, {Label: styled, Value: -842, Tone: ToneWarning}, {Label: "short", Value: 7},
+		}).WithLegend(true),
+		"barchart/vertical": NewBarChart([]DataPoint{
+			{Label: "日本語", Value: 128400}, {Label: styled, Value: -842}, {Label: "short", Value: 7},
+		}).WithVertical(true).WithHeight(5),
+		"barchart/grouped": NewBarChartFromSeries([]string{"日本語のサービス", styled}, []Series{
+			{Label: "last week", Values: []float64{1104, 790.5}}, {Label: "this week " + styled, Values: []float64{1284}},
+		}),
+		"barchart/width": NewBarChart([]DataPoint{{Label: "eu-central-1", Value: 1284}, {Label: "us-east-1", Value: 842}}).WithWidth(24),
+		"piechart": NewPieChart([]DataPoint{
+			{Label: "日本語", Value: 48}, {Label: styled, Value: 27}, {Label: "The file moved to the shared config", Value: 15},
+		}),
+		"heatmap": NewHeatmap([][]float64{{1, 4, 9}, {2, 6}, {3, 5, 7}}).
+			WithAxes([]string{"月曜日", styled, "Wed"}, []string{"日本語", "short", styled}).WithUnit("requests/s"),
+		"heatmap/values":   NewHeatmap([][]float64{{1284, 4, 9}, {2, 6, 0.5}}).WithValues(true),
+		"bigtext":          NewBigText(styled + " 日本語 Deploy the api"),
+		"bigtext/gradient": NewBigText("Release 1.4.2").WithGradient(TonePrimary, ToneAccent, ToneSuccess),
+	}
 }
 
-// ---------------------------------------------------------------------------
-// Builder contract
-// ---------------------------------------------------------------------------
+// zeroViewers returns the zero value of every static printer.
+func zeroViewers() map[string]stringViewer {
+	return map[string]stringViewer{
+		"Table":       Table{},
+		"Stack":       Stack{},
+		"Columns":     Columns{},
+		"KeyValue":    KeyValue{},
+		"Definitions": Definitions{},
+		"List":        List{},
+		"Tree":        Tree{},
+		"Checklist":   Checklist{},
+		"Paragraph":   Paragraph{},
+		"Badge":       Badge{},
+		"Chip":        Chip{},
+		"KeyHints":    KeyHints{},
+		"Summary":     Summary{},
+		"Section":     Section{},
 
-// builderPrinters lists every exported printer (and printer-like type) that
-// follows the With* builder convention. Add new printers here.
-var builderPrinters = []any{
-	// Text printers
-	pterm.BasicTextPrinter{},
-	pterm.BoxPrinter{},
-	pterm.CenterPrinter{},
-	pterm.HeaderPrinter{},
-	pterm.ParagraphPrinter{},
-	pterm.PrefixPrinter{},
-	pterm.SectionPrinter{},
-	// Render printers
-	pterm.BarChartPrinter{},
-	pterm.BigTextPrinter{},
-	pterm.BulletListPrinter{},
-	pterm.HeatmapPrinter{},
-	pterm.PanelPrinter{},
-	pterm.TablePrinter{},
-	pterm.TreePrinter{},
-	// Live printers
-	pterm.AreaPrinter{},
-	pterm.MultiPrinter{},
-	pterm.ProgressbarPrinter{},
-	pterm.SpinnerPrinter{},
-	// Interactive printers
-	pterm.InteractiveConfirmPrinter{},
-	pterm.InteractiveContinuePrinter{},
-	pterm.InteractiveMultiselectPrinter{},
-	pterm.InteractiveSelectPrinter{},
-	pterm.InteractiveTextInputPrinter{},
-	// Other builder-style types
-	pterm.Logger{},
+		// The zero Meter is an empty meter at 0%, so it is not here.
+		"Sparkline": Sparkline{},
+		"BarChart":  BarChart{},
+		"PieChart":  PieChart{},
+		"Heatmap":   Heatmap{},
+		"BigText":   BigText{},
+	}
 }
 
-// builderSeeds provides a non-zero starting instance for printers whose With*
-// methods depend on existing state (e.g. options that must already be set).
-var builderSeeds = map[string]any{
-	"InteractiveContinuePrinter": pterm.InteractiveContinuePrinter{Options: []string{"yes", "no"}},
-}
+func TestViewerContract(t *testing.T) {
+	for name, v := range contractViewers() {
+		t.Run(name, func(t *testing.T) {
+			for _, variant := range vttest.Variants() {
+				for _, width := range []int{variant.Width, 40, 20, 13, 7, 3, 1} {
+					out := variantOutput(io.Discard, variant).WithWidth(width)
+					got := v.View(out.Canvas())
 
-// builderArgs provides explicit arguments for With* methods whose parameters
-// must be consistent with the printer's state (index bounds, matching slice
-// lengths) and therefore cannot be synthesized blindly.
-var builderArgs = map[string][]any{
-	"InteractiveContinuePrinter.WithDefaultValueIndex": {1},
-	"InteractiveContinuePrinter.WithDefaultValue":      {"no"},
-	"InteractiveContinuePrinter.WithHandles":           {[]string{"y", "n"}},
-}
-
-// TestBuilderContract verifies the With* builder convention for every printer:
-//
-//  1. Every With* method must be declared on a value receiver (so it can never
-//     mutate the printer it is called on) and return *T.
-//  2. Calling a With* method must return a copy in which something actually
-//     changed; if the struct has a field named after the method (WithFoo ->
-//     Foo), that field must now hold the given value.
-//  3. The original printer must be left untouched (deep-equal to before).
-func TestBuilderContract(t *testing.T) {
-	for _, printer := range builderPrinters {
-		printerType := reflect.TypeOf(printer)
-		t.Run(printerType.Name(), func(t *testing.T) {
-			ptrType := reflect.PointerTo(printerType)
-
-			valueMethods := map[string]bool{}
-			for method := range printerType.Methods() {
-				valueMethods[method.Name] = true
-			}
-
-			for method := range ptrType.Methods() {
-				if !strings.HasPrefix(method.Name, "With") {
-					continue
-				}
-
-				t.Run(method.Name, func(t *testing.T) {
-					// 1. Value receiver: pointer-receiver With* methods would
-					// mutate the original printer and break chaining safety.
-					require.True(t, valueMethods[method.Name],
-						"%s.%s must use a value receiver (see printers.go)", printerType.Name(), method.Name)
-
-					m, _ := printerType.MethodByName(method.Name)
-					requireBuilderSignature(t, printerType, m)
-
-					original := reflect.New(printerType).Elem()
-					if seed, ok := builderSeeds[printerType.Name()]; ok {
-						original.Set(reflect.ValueOf(seed))
+					if strings.HasSuffix(got, "\n") {
+						t.Errorf("%s: View at width %d ends in a newline", variant.Name, width)
 					}
 
-					before := original.Interface()
-
-					var args, synthesized []reflect.Value
-
-					if explicit, ok := builderArgs[printerType.Name()+"."+method.Name]; ok {
-						for _, arg := range explicit {
-							args = append(args, reflect.ValueOf(arg))
-							synthesized = append(synthesized, reflect.ValueOf(arg))
+					for line := range strings.SplitSeq(got, "\n") {
+						if w := (layout.Ruler{}).Width(line); w > width {
+							t.Errorf("%s: View at width %d has a line of %d cells: %q", variant.Name, width, w, line)
 						}
+					}
+
+					if variant.Colors == vttest.NoColor {
+						vttest.NoEscapes(t, got)
 					} else {
-						args, synthesized = synthesizeArgs(t, m.Func.Type())
+						wellFormed(t, got)
 					}
-
-					result := original.Method(m.Index).Call(args)
-
-					// 3. The original value must not have been changed.
-					assert.Equal(t, before, original.Interface(),
-						"%s.%s mutated its receiver", printerType.Name(), method.Name)
-
-					got := result[0]
-					require.False(t, got.IsNil(), "%s.%s returned nil", printerType.Name(), method.Name)
-
-					modified := got.Elem()
-
-					// 2. The named field (if any) must hold the given value.
-					fieldName := strings.TrimPrefix(method.Name, "With")
-					if !assertFieldSet(t, printerType, modified, fieldName, m.Func.Type(), synthesized) {
-						// No matching field: at minimum, the call must have
-						// changed *something* on the copy.
-						assert.NotEqual(t, before, modified.Interface(),
-							"%s.%s changed nothing on the returned copy", printerType.Name(), method.Name)
-					}
-				})
-			}
-		})
-	}
-}
-
-// requireBuilderSignature checks that a With* method returns exactly one
-// value: a pointer to its own printer type.
-func requireBuilderSignature(t *testing.T, printerType reflect.Type, m reflect.Method) {
-	t.Helper()
-
-	funcType := m.Func.Type()
-	require.Equal(t, 1, funcType.NumOut(),
-		"%s.%s must return exactly one value", printerType.Name(), m.Name)
-	require.Equal(t, reflect.PointerTo(printerType), funcType.Out(0),
-		"%s.%s must return *%s", printerType.Name(), m.Name, printerType.Name())
-}
-
-// synthesizeArgs builds a non-zero argument list for the given method type
-// (index 0 is the receiver, which is skipped). For variadic bool methods
-// (the `WithFoo(b ...bool)` pattern) no argument is passed, because the
-// convention is that the bare call sets the flag to true.
-//
-// It returns the call arguments and the plain values that were synthesized
-// (excluding the receiver), so callers can verify fields against them.
-func synthesizeArgs(t *testing.T, funcType reflect.Type) (args []reflect.Value, synthesized []reflect.Value) {
-	t.Helper()
-
-	for i := 1; i < funcType.NumIn(); i++ {
-		paramType := funcType.In(i)
-		if funcType.IsVariadic() && i == funcType.NumIn()-1 {
-			if paramType.Elem().Kind() == reflect.Bool {
-				return args, synthesized // bare call => flag defaults to true
-			}
-
-			value := synthesizeValue(t, paramType.Elem(), 0)
-			args = append(args, value)
-			synthesized = append(synthesized, value)
-
-			return args, synthesized
-		}
-
-		value := synthesizeValue(t, paramType, 0)
-		args = append(args, value)
-		synthesized = append(synthesized, value)
-	}
-
-	return args, synthesized
-}
-
-// synthesizeValue creates a non-zero value of the given type, so that setter
-// effects are distinguishable from the zero value.
-func synthesizeValue(t *testing.T, typ reflect.Type, depth int) reflect.Value {
-	t.Helper()
-
-	if depth > 4 {
-		return reflect.Zero(typ)
-	}
-
-	// Types that must be built through their constructor to be usable, or
-	// whose meaningful state lives in unexported fields.
-	switch typ {
-	case reflect.TypeFor[*csv.Reader]():
-		return reflect.ValueOf(csv.NewReader(strings.NewReader("a,b\nc,d\n")))
-	case reflect.TypeFor[time.Time]():
-		return reflect.ValueOf(time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC))
-	}
-
-	switch typ.Kind() {
-	case reflect.Bool:
-		return reflect.ValueOf(true).Convert(typ)
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		return reflect.ValueOf(int64(42)).Convert(typ)
-	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-		return reflect.ValueOf(uint64(42)).Convert(typ)
-	case reflect.Float32, reflect.Float64:
-		return reflect.ValueOf(4.2).Convert(typ)
-	case reflect.String:
-		return reflect.ValueOf("pterm-contract-test").Convert(typ)
-	case reflect.Slice:
-		slice := reflect.MakeSlice(typ, 1, 1)
-		slice.Index(0).Set(synthesizeValue(t, typ.Elem(), depth+1))
-
-		return slice
-
-	case reflect.Map:
-		m := reflect.MakeMap(typ)
-		m.SetMapIndex(synthesizeValue(t, typ.Key(), depth+1), synthesizeValue(t, typ.Elem(), depth+1))
-
-		return m
-
-	case reflect.Pointer:
-		ptr := reflect.New(typ.Elem())
-		ptr.Elem().Set(synthesizeValue(t, typ.Elem(), depth+1))
-
-		return ptr
-
-	case reflect.Struct:
-		value := reflect.New(typ).Elem()
-		// Make the struct non-zero by setting its first settable field.
-		for i := range typ.NumField() {
-			if field := value.Field(i); field.CanSet() {
-				field.Set(synthesizeValue(t, typ.Field(i).Type, depth+1))
-				break
-			}
-		}
-
-		return value
-
-	case reflect.Func:
-		return reflect.MakeFunc(typ, func(_ []reflect.Value) []reflect.Value {
-			results := make([]reflect.Value, typ.NumOut())
-			for i := range results {
-				results[i] = reflect.Zero(typ.Out(i))
-			}
-
-			return results
-		})
-
-	case reflect.Interface:
-		if reflect.TypeFor[*os.File]().Implements(typ) {
-			return reflect.ValueOf(os.Stderr).Convert(typ)
-		}
-
-		if typ == reflect.TypeFor[any]() {
-			return reflect.ValueOf("pterm-contract-test")
-		}
-
-		t.Fatalf("cannot synthesize value for interface type %s; extend synthesizeValue", typ)
-
-		return reflect.Value{}
-
-	default:
-		t.Fatalf("cannot synthesize value for type %s; extend synthesizeValue", typ)
-
-		return reflect.Value{}
-	}
-}
-
-// assertFieldSet verifies that the field named after a With* method holds the
-// value that was passed to it. It reports whether the check was applicable
-// (i.e. a matching field exists).
-func assertFieldSet(t *testing.T, printerType reflect.Type, modified reflect.Value, fieldName string, funcType reflect.Type, synthesized []reflect.Value) bool {
-	t.Helper()
-
-	structField, ok := printerType.FieldByName(fieldName)
-	if !ok {
-		return false
-	}
-
-	field := modified.FieldByName(fieldName)
-
-	// Bare variadic-bool call: the flag must have been set to true.
-	if len(synthesized) == 0 {
-		if structField.Type.Kind() != reflect.Bool {
-			return false
-		}
-
-		assert.True(t, field.Bool(), "%s.With%s() must set %s to true", printerType.Name(), fieldName, fieldName)
-
-		return true
-	}
-
-	// Variadic non-bool (e.g. WithColors(colors ...Color)): the slice field
-	// must hold exactly the given values.
-	if funcType.IsVariadic() && structField.Type.Kind() == reflect.Slice && len(synthesized) == 1 &&
-		synthesized[0].Type() == structField.Type.Elem() {
-		expected := reflect.MakeSlice(structField.Type, 1, 1)
-		expected.Index(0).Set(synthesized[0])
-		assert.Equal(t, expected.Interface(), field.Interface(),
-			"%s.With%s must set the %s field", printerType.Name(), fieldName, fieldName)
-
-		return true
-	}
-
-	// Single argument setter: the field must hold the given value.
-	if len(synthesized) == 1 && synthesized[0].Type().ConvertibleTo(structField.Type) {
-		expected := synthesized[0].Convert(structField.Type)
-		if expected.Type().Comparable() || expected.Kind() == reflect.Slice || expected.Kind() == reflect.Map || expected.Kind() == reflect.Struct {
-			assert.Equal(t, expected.Interface(), field.Interface(),
-				"%s.With%s must set the %s field", printerType.Name(), fieldName, fieldName)
-
-			return true
-		}
-	}
-
-	return false
-}
-
-// ---------------------------------------------------------------------------
-// TextPrinter contract
-// ---------------------------------------------------------------------------
-
-// textPrinterCase describes one TextPrinter implementation under contract
-// test. withWriter is nil for printers that have no Writer field (colors).
-type textPrinterCase struct {
-	name       string
-	printer    pterm.TextPrinter
-	withWriter func(io.Writer) pterm.TextPrinter
-}
-
-func textPrinterCases() []textPrinterCase {
-	return []textPrinterCase{
-		{"BasicTextPrinter", &pterm.DefaultBasicText, func(w io.Writer) pterm.TextPrinter { return pterm.DefaultBasicText.WithWriter(w) }},
-		{"PrefixPrinter", &pterm.Info, func(w io.Writer) pterm.TextPrinter { return pterm.Info.WithWriter(w) }},
-		{"HeaderPrinter", &pterm.DefaultHeader, func(w io.Writer) pterm.TextPrinter { return pterm.DefaultHeader.WithWriter(w) }},
-		{"SectionPrinter", &pterm.DefaultSection, func(w io.Writer) pterm.TextPrinter { return pterm.DefaultSection.WithWriter(w) }},
-		{"BoxPrinter", &pterm.DefaultBox, func(w io.Writer) pterm.TextPrinter { return pterm.DefaultBox.WithWriter(w) }},
-		{"CenterPrinter", &pterm.DefaultCenter, func(w io.Writer) pterm.TextPrinter { return pterm.DefaultCenter.WithWriter(w) }},
-		{"ParagraphPrinter", &pterm.DefaultParagraph, func(w io.Writer) pterm.TextPrinter { return pterm.DefaultParagraph.WithWriter(w) }},
-		{"Color", pterm.FgCyan, nil},
-		{"RGB", pterm.NewRGB(12, 34, 56), nil},
-		{"RGBStyle", pterm.NewRGBStyle(pterm.RGB{R: 200, G: 100, B: 50}), nil},
-	}
-}
-
-// textPrinterSamples are inputs every text printer must handle. They cover
-// plain text, multiline text, unicode, format verbs as literals, and empty
-// input.
-var textPrinterSamples = []struct {
-	name string
-	args []any
-}{
-	{"simple", []any{"Hello, PTerm!"}},
-	{"multiline", []any{"first line\nsecond line"}},
-	{"unicode", []any{"ünïcödé ✓ 汉字"}},
-	{"percent literal", []any{"100%s complete"}},
-	{"multiple operands", []any{"a", 1, true}},
-	{"empty", []any{""}},
-}
-
-// TestTextPrinterContract verifies, for every TextPrinter, that the Print*
-// methods write exactly what the Sprint* counterparts return, that error
-// helpers behave, that custom writers are honored, and that color/styling can
-// be disabled without breaking the output.
-func TestTextPrinterContract(t *testing.T) {
-	for _, tc := range textPrinterCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Run("Print writes exactly Sprint", func(t *testing.T) {
-				for _, sample := range textPrinterSamples {
-					t.Run(sample.name, func(t *testing.T) {
-						expected := tc.printer.Sprint(sample.args...)
-						got := captureStdout(func(_ io.Writer) { tc.printer.Print(sample.args...) })
-						assert.Equal(t, expected, got)
-					})
 				}
-			})
-
-			t.Run("Println writes exactly Sprintln", func(t *testing.T) {
-				for _, sample := range textPrinterSamples {
-					t.Run(sample.name, func(t *testing.T) {
-						expected := tc.printer.Sprintln(sample.args...)
-						got := captureStdout(func(_ io.Writer) { tc.printer.Println(sample.args...) })
-						assert.Equal(t, expected, got)
-					})
-				}
-			})
-
-			t.Run("Printf writes exactly Sprintf", func(t *testing.T) {
-				expected := tc.printer.Sprintf("value: %d/%s", 42, "many")
-				got := captureStdout(func(_ io.Writer) { tc.printer.Printf("value: %d/%s", 42, "many") })
-				assert.Equal(t, expected, got)
-			})
-
-			t.Run("Printfln writes exactly Sprintfln", func(t *testing.T) {
-				expected := tc.printer.Sprintfln("value: %d/%s", 42, "many")
-				got := captureStdout(func(_ io.Writer) { tc.printer.Printfln("value: %d/%s", 42, "many") })
-				assert.Equal(t, expected, got)
-			})
-
-			t.Run("Sprintf formats like fmt", func(t *testing.T) {
-				assert.Equal(t,
-					tc.printer.Sprint(fmt.Sprintf("value: %d/%s", 42, "many")),
-					tc.printer.Sprintf("value: %d/%s", 42, "many"),
-				)
-			})
-
-			t.Run("PrintOnError", func(t *testing.T) {
-				t.Run("prints non-nil errors", func(t *testing.T) {
-					got := captureStdout(func(_ io.Writer) { tc.printer.PrintOnError(errors.New("something broke")) })
-					assert.Contains(t, stripANSI(got), "something broke")
-				})
-				t.Run("prints nothing for nil errors", func(t *testing.T) {
-					got := captureStdout(func(_ io.Writer) { tc.printer.PrintOnError(nil, "not an error", 42) })
-					assert.Empty(t, got)
-				})
-			})
-
-			t.Run("PrintOnErrorf", func(t *testing.T) {
-				t.Run("wraps non-nil errors", func(t *testing.T) {
-					got := captureStdout(func(_ io.Writer) { tc.printer.PrintOnErrorf("wrapped: %w", errors.New("inner cause")) })
-					assert.Contains(t, stripANSI(got), "wrapped: inner cause")
-				})
-				t.Run("prints nothing for nil errors", func(t *testing.T) {
-					got := captureStdout(func(_ io.Writer) { tc.printer.PrintOnErrorf("wrapped: %w", nil) })
-					assert.Empty(t, got)
-				})
-			})
-
-			if tc.withWriter != nil {
-				t.Run("honors custom writer", func(t *testing.T) {
-					var buf strings.Builder
-					p := tc.withWriter(&buf)
-					stdout := captureStdout(func(_ io.Writer) { p.Print("to custom writer") })
-					assert.Empty(t, stdout, "output must not leak to the default writer")
-					assert.Contains(t, stripANSI(buf.String()), "to custom writer")
-				})
 			}
 
-			t.Run("styling invariants", func(t *testing.T) {
-				restoreGlobalStyling(t)
-
-				styled := tc.printer.Sprint("styled invariant check")
-				assert.Contains(t, stripANSI(styled), "styled invariant check")
-
-				// Disabling color must yield exactly the styled output minus
-				// the escape codes: color must never change the layout.
-				pterm.DisableColor()
-
-				uncolored := tc.printer.Sprint("styled invariant check")
-				assert.Equal(t, stripANSI(styled), uncolored,
-					"disabling color must not change the visible output")
-				pterm.EnableColor()
-
-				// Raw output mode must not emit any escape codes at all.
-				pterm.DisableStyling()
-
-				raw := tc.printer.Sprint("styled invariant check")
-				assert.NotContains(t, raw, "\x1b", "raw output must not contain escape codes")
-				assert.Contains(t, raw, "styled invariant check")
-				pterm.EnableStyling()
-			})
+			// An unknown width fits nothing, so no cell is cut.
+			if got := v.View(Canvas{}); strings.Contains(got, "…") && !strings.Contains(name, "width") {
+				t.Errorf("View on the zero canvas cut a cell:\n%s", got)
+			}
 		})
 	}
 }
 
-// ---------------------------------------------------------------------------
-// RenderPrinter contract
-// ---------------------------------------------------------------------------
+func TestViewerVerbs(t *testing.T) {
+	for name, v := range contractViewers() {
+		t.Run(name, func(t *testing.T) {
+			// A destination of its own has printed nothing yet, so no blank
+			// line of the top level goes in front.
+			var own bytes.Buffer
 
-// renderPrinterCase describes one configured RenderPrinter under contract
-// test. The instances are configured with small but representative data,
-// because most render printers render nothing (or error) without data.
-type renderPrinterCase struct {
-	name    string
-	printer pterm.RenderPrinter
-	// skipColorInvariant marks printers whose layout legitimately depends on
-	// whether colors are available (e.g. the heatmap replaces colored cells
-	// with values when colors are disabled).
-	skipColorInvariant bool
-}
+			old := Default()
+			SetDefault(old.WithStdout(&own))
+			v.Render()
+			SetDefault(old)
 
-func renderPrinterCases() []renderPrinterCase {
-	return []renderPrinterCase{
-		{name: "TablePrinter", printer: pterm.DefaultTable.WithHasHeader().WithData(pterm.TableData{
-			{"Name", "Number"},
-			{"Alice", "1"},
-			{"Bob", "22"},
-		})},
-		{name: "TreePrinter", printer: pterm.DefaultTree.WithRoot(pterm.TreeNode{
-			Text: "root",
-			Children: []pterm.TreeNode{
-				{Text: "child a"},
-				{Text: "child b", Children: []pterm.TreeNode{{Text: "grandchild"}}},
-			},
-		})},
-		{name: "BulletListPrinter", printer: pterm.DefaultBulletList.WithItems([]pterm.BulletListItem{
-			{Level: 0, Text: "level zero"},
-			{Level: 1, Text: "level one"},
-		})},
-		{name: "PanelPrinter", printer: pterm.DefaultPanel.WithPanels(pterm.Panels{
-			{{Data: "left"}, {Data: "right"}},
-		})},
-		{name: "BarChartPrinter", printer: pterm.DefaultBarChart.WithShowValue().WithBars(pterm.Bars{
-			{Label: "a", Value: 1},
-			{Label: "b", Value: 3},
-		})},
-		{name: "BigTextPrinter", printer: pterm.DefaultBigText.WithLetters(pterm.NewLettersFromString("Hi"))},
-		{name: "HeatmapPrinter", printer: pterm.DefaultHeatmap.WithAxisData(pterm.HeatmapAxis{
-			XAxis: []string{"x1", "x2"},
-			YAxis: []string{"y1"},
-		}).WithData([][]float32{{1, 2}}), skipColorInvariant: true},
+			if rendered, want := own.String(), v.String()+"\n"; rendered != want {
+				t.Errorf("Render() printed %q; want String() and a newline, %q", rendered, want)
+			}
+
+			var plain bytes.Buffer
+
+			n, err := v.WriteTo(&plain)
+			if err != nil || n != int64(plain.Len()) {
+				t.Errorf("WriteTo(buffer) = %d, %v; want %d, nil", n, err, plain.Len())
+			}
+
+			vttest.NoEscapes(t, plain.String())
+
+			if !strings.HasSuffix(plain.String(), "\n") {
+				t.Errorf("WriteTo(buffer) wrote %q; want a trailing newline", plain.String())
+			}
+
+			// An output as the writer prints like its Println, colors included.
+			var viaWriteTo, viaPrintln bytes.Buffer
+
+			colored := func(w io.Writer) *Output { return pinned(w).WithColorLevel(color.LevelTrueColor) }
+
+			if _, err := v.WriteTo(colored(&viaWriteTo)); err != nil {
+				t.Errorf("WriteTo(output) error = %v; want nil", err)
+			}
+
+			colored(&viaPrintln).Println(v)
+
+			if viaWriteTo.String() != viaPrintln.String() {
+				t.Errorf("WriteTo(output) wrote %q; want what Println prints, %q", viaWriteTo.String(), viaPrintln.String())
+			}
+		})
 	}
 }
 
-// TestRenderPrinterContract verifies, for every RenderPrinter, that Render()
-// writes exactly what Srender() returns and that styling can be disabled
-// without breaking the output.
-func TestRenderPrinterContract(t *testing.T) {
-	for _, tc := range renderPrinterCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Run("Srender returns content without error", func(t *testing.T) {
-				out, err := tc.printer.Srender()
-				require.NoError(t, err)
-				assert.NotEmpty(t, strings.TrimSpace(stripANSI(out)))
-			})
-
-			t.Run("Render writes exactly Srender", func(t *testing.T) {
-				expected, err := tc.printer.Srender()
-				require.NoError(t, err)
-
-				got := captureStdout(func(_ io.Writer) {
-					assert.NoError(t, tc.printer.Render())
-				})
-				// Render appends a trailing newline for printers whose
-				// Srender output does not end in one; accept both.
-				assert.Contains(t, []string{expected, expected + "\n"}, got)
-			})
-
-			if !tc.skipColorInvariant {
-				t.Run("disabling color keeps the layout", func(t *testing.T) {
-					restoreGlobalStyling(t)
-
-					styled, err := tc.printer.Srender()
-					require.NoError(t, err)
-
-					pterm.DisableColor()
-
-					uncolored, err := tc.printer.Srender()
-
-					pterm.EnableColor()
-					require.NoError(t, err)
-
-					assert.Equal(t, stripANSI(styled), uncolored,
-						"disabling color must not change the visible output")
-				})
+func TestZeroValues(t *testing.T) {
+	for name, v := range zeroViewers() {
+		t.Run(name, func(t *testing.T) {
+			if got := v.View(Canvas{}); got != "" {
+				t.Errorf("zero %s: View(Canvas{}) = %q; want nothing", name, got)
 			}
 
-			t.Run("raw output contains no escape codes", func(t *testing.T) {
-				restoreGlobalStyling(t)
-				pterm.DisableStyling()
+			_ = v.String()
 
-				out, err := tc.printer.Srender()
+			if _, err := v.WriteTo(io.Discard); err != nil {
+				t.Errorf("zero %s: WriteTo(io.Discard) error = %v; want nil", name, err)
+			}
 
-				pterm.EnableStyling()
-				require.NoError(t, err)
-
-				assert.NotContains(t, out, "\x1b", "raw output must not contain escape codes")
-			})
+			captureStdout(t, v.Render)
 		})
+	}
+
+	// What is no Viewer has a zero value that does nothing, or the plain
+	// thing, and a nil output is the default output everywhere.
+	out := pinned(io.Discard)
+
+	Status{}.WithOutput(out).Println("plain")
+	_ = Status{}.WithOutput(nil).Sprint("plain")
+
+	var handle RunningSpinner
+
+	handle.Update("x")
+	handle.SetHint("x")
+	handle.Success()
+	handle.Fail()
+	handle.Warning()
+	handle.Stop()
+
+	if n, err := handle.Write([]byte("x")); n != 1 || err != nil {
+		t.Errorf("zero RunningSpinner.Write = %d, %v; want 1, nil", n, err)
+	}
+
+	var nilHandle *RunningSpinner
+
+	nilHandle.Stop()
+
+	Spinner{}.WithOutput(out).Start().Stop()
+
+	if err := (Spinner{}).WithOutput(out).RunContext(context.Background(), nil); err != nil {
+		t.Errorf("zero Spinner.RunContext(ctx, nil) = %v; want nil", err)
+	}
+
+	// A zero prompt has no default, so a static output cannot answer it;
+	// a zero pause goes on at once.
+	if _, err := (Confirm{}).WithOutput(out).Show(); !errors.Is(err, ErrNotInteractive) {
+		t.Errorf("zero Confirm.Show() error = %v; want ErrNotInteractive", err)
+	}
+
+	if err := (Continue{}).WithOutput(nil).WithOutput(out).Show(); err != nil {
+		t.Errorf("zero Continue.Show() = %v; want nil", err)
+	}
+
+	if _, err := (Input{}).WithOutput(out).Show(); !errors.Is(err, ErrNotInteractive) {
+		t.Errorf("zero Input.Show() error = %v; want ErrNotInteractive", err)
+	}
+
+	if _, err := (NumberInput[float64]{}).WithOutput(out).Show(); !errors.Is(err, ErrNotInteractive) {
+		t.Errorf("zero NumberInput.Show() error = %v; want ErrNotInteractive", err)
+	}
+
+	// A zero select has no options, so it has nothing to ask anywhere.
+	if _, err := (Select[string]{}).WithOutput(nil).WithOutput(out).Show(); !errors.Is(err, ErrNoOptions) {
+		t.Errorf("zero Select.Show() error = %v; want %v", err, ErrNoOptions)
+	}
+
+	if _, err := (MultiSelect[int]{}).WithOutput(out).Show(); !errors.Is(err, ErrNoOptions) {
+		t.Errorf("zero MultiSelect.Show() error = %v; want %v", err, ErrNoOptions)
+	}
+
+	if (KeyMap{}).check() != nil || NewKeyMap().keys(ActionSubmit)[0] != "enter" {
+		t.Errorf("zero KeyMap is not the default bindings")
+	}
+
+	var logger LogHandler
+
+	if err := logger.WithOutput(out).Handle(context.Background(), slog.NewRecord(time.Time{}, slog.LevelInfo, "x", 0)); err != nil {
+		t.Errorf("zero LogHandler.Handle = %v; want nil", err)
+	}
+
+	var bar RunningProgress
+
+	bar.Add(1)
+	bar.Set(1)
+	bar.SetTotal(1)
+	bar.Update("x")
+	bar.SetHint("x")
+	bar.Success()
+	bar.Fail()
+	bar.Warning()
+	bar.Stop()
+
+	if n, err := bar.Write([]byte("x")); n != 1 || err != nil {
+		t.Errorf("zero RunningProgress.Write = %d, %v; want 1, nil", n, err)
+	}
+
+	if got, err := io.ReadAll(bar.Reader(strings.NewReader("x"))); string(got) != "x" || err != nil {
+		t.Errorf("zero RunningProgress.Reader read %q, %v; want %q, nil", got, err, "x")
+	}
+
+	var nilBar *RunningProgress
+
+	nilBar.Add(1)
+	nilBar.Stop()
+
+	Progress{}.WithOutput(out).Start().Stop()
+	Progress{}.WithOutput(out).StartContext(context.Background()).Success()
+
+	var area RunningArea
+
+	area.Update("x")
+	area.Stop()
+
+	var nilArea *RunningArea
+
+	nilArea.Update("x")
+	nilArea.Stop()
+
+	Area{}.WithOutput(out).Start().Stop()
+	Area{}.WithOutput(out).StartContext(context.Background()).Stop()
+
+	var flow RunningFlow
+
+	flow.SetHint("x")
+	flow.Success()
+	flow.Fail()
+	flow.Cancel()
+	flow.Stop()
+
+	var nilFlow *RunningFlow
+
+	nilFlow.SetHint("x")
+	nilFlow.Stop()
+
+	Flow{}.WithOutput(out).Start().Stop()
+	Flow{}.WithOutput(out).StartContext(context.Background()).Success()
+
+	if err := (Flow{}).WithOutput(out).RunContext(context.Background(), nil); err != nil {
+		t.Errorf("zero Flow.RunContext(ctx, nil) = %v; want nil", err)
+	}
+
+	var c Canvas
+
+	if got := c.Sprint(ToneAccent, "x") + c.SprintStyle(Style{}, "y") + c.Truncate("z", 0); got != "xyz" {
+		t.Errorf("zero Canvas styles and cuts to %q; want %q", got, "xyz")
+	}
+
+	if got := c.Glyph(Glyph(0)) + c.Glyph(Glyph(99)); got != "" {
+		t.Errorf("Canvas.Glyph of no glyph = %q; want nothing", got)
+	}
+
+	var nilOutput *Output
+
+	if nilOutput.WithWidth(10).Width() != 10 {
+		t.Errorf("nil Output.WithWidth(10).Width() = %d; want 10", nilOutput.WithWidth(10).Width())
 	}
 }

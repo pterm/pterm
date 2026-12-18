@@ -1,0 +1,15 @@
+. Deploy api  production
+|
++ Applied 2 migrations  21.8s
+o Rolling out
+x Rolling out
+|
+| | x Error
+| | replica api-9wq1z did not become ready
+| | -> Run acme logs api-9wq1z to see why
+| | caused by: readiness probe failed: HTTP 503
+|
++ Rolled back to 1.4.1  9s
+|
+' Deploy failed  production still runs 1.4.1
+

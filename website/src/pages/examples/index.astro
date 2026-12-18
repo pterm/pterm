@@ -1,0 +1,344 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import Terminal from '../../components/Terminal.astro';
+import { exampleId, examples, exampleTitle, explorerSidebar, groups, printers } from '../../lib/examples.ts';
+
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+---
+
+<StarlightPage
+	frontmatter={{
+		title: 'Examples',
+		description: `${examples.length} PTerm examples for Go with output and code: tables, charts, spinners, progress bars, prompts and more.`,
+		tableOfContents: false,
+		prev: false,
+		next: false,
+		pagefind: false,
+	}}
+	sidebar={explorerSidebar}
+>
+	<example-explorer class="not-content">
+		<div class="prompt" hidden>
+			<label for="filter"><span class="mark" aria-hidden="true">?</span> Search the examples</label>
+			<input
+				id="filter"
+				type="search"
+				placeholder="table, error"
+				autocomplete="off"
+				spellcheck="false"
+				aria-describedby="filter-status"
+			/>
+			<p class="hints" aria-hidden="true">
+				<kbd>/</kbd> filter <kbd class="arrows">↑↓</kbd> move <kbd>enter</kbd> open <kbd>esc</kbd> clear
+			</p>
+			<p id="filter-status" role="status">{count(printers.length, 'printer')}, {count(examples.length, 'example')}</p>
+		</div>
+
+		{groups.map((group) => (
+			<section>
+				<h2>{group.name}</h2>
+				<ul class="cards">
+					{group.printers.map((printer) => {
+						const [first] = printer.examples;
+
+						return (
+							<li
+								class="card"
+								data-search={[printer.title, printer.slug, printer.type?.name, printer.intro, ...printer.words].join(' ').toLowerCase()}
+							>
+								<h3>
+									<span class="pointer" aria-hidden="true">❯</span>
+									<a href={`/examples/${printer.slug}/`}>{printer.title}</a>
+								</h3>
+								<p>{printer.intro}</p>
+								{first && <div class="preview"><Terminal id={exampleId(first)} frozen /></div>}
+								{printer.examples.length > 1 && (
+									<ul class="variants" aria-label={`${printer.title} examples`}>
+										{printer.examples.map((example) => (
+											<li>
+												<a
+													href={`/examples/${printer.slug}/#${example.name}`}
+													title={example.summary}
+													data-search={`${example.name.replace(/[-_]/g, ' ')} ${example.summary}`.toLowerCase()}
+												>{exampleTitle(example)}</a>
+											</li>
+										))}
+									</ul>
+								)}
+							</li>
+						);
+					})}
+				</ul>
+			</section>
+		))}
+
+		<div class="empty" hidden>
+			<p><strong>○ No examples found</strong></p>
+			<p>Try a single word, such as error, list or progress.</p>
+			<button type="button">Show all examples</button>
+		</div>
+	</example-explorer>
+</StarlightPage>
+
+<script>
+	import '../../lib/explorer.ts';
+</script>
+
+<style>
+	:global(:root[data-theme]:has(example-explorer)) {
+		--sl-content-width: 74rem;
+	}
+
+	example-explorer {
+		display: block;
+	}
+
+	.prompt:not([hidden]) {
+		position: sticky;
+		top: var(--sl-nav-height);
+		z-index: 2;
+		display: grid;
+		grid-template-columns: auto minmax(8rem, 1fr);
+		gap: 0 1.5ch;
+		align-items: center;
+		margin-inline: calc(-1 * var(--sl-content-pad-x));
+		padding: 0.9rem var(--sl-content-pad-x);
+		background: var(--page);
+		border-bottom: 1px solid var(--line);
+		font-family: var(--font-mono);
+	}
+
+	label {
+		font-weight: 700;
+		color: var(--strong);
+	}
+
+	.mark {
+		color: var(--tone-primary);
+	}
+
+	input {
+		min-width: 0;
+		height: 2.5rem;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--strong);
+		caret-color: var(--tone-accent);
+		caret-shape: block;
+		font: inherit;
+	}
+
+	/* The line below the prompt shows the focus, as wide as the prompt. */
+	input:focus-visible {
+		outline: none;
+	}
+
+	.prompt:focus-within {
+		border-color: var(--tone-accent);
+		box-shadow: 0 1px var(--tone-accent);
+	}
+
+	input::placeholder {
+		color: var(--tone-faint);
+		opacity: 1;
+	}
+
+	input::-webkit-search-cancel-button {
+		display: none;
+	}
+
+	.hints,
+	[role='status'] {
+		margin: 0;
+		font-size: 0.8125rem;
+		color: var(--tone-faint);
+	}
+
+	.hints {
+		order: 1;
+		justify-self: end;
+	}
+
+	kbd {
+		margin-inline-start: 1ch;
+		font: inherit;
+		font-family: var(--font-mono);
+		color: var(--term-fg);
+	}
+
+	kbd.arrows {
+		font-family: var(--font-mono);
+	}
+
+	[role='status'] {
+		white-space: nowrap;
+	}
+
+	h2 {
+		margin: 2.75rem 0 0;
+		font-size: 1.375rem;
+		font-weight: 700;
+		color: var(--tone-primary);
+	}
+
+	ul {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.cards {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr));
+		gap: 0 3rem;
+	}
+
+	.card {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		padding-block: 1.5rem 1.75rem;
+		border-bottom: 1px solid var(--line);
+	}
+
+	.card[hidden],
+	section[hidden] {
+		display: none;
+	}
+
+	h3 {
+		margin: 0;
+		font-size: 1.125rem;
+		font-weight: 700;
+	}
+
+	h3 a {
+		color: var(--strong);
+		text-decoration: none;
+	}
+
+	/* The whole card opens the printer. The links of the variants lie above this. */
+	h3 a::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+	}
+
+	.card:hover h3 a,
+	.card[data-current] h3 a {
+		color: var(--tone-accent);
+	}
+
+	h3 a:focus-visible {
+		outline: none;
+	}
+
+	.card:has(h3 a:focus-visible) {
+		outline: 2px solid var(--tone-accent);
+		outline-offset: 4px;
+	}
+
+	/* The pointer of a PTerm select, on the card that Enter opens. */
+	.pointer {
+		display: none;
+		font-family: var(--font-mono);
+		color: var(--tone-accent);
+	}
+
+	.card[data-current] .pointer {
+		display: inline;
+	}
+
+	.card > p {
+		margin: 0.25rem 0 0;
+		font-size: 0.9375rem;
+		line-height: 1.5;
+		color: var(--tone-muted);
+	}
+
+	.preview {
+		flex: 1;
+		max-height: 13rem;
+		margin-top: 1.25rem;
+		overflow: hidden;
+		mask-image: linear-gradient(#000 11rem, transparent 13rem);
+	}
+
+	.variants {
+		position: relative;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 1.25rem;
+		width: fit-content;
+		margin-top: 1rem;
+		font-family: var(--font-mono);
+		font-size: 0.875rem;
+	}
+
+	.variants a {
+		display: inline-block;
+		padding-block: 0.25rem;
+		color: var(--tone-faint);
+		text-decoration: none;
+	}
+
+	.variants a:hover {
+		color: var(--tone-accent);
+		text-decoration: underline;
+		text-underline-offset: 0.3em;
+	}
+
+	.variants a[data-match] {
+		color: var(--tone-accent);
+	}
+
+	.empty:not([hidden]) {
+		padding-block: 3rem;
+	}
+
+	.empty p {
+		margin: 0 0 0.25rem;
+		font-family: var(--font-mono);
+		color: var(--tone-muted);
+	}
+
+	.empty strong {
+		color: var(--strong);
+	}
+
+	.empty button {
+		margin-top: 1rem;
+		padding: 0.5rem 1rem;
+		border: 0;
+		background: var(--raised);
+		color: var(--tone-accent);
+		font: inherit;
+		font-family: var(--font-mono);
+		cursor: pointer;
+	}
+
+	@media (max-width: 50rem), (hover: none) {
+		.hints {
+			display: none;
+		}
+
+		label {
+			grid-column: 1 / -1;
+		}
+
+		input {
+			order: 1;
+			font-size: 1rem;
+		}
+
+		[role='status'] {
+			order: 2;
+		}
+
+		.prompt:not([hidden]) {
+			grid-template-columns: 1fr auto;
+			padding-bottom: 0.25rem;
+		}
+	}
+</style>

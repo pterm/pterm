@@ -1,0 +1,14 @@
+␛[38;2;147;149;154mKIND   TARGET          SIZE   WHY␛[39m
+␛[38;2;91;94;98m────────────────────────────────────────␛[39m
+link   ~/.config/    1.2 kB   The file
+       acme/                  moved to
+       profiles/              the shared
+       production/            config in
+       settings.js            the last
+       on                     release.
+␛[38;2;91;94;98m────────────────────────────────────────␛[39m
+copy   ~/.local/      48 MB   Rebuilt
+       share/acme/            from the
+       cache/                 registry.
+       index.db
+

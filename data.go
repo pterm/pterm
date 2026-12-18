@@ -1,0 +1,416 @@
+package pterm
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/pterm/pterm/internal/layout"
+)
+
+// A Pair is one row of two-part data: a key and its value. Write pairs
+// with field names:
+//
+//	pterm.Pair{Key: "Version", Value: "1.4.2", Hint: "released 2 hours ago"}
+//
+// Four printers take pairs, and each reads the fields in its own terms:
+//
+//	KeyValue      Key is the label, Value the fact
+//	Definitions   Key is the term, Value its description
+//	KeyHints      Key is the key to press, Value what it does
+//	Summary       Value is the figure, Key what it counts ("3 passed")
+//
+// Value is a content operand: a string, a [Viewer] such as a [Chip] or a
+// [Meter], or any other value, which is formatted like [fmt.Sprint] does.
+// A [time.Duration] reads like 1m 12s or 4d.
+//
+// A pair with only Key or only Value set is plain text: the printer shows
+// that one text without a second column, which serves as a note between
+// rows. A Value of nil or "" counts as not set. The zero Pair is an empty
+// row; [KeyHints] and [Summary] skip it.
+type Pair struct {
+	// Key is the label, term or key name on the left.
+	Key string
+
+	// Value is the content on the right.
+	Value any
+
+	// Hint is optional secondary text printed in the faint tone, two spaces
+	// behind the first line of the value. [Definitions], [KeyHints] and
+	// [Summary] do not show it.
+	Hint string
+}
+
+// A Node is one entry of hierarchical data: a text and the entries under
+// it. [Tree] and nested [List] values take nodes.
+//
+//	pterm.Node{Text: "cmd", Children: []pterm.Node{{Text: "server", Hint: "main package"}}}
+//
+// The zero Node is an entry with an empty text and no children.
+type Node struct {
+	// Text is the entry itself.
+	Text string
+
+	// Hint is optional secondary text printed in the faint tone, two spaces
+	// behind the text.
+	Hint string
+
+	// Children are the entries one level below this one.
+	Children []Node
+}
+
+// A CheckState is how far one entry of a [Checklist] has come.
+//
+// The zero CheckState is [CheckPending].
+type CheckState int
+
+// The states of a checklist entry.
+const (
+	// CheckPending marks an entry that has not started. It is the zero
+	// value. Mark ○.
+	CheckPending CheckState = iota
+
+	// CheckRunning marks an entry that is in progress. Mark ●, which does
+	// not move: a checklist is printed once. For a line that animates,
+	// start a [Spinner].
+	CheckRunning
+
+	// CheckDone marks an entry that succeeded. Mark ✓.
+	CheckDone
+
+	// CheckFailed marks an entry that failed. Mark ✗.
+	CheckFailed
+
+	// CheckSkipped marks an entry that was left out on purpose. Mark –.
+	CheckSkipped
+)
+
+// String returns the name of the constant in lower case, such as "pending",
+// and a text like CheckState(42) for a value that is none of them.
+func (s CheckState) String() string {
+	switch s {
+	case CheckPending:
+		return "pending"
+	case CheckRunning:
+		return "running"
+	case CheckDone:
+		return "done"
+	case CheckFailed:
+		return "failed"
+	case CheckSkipped:
+		return "skipped"
+	}
+
+	return fmt.Sprintf("CheckState(%d)", int(s))
+}
+
+// A CheckItem is one entry of a [Checklist].
+//
+//	pterm.CheckItem{Text: "Integration tests", State: pterm.CheckFailed, Hint: "2 of 86 failed"}
+//
+// The zero CheckItem is a pending entry with an empty text.
+type CheckItem struct {
+	// Text is the entry itself.
+	Text string
+
+	// State is how far the entry has come. The zero value is
+	// [CheckPending].
+	State CheckState
+
+	// Hint is optional secondary text printed in the faint tone, two spaces
+	// behind the text.
+	Hint string
+}
+
+// hasContent reports whether v, the Value of a [Pair], is set: nil and the
+// empty string are not.
+func hasContent(v any) bool {
+	if v == nil {
+		return false
+	}
+
+	s, ok := v.(string)
+
+	return !ok || s != ""
+}
+
+// content returns the content operand v laid out for c in a column of
+// width cells, 0 for an unknown width, with the faint hint, which is
+// clean, behind its first line. A [Viewer] lays itself out for the column;
+// any other value becomes clean text, wrapped at the width together with
+// the hint.
+func content(c Canvas, v any, hint string, width int) string {
+	if viewer, ok := viewerOf(v); ok {
+		return withHint(c, viewer.View(c.WithWidth(width)), hint, width)
+	}
+
+	var text string
+
+	switch v := v.(type) {
+	case string:
+		text = v
+	default:
+		text = valueText(operand(c, v))
+	}
+
+	return fitText(c, withHint(c, c.clean(text), hint, 0), width)
+}
+
+// fitText returns text, which is clean already, wrapped at word boundaries
+// to width cells, without line breaks at the end. Text that fits and a
+// width of 0 stay as they are. A character wider than the width, which no
+// wrap can fit, is left out.
+func fitText(c Canvas, text string, width int) string {
+	if width <= 0 || c.Cells(text) <= width {
+		return text
+	}
+
+	wrapped := clip(c, c.lk().laid(c.lk().ruler.Wrap(text, width, layout.KeepSpaces)), width)
+
+	return strings.TrimRight(wrapped, "\n")
+}
+
+// wrapText returns text, which is clean, wrapped at width. A width of 0
+// wraps nothing. Unlike [fitText] it neither cuts a character wider than
+// the width nor drops line breaks at the end: it lays out the text of an
+// [Area], which goes to the screen and not into a view, and the screen
+// counts the rows of a wide character and keeps the empty lines a caller
+// ends the text with.
+func wrapText(c Canvas, text string, width int) string {
+	if width <= 0 {
+		return text
+	}
+
+	return c.lk().laid(c.lk().ruler.Wrap(text, width, layout.KeepSpaces))
+}
+
+// withHint returns text with the faint hint behind its first line, the
+// line and the hint wrapped together at width. text is laid out and hint
+// is clean. Without text the hint stands alone, without the gap.
+func withHint(c Canvas, text, hint string, width int) string {
+	if hint == "" {
+		return text
+	}
+
+	if text == "" {
+		return fitText(c, c.Sprint(ToneFaint, hint), width)
+	}
+
+	first, rest, more := strings.Cut(hintBehind(c, text, hint), "\n")
+	first = fitText(c, first, width)
+
+	if more {
+		return first + "\n" + rest
+	}
+
+	return first
+}
+
+// hintBehind returns text with the faint hint behind its first line, the
+// title of an entry, and its other lines below. text is laid out and hint
+// is clean and on one line.
+func hintBehind(c Canvas, text, hint string) string {
+	first, rest, more := strings.Cut(text, "\n")
+	first += hintGap + c.Sprint(ToneFaint, hint)
+
+	if more {
+		return first + "\n" + rest
+	}
+
+	return first
+}
+
+// tabStop is the distance between the tab stops of indented text.
+const tabStop = 4
+
+// parseIndented returns the entries of indented text: every line that is
+// not blank is an entry, and a line indented deeper than the one above is
+// its child. A line indented less goes back to the last entry above it
+// that is indented less than itself, and is a root when there is none. A
+// tab advances to the next multiple of four columns.
+func parseIndented(text string) []Node {
+	type entry struct {
+		text     string
+		children []*entry
+	}
+
+	type open struct {
+		indent int
+		e      *entry
+	}
+
+	var (
+		roots []*entry
+		stack []open
+	)
+
+	for line := range strings.SplitSeq(text, "\n") {
+		line = strings.TrimRight(line, " \t\r")
+		if line == "" {
+			continue
+		}
+
+		indent, start := 0, 0
+
+	measure:
+		for i, r := range line {
+			switch r {
+			case ' ':
+				indent++
+			case '\t':
+				indent = (indent/tabStop + 1) * tabStop
+			default:
+				start = i
+
+				break measure
+			}
+		}
+
+		for len(stack) > 0 && stack[len(stack)-1].indent >= indent {
+			stack = stack[:len(stack)-1]
+		}
+
+		e := &entry{text: line[start:]}
+		if len(stack) == 0 {
+			roots = append(roots, e)
+		} else {
+			parent := stack[len(stack)-1].e
+			parent.children = append(parent.children, e)
+		}
+
+		stack = append(stack, open{indent: indent, e: e})
+	}
+
+	var convert func(entries []*entry) []Node
+
+	convert = func(entries []*entry) []Node {
+		if len(entries) == 0 {
+			return nil
+		}
+
+		nodes := make([]Node, len(entries))
+		for i, e := range entries {
+			nodes[i] = Node{Text: e.text, Children: convert(e.children)}
+		}
+
+		return nodes
+	}
+
+	return convert(roots)
+}
+
+// minText is the room behind a prefix below which a deep entry of a tree
+// or a list stops wrapping: a text cut with an ellipsis reads better than
+// a column of single letters.
+const minText = 8
+
+// prefixed returns text, which is clean, behind the prefix first on its
+// first line and rest on the others, wrapped at width. room is what the
+// structure in front of the text leaves of the width. Where that is fewer
+// than [minText] cells, each line is cut at the width instead; text with
+// the whole width for itself always wraps.
+func prefixed(c Canvas, text string, width, room int, first, rest string) string {
+	ruler := c.lk().ruler
+
+	if width <= 0 || room >= min(minText, width) {
+		return ruler.WrapPrefix(text, width, layout.KeepSpaces, first, rest)
+	}
+
+	return c.Truncate(ruler.WrapPrefix(text, 0, layout.KeepSpaces, first, rest), width)
+}
+
+// finish is the last step of laying out data, which s holds as the layout
+// made it: it cuts lines that are wider than width and drops the spaces at
+// the end of every line and the empty lines at the end, which a [Viewer]
+// never returns.
+func finish(c Canvas, s string, width int) string {
+	return strings.TrimRight(layout.TrimRight(clip(c, c.lk().laid(s), width)), "\n")
+}
+
+// columns lays out pairs in two columns, the shared shape of [KeyValue]
+// and [Definitions].
+type columns struct {
+	// keyTone colors the left column.
+	keyTone Tone
+
+	// width is the width of the whole list, 0 when unknown.
+	width int
+
+	// minValue is the narrowest the right column may get. Below it each
+	// value goes on the line below its key, stackIndent columns in.
+	minValue, stackIndent int
+
+	// hints shows the Hint of each pair.
+	hints bool
+}
+
+// view returns pairs laid out for c.
+func (col columns) view(c Canvas, pairs []Pair) string {
+	if len(pairs) == 0 {
+		return ""
+	}
+
+	lk := c.lk()
+
+	keys := make([]string, len(pairs))
+	keyWidth := 0
+
+	for i, p := range pairs {
+		keys[i] = lk.cleanLine(p.Key)
+
+		if keys[i] != "" && hasContent(p.Value) {
+			keyWidth = max(keyWidth, lk.ruler.Width(keys[i]))
+		}
+	}
+
+	gap := c.Space(SpaceColumnGap)
+	valueWidth := 0
+	stacked := false
+
+	if col.width > 0 {
+		valueWidth = col.width - keyWidth - gap
+		stacked = valueWidth < col.minValue
+	}
+
+	out := make([]string, 0, len(pairs))
+
+	for i, p := range pairs {
+		hint := ""
+		if col.hints {
+			hint = lk.cleanLine(p.Hint)
+		}
+
+		key, set := keys[i], hasContent(p.Value)
+
+		switch {
+		case key == "" && !set:
+			out = append(out, withHint(c, "", hint, col.width))
+		case !set:
+			out = append(out, withHint(c, fitText(c, c.Sprint(col.keyTone, key), col.width), hint, col.width))
+		case key == "":
+			out = append(out, content(c, p.Value, hint, col.width))
+		case stacked:
+			inner := max(col.width-col.stackIndent, 1)
+			value := content(c, p.Value, hint, inner)
+
+			out = append(out, fitText(c, c.Sprint(col.keyTone, key), col.width), layout.Indent(value, col.stackIndent))
+
+		default:
+			value := content(c, p.Value, hint, valueWidth)
+			lead := lk.ruler.Pad(c.Sprint(col.keyTone, key), keyWidth, layout.Start) + strings.Repeat(" ", gap)
+			under := strings.Repeat(" ", keyWidth+gap)
+
+			lines := strings.Split(value, "\n")
+			for j, line := range lines {
+				if j == 0 {
+					lines[j] = lead + line
+				} else if line != "" {
+					lines[j] = under + line
+				}
+			}
+
+			out = append(out, strings.Join(lines, "\n"))
+		}
+	}
+
+	return finish(c, strings.Join(out, "\n"), col.width)
+}

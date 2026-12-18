@@ -1,0 +1,8 @@
+go test fuzz v1
+string("ⷢ")
+string("0")
+float64(-282)
+float64(27)
+int(40)
+int(-68)
+bool(false)

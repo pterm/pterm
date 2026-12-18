@@ -1,17 +1,23 @@
+// Command boxed shows the border styles of a table. Pick a border when a
+// table stands alone and should read as one block.
 package main
 
 import "github.com/pterm/pterm"
 
 func main() {
-	// The first row becomes the header via WithHasHeader.
-	tableData := pterm.TableData{
-		{"Firstname", "Lastname", "Email", "Note"},
-		{"Paul", "Dean", "augue@velitAliquam.co.uk", ""},
-		{"Callie", "Mckay", "nunc.sed@est.com", "这是一个测试, haha!"},
-		{"Libby", "Camacho", "lobortis@semper.com", "just a test, hey!"},
-		{"张", "小宝", "zhang@example.com", ""},
-	}
+	// Options return a copy, so one table serves as the template for all
+	// four. Where the output draws ASCII glyphs, as with
+	// PTERM_GLYPHS=ascii, every style becomes +, - and |.
+	services := pterm.NewTable([][]string{
+		{"Name", "Status", "Replicas"},
+		{"api", pterm.ToneSuccess.Sprint("running"), "5"},
+		{"scheduler", pterm.ToneWarning.Sprint("degraded"), "1"},
+	}).WithHeader(true)
 
-	// WithBoxed draws a box around the whole table.
-	pterm.DefaultTable.WithHasHeader().WithBoxed().WithData(tableData).Render()
+	pterm.NewStack(
+		services.WithBorder(pterm.BorderRounded),
+		services.WithBorder(pterm.BorderSquare),
+		services.WithBorder(pterm.BorderHeavy),
+		services.WithBorder(pterm.BorderDouble),
+	).WithGap(1).Render()
 }

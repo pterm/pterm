@@ -1,0 +1,4 @@
+go test fuzz v1
+string("000000\xe30")
+byte('\a')
+bool(false)

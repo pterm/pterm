@@ -1,0 +1,224 @@
+---
+import { toHTML, screenLines } from '../lib/ansi.ts';
+import { playgroundData as data } from '../lib/playground.ts';
+
+const startWidth = 80;
+const index = data?.widths.indexOf(startWidth) ?? -1;
+const looks = [
+	{ name: 'truecolor', label: 'Full color' },
+	{ name: 'ansi', label: '16 colors' },
+	{ name: 'mono', label: 'NO_COLOR' },
+	{ name: 'ascii', label: 'ASCII' },
+	{ name: 'pipe', label: 'In a pipe' },
+];
+const maxRows = Math.max(...Object.values(data?.screens ?? {}).flat().map((screen) => screenLines(screen).length));
+---
+
+{data && (
+	<pterm-playground style={`--columns:${startWidth};--max:${data.widths.at(-1)};--rows:${maxRows}`} data-pagefind-ignore="all">
+		<fieldset>
+			<legend class="sr-only">Terminal</legend>
+			{looks.map(({ name, label }, i) => (
+				<label><input type="radio" name="look" value={name} checked={i === 0} /><span>{label}</span></label>
+			))}
+		</fieldset>
+		<div class="stage">
+			<div class="window">
+				<pre
+					class="screen"
+					role="img"
+					aria-label="Health checks, a table and a note side by side"
+					set:html={screenLines(data.screens['truecolor']?.[index] ?? '').map(toHTML).join('\n')}
+				/>
+			</div>
+			<input type="range" min="0" max={data.widths.at(-1)} step="2" value={startWidth} aria-label="Width of the terminal in columns" />
+		</div>
+		<output>{startWidth} columns</output>
+	</pterm-playground>
+)}
+
+<script>
+	import type { PlaygroundData } from '../lib/playground.ts';
+
+	/** The smallest size of the text in pixels, which limits the columns on a phone. */
+	const readable = 11;
+
+	class PTermPlayground extends HTMLElement {
+		#data: PlaygroundData | undefined;
+		#range = this.querySelector<HTMLInputElement>('input[type=range]')!;
+		#output = this.querySelector('output')!;
+		#screen = this.querySelector<HTMLElement>('.screen')!;
+
+		connectedCallback() {
+			new ResizeObserver(() => requestAnimationFrame(() => this.#fit())).observe(this);
+			this.addEventListener('input', () => void this.#show());
+			this.addEventListener('pointerenter', () => void this.#load(), { once: true });
+		}
+
+		#fit() {
+			const columns = Math.floor(this.clientWidth / (readable * 0.6) / 2) * 2 - 2;
+			const max = Math.min(columns, 92);
+			if (this.#range.max === String(max)) return;
+
+			const narrower = Number(this.#range.value) > max || this.style.getPropertyValue('--columns') > String(max);
+			this.#range.max = String(max);
+			this.style.setProperty('--max', String(max));
+			if (narrower) void this.#show();
+		}
+
+		async #load(): Promise<PlaygroundData> {
+			this.#data ??= (await (await fetch('/playground.json')).json()) as PlaygroundData;
+
+			return this.#data;
+		}
+
+		async #show() {
+			const { widths, screens, pipe } = await this.#load();
+			const look = this.querySelector<HTMLInputElement>('input[name=look]:checked')!.value;
+			const piped = look === 'pipe';
+
+			const wanted = Number(this.#range.value);
+			const index = Math.max(0, widths.findLastIndex((width) => width <= wanted));
+			const width = widths[index]!;
+
+			this.#range.disabled = piped;
+			if (!piped) this.#range.value = String(width);
+
+			this.style.setProperty('--columns', piped ? this.#range.max : String(width));
+			this.toggleAttribute('data-piped', piped);
+			this.#screen.innerHTML = piped ? pipe : screens[look]![index]!;
+			this.#output.textContent = piped ? 'No terminal, so no colors and no width limit' : `${width} columns`;
+		}
+	}
+
+	customElements.define('pterm-playground', PTermPlayground);
+</script>
+
+<style>
+	pterm-playground {
+		--text: calc(round(down, min(9px, 100cqw / (var(--max) + 2)), 0.25px) / 0.6);
+
+		display: block;
+		container-type: inline-size;
+		margin-top: 2rem;
+	}
+
+	fieldset {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem 1.5rem;
+		margin: 0 0 1.25rem;
+		padding: 0;
+		border: 0;
+		font-family: var(--font-mono);
+		font-size: 0.9375rem;
+	}
+
+	label {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2rem;
+		color: var(--tone-muted);
+		cursor: pointer;
+	}
+
+	label:hover {
+		color: var(--strong);
+	}
+
+	label input {
+		position: absolute;
+		opacity: 0;
+	}
+
+	/* The pointer of a PTerm select. */
+	label span::before {
+		content: '❯ ';
+		font-family: var(--font-mono);
+		color: var(--tone-accent);
+		visibility: hidden;
+	}
+
+	input:checked + span {
+		color: var(--strong);
+		font-weight: 700;
+	}
+
+	input:checked + span::before {
+		visibility: visible;
+	}
+
+	input:focus-visible + span {
+		outline: 2px solid var(--tone-accent);
+		outline-offset: 3px;
+	}
+
+	.stage {
+		width: calc((var(--max) + 2) * 0.6em);
+		max-width: 100%;
+		font-size: var(--text);
+	}
+
+	.window {
+		width: calc((var(--columns) + 2) * 0.6em);
+		max-width: 100%;
+		min-height: calc(var(--rows) * round(1.28em, 1px) + 2.5rem);
+		padding: 1.25rem 0.6em;
+		background: var(--sunken);
+		overflow: hidden;
+	}
+
+	[data-piped] .window {
+		overflow-x: auto;
+	}
+
+	/* The thumb stands at the right edge of the window, so it feels like its handle. */
+	input[type='range'] {
+		appearance: none;
+		display: block;
+		width: 100%;
+		height: 2.75rem;
+		margin: 0;
+		background: none;
+		cursor: ew-resize;
+	}
+
+	input[type='range']:disabled {
+		opacity: 0.35;
+		cursor: default;
+	}
+
+	input::-webkit-slider-runnable-track {
+		height: 2px;
+		background: var(--line);
+	}
+
+	input::-moz-range-track {
+		height: 2px;
+		background: var(--line);
+	}
+
+	input::-webkit-slider-thumb {
+		appearance: none;
+		width: 14px;
+		height: 30px;
+		margin-top: -14px;
+		border: 0;
+		border-radius: 0;
+		background: var(--tone-accent);
+	}
+
+	input::-moz-range-thumb {
+		width: 14px;
+		height: 30px;
+		border: 0;
+		border-radius: 0;
+		background: var(--tone-accent);
+	}
+
+	output {
+		font-family: var(--font-mono);
+		font-size: 0.9375rem;
+		color: var(--tone-faint);
+	}
+</style>

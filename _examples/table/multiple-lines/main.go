@@ -1,17 +1,17 @@
+// Command multiple-lines shows cells that wrap onto several lines, with a
+// line between the rows so they stay apart.
 package main
 
 import "github.com/pterm/pterm"
 
 func main() {
-	// Cells may contain newlines; a row grows to fit its tallest cell.
-	data := pterm.TableData{
-		{"Firstname", "Lastname", "Email"},
-		{"Paul\n\nNewline", "Dean", "augue@velitAliquam.co.uk"},
-		{"Callie", "Mckay", "nunc.sed@est.com\nNewline"},
-		{"Libby", "Camacho", "lobortis@semper.com"},
-		{"张", "小宝", "zhang@example.com"},
-	}
-
-	// Row separators keep multi-line rows visually apart.
-	pterm.DefaultTable.WithHasHeader().WithRowSeparator("-").WithHeaderRowSeparator("-").WithData(data).Render()
+	pterm.NewTable([][]string{
+		{"Change", "Risk", "Notes"},
+		{"Migration 0042", pterm.ToneWarning.Sprint("medium"), "Rewrites the orders table. Reads keep working, writes wait for about a minute."},
+		{"Roll out 1.4.2", pterm.ToneSuccess.Sprint("low"), "Replaces the replicas one at a time.\nThe previous version stays available for a rollback."},
+	}).
+		WithHeader(true).
+		WithRowLines(true).
+		WithColumnMaxWidth(2, 44).
+		Render()
 }

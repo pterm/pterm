@@ -1,26 +1,16 @@
+// Command demo shows a nested bullet list with a hint and an item that wraps.
 package main
 
-import (
-	"github.com/pterm/pterm"
-	"github.com/pterm/pterm/putils"
-)
+import "github.com/pterm/pterm"
 
 func main() {
-	// Level controls the indentation depth of each item.
-	bulletListItems := []pterm.BulletListItem{
-		{Level: 0, Text: "Level 0"},
-		{Level: 1, Text: "Level 1"},
-		{Level: 2, Text: "Level 2"},
-	}
-
-	pterm.DefaultBulletList.WithItems(bulletListItems).Render()
-
-	// Alternatively, build a list from an indented string. The second
-	// argument is the indent unit; one leading space equals one level here.
-	text := `0
- 1
-  2
-   3`
-
-	putils.BulletListFromString(text, " ").Render()
+	// Each level has its own bullet. A long item wraps under its text.
+	pterm.NewListFromNodes([]pterm.Node{
+		{Text: "Build the image"},
+		{Text: "Run the migrations", Children: []pterm.Node{
+			{Text: "schema first"},
+			{Text: "then data", Children: []pterm.Node{{Text: "in batches of 500"}}},
+		}},
+		{Text: "Replace the replicas one at a time and wait for each to report healthy", Hint: "about 4 minutes"},
+	}).Render()
 }

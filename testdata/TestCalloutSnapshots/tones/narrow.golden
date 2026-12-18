@@ -1,0 +1,21 @@
+␛[38;2;88;177;255m┃␛[39m ␛[0m␛[1m␛[38;2;88;177;255m●␛[22;39m ␛[1mNote␛[22m␛[0m
+␛[38;2;88;177;255m┃␛[39m ␛[0mMigrations run before the new version
+␛[38;2;88;177;255m┃␛[39m ␛[0mreceives traffic.
+
+␛[38;2;244;182;61m┃␛[39m ␛[0m␛[1m␛[38;2;244;182;61m▲␛[22;39m ␛[1mHeads up␛[22m␛[0m
+␛[38;2;244;182;61m┃␛[39m ␛[0mThis removes 3 caches and cannot be
+␛[38;2;244;182;61m┃␛[39m ␛[0mundone.
+␛[38;2;244;182;61m┃␛[39m ␛[0m␛[38;2;230;154;216m→␛[39m ␛[0mRun acme clean --dry-run to see what
+␛[38;2;244;182;61m┃␛[39m ␛[0m  goes
+
+␛[38;2;110;223;135m┃␛[39m ␛[0m␛[1m␛[38;2;110;223;135m✓␛[22;39m ␛[1mDone␛[22m␛[0m
+␛[38;2;110;223;135m┃␛[39m ␛[0mAll 5 replicas are healthy. The
+␛[38;2;110;223;135m┃␛[39m ␛[0mprevious version stays available for a
+␛[38;2;110;223;135m┃␛[39m ␛[0mrollback until tomorrow.
+
+␛[38;2;255;98;118m┃␛[39m ␛[0m␛[1m␛[38;2;255;98;118m✗␛[22;39m ␛[1;38;2;255;98;118mDeploy failed␛[22;39m␛[0m
+␛[38;2;255;98;118m┃␛[39m ␛[0mThe rollout stopped after 2 of 5
+␛[38;2;255;98;118m┃␛[39m ␛[0mreplicas.
+
+␛[38;2;35;206;197m┃␛[39m ␛[0mA callout without a title.
+

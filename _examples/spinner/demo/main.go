@@ -1,50 +1,58 @@
+// Command demo shows a spinner and the lines it can leave behind.
 package main
 
 import (
+	"errors"
 	"time"
 
 	"github.com/pterm/pterm"
 )
 
 func main() {
-	// A spinner can resolve as Info, Success, Warning or Fail. The spinner
-	// line is replaced by the matching prefix printer output.
-	spinnerInfo, _ := pterm.DefaultSpinner.Start("Some informational action...")
-	time.Sleep(time.Second * 2)
-	spinnerInfo.Info()
+	// The short form: Run shows the spinner while the function runs. The
+	// function cannot fail, so Run returns an error only when a signal
+	// ended the spinner (ErrInterrupted).
+	err := pterm.NewSpinner("Installing dependencies").
+		WithSuccessText("Installed 214 packages").
+		Run(func() error {
+			time.Sleep(time.Second)
 
-	spinnerSuccess, _ := pterm.DefaultSpinner.Start("Doing something important... (will succeed)")
-	time.Sleep(time.Second * 2)
-	spinnerSuccess.Success()
-
-	spinnerWarning, _ := pterm.DefaultSpinner.Start("Doing something important... (will warn)")
-	time.Sleep(time.Second * 2)
-	spinnerWarning.Warning()
-
-	spinnerFail, _ := pterm.DefaultSpinner.Start("Doing something important... (will fail)")
-	time.Sleep(time.Second * 2)
-	spinnerFail.Fail()
-
-	// The resolve printers are plain PrefixPrinters, so they can be swapped
-	// out. Here Info resolves with a custom "NOCHG" prefix instead.
-	spinnerNochange, _ := pterm.DefaultSpinner.Start("Checking something important... (will result in no change)")
-	spinnerNochange.InfoPrinter = &pterm.PrefixPrinter{
-		MessageStyle: &pterm.Style{pterm.FgLightBlue},
-		Prefix: pterm.Prefix{
-			Style: &pterm.Style{pterm.FgBlack, pterm.BgLightBlue},
-			Text:  " NOCHG ",
-		},
+			return nil
+		})
+	if err != nil {
+		return
 	}
 
-	time.Sleep(time.Second * 2)
-	spinnerNochange.Info("No changes were required")
+	// The long form: a handle to update and to end. End every handle with
+	// Success, Fail, Warning or Stop, or its line keeps spinning.
+	connect := pterm.NewSpinner("Connecting").Start()
 
-	// The text can be updated while the spinner keeps running.
-	spinnerLiveText, _ := pterm.DefaultSpinner.Start("Doing a lot of stuff...")
 	time.Sleep(time.Second)
-	spinnerLiveText.UpdateText("It's really much")
+	connect.Update("Authenticating")
+	connect.SetHint("token from keychain")
 	time.Sleep(time.Second)
-	spinnerLiveText.UpdateText("We're nearly done!")
+	connect.Success("Connected to ", pterm.Accent("eu-west-1"))
+
+	// Run ends with the failure line and returns the error to print.
+	err = pterm.NewSpinner("Running the migrations").
+		WithFailText("Migration 0042 failed").
+		Run(func() error {
+			time.Sleep(time.Second)
+
+			return errors.New(`relation "orders" does not exist`)
+		})
+	if err != nil {
+		pterm.Error.Println(err)
+	}
+
+	compile := pterm.NewSpinner("Compiling").Start()
+
 	time.Sleep(time.Second)
-	spinnerLiveText.Success("Finally!")
+	compile.Warning("Compiled with 2 warnings")
+
+	// Stop ends without a verdict, for work that has no outcome.
+	watch := pterm.NewSpinner("Watching for changes").Start()
+
+	time.Sleep(time.Second)
+	watch.Stop()
 }

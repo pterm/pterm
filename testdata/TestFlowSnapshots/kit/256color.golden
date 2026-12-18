@@ -1,0 +1,83 @@
+␛[38;5;241m┌␛[39m ␛[0m␛[1mComponent tour␛[22m  ␛[38;5;246mthe rail is column 0, content starts at column 2␛[39m␛[0m
+␛[38;5;241m│␛[39m
+␛[1;38;5;75m●␛[22;39m Info status line  ␛[38;5;246mhint␛[39m␛[0m
+␛[1;38;5;78m✓␛[22;39m Success status line  ␛[38;5;246mhint␛[39m␛[0m
+␛[1;38;5;214m▲␛[22;39m Warning status line  ␛[38;5;246mhint␛[39m␛[0m
+␛[1;38;5;246m○␛[22;39m ␛[38;5;249mDebug status line key=value␛[39m␛[0m
+␛[1;38;5;246m–␛[22;39m ␛[38;5;249mSkipped step␛[39m  ␛[38;5;246mnot needed␛[39m␛[0m
+␛[1;38;5;246m○␛[22;39m ␛[38;5;249mPending step␛[39m␛[0m
+␛[1;38;5;78m✓␛[22;39m A step whose text is too long for one line wraps under its own text, at column
+␛[38;5;241m│␛[39m 2, and the rail keeps running beside every continuation line  ␛[38;5;246mthe hint wraps␛[0m
+␛[38;5;241m│␛[39m ␛[38;5;246mwith it␛[39m␛[0m
+␛[38;5;241m│␛[39m
+␛[38;5;241m│␛[39m ␛[1;38;5;105mSection heading␛[22;39m
+␛[38;5;241m│␛[39m Plain text and paragraphs stand at column 2.
+␛[38;5;241m│␛[39m
+␛[38;5;241m│␛[39m ␛[1mSecond-level heading␛[22m
+␛[38;5;241m│␛[39m ␛[38;5;75m┃␛[39m ␛[0m␛[1m␛[38;5;75m●␛[22;39m ␛[1mNote␛[22m␛[0m
+␛[38;5;241m│␛[39m ␛[38;5;75m┃␛[39m ␛[0mA callout keeps its own bar next to the rail. Long text wraps inside the
+␛[38;5;241m│␛[39m ␛[38;5;75m┃␛[39m ␛[0mcallout, so the bar and the rail both continue down the left side.
+␛[38;5;241m│␛[39m
+␛[38;5;241m│␛[39m ␛[38;5;204m┃␛[39m ␛[0m␛[1m␛[38;5;204m✗ Error␛[22;39m␛[0m
+␛[38;5;241m│␛[39m ␛[38;5;204m┃␛[39m ␛[0mcould not reach the registry
+␛[38;5;241m│␛[39m ␛[38;5;204m┃␛[39m ␛[38;5;176m→␛[39m ␛[0mCheck the network or pass --registry
+␛[38;5;241m│␛[39m ␛[38;5;204m┃␛[39m ␛[0m␛[38;5;246mcaused by: dial tcp 140.82.121.34:443: i/o timeout␛[39m␛[0m
+␛[38;5;241m│␛[39m
+␛[38;5;241m│␛[39m ␛[38;5;246mNAME     STATUS    REPLICAS␛[39m
+␛[38;5;241m│␛[39m ␛[38;5;241m───────────────────────────␛[39m
+␛[38;5;241m│␛[39m api      running          5
+␛[38;5;241m│␛[39m worker   running          3
+␛[38;5;241m│␛[39m
+␛[38;5;241m│␛[39m ␛[38;5;249mVersion␛[39m␛[0m   1.4.2  ␛[38;5;246mreleased 2 hours ago␛[39m
+␛[38;5;241m│␛[39m ␛[38;5;249mCommit␛[39m␛[0m    3f9a2c1
+␛[38;5;241m│␛[39m
+␛[38;5;241m│␛[39m ␛[1mapi␛[22m␛[0m
+␛[38;5;241m│␛[39m ␛[38;5;241m├─ ␛[39m␛[0mcmd
+␛[38;5;241m│␛[39m ␛[38;5;241m│  └─ ␛[39m␛[0mserver
+␛[38;5;241m│␛[39m ␛[38;5;241m└─ ␛[39m␛[0minternal
+␛[38;5;241m│␛[39m ␛[38;5;241m   └─ ␛[39m␛[0mhttp
+␛[38;5;241m│␛[39m
+␛[38;5;241m│␛[39m ␛[38;5;246m•␛[39m ␛[0mBuild the image
+␛[38;5;241m│␛[39m ␛[38;5;246m•␛[39m ␛[0mRun the migrations
+␛[38;5;241m│␛[39m   ␛[38;5;246m–␛[39m ␛[0mschema first
+␛[38;5;241m│␛[39m     ␛[38;5;246m·␛[39m ␛[0min batches of 500
+␛[38;5;241m│␛[39m
+␛[38;5;241m│␛[39m ␛[38;5;241m╭─␛[0m ␛[1mRelease 1.4.2␛[22m␛[0m ␛[38;5;241m─────────╮␛[0m
+␛[38;5;241m│␛[39m ␛[38;5;241m│␛[0m 5 of 5 replicas healthy ␛[38;5;241m│␛[0m
+␛[38;5;241m│␛[39m ␛[38;5;241m╰─────────────────────────╯␛[0m
+␛[38;5;241m│␛[39m
+␛[38;5;241m│␛[39m ␛[1;38;5;78m✓␛[22;39m Lint
+␛[38;5;241m│␛[39m ␛[1;38;5;44m●␛[22;39m A checklist item with a long text that wraps around the width of the rail
+␛[38;5;241m│␛[39m
+␛[38;5;241m│␛[39m ␛[1;38;5;246m○␛[22;39m ␛[38;5;249mNo deployments yet␛[39m␛[0m
+␛[38;5;241m│␛[39m   ␛[38;5;246mAn empty state with a long hint that wraps around the width of the rail␛[39m␛[0m
+␛[38;5;241m│␛[39m
+␛[38;5;241m│␛[39m ␛[38;5;249mDisk␛[39m   ␛[38;5;44m▄▄▄▄▄▄▄▄␛[39m␛[38;5;241m▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁␛[39m   34%
+␛[38;5;241m│␛[39m
+␛[38;5;241m│␛[39m ␛[38;5;44m▃▅▃▇▆█▄␛[39m
+␛[38;5;241m│␛[39m
+␛[38;5;241m│␛[39m ␛[38;5;249mapi␛[39m␛[0m      ␛[38;5;105m▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄␛[39m  41
+␛[38;5;241m│␛[39m ␛[38;5;249mworker␛[39m␛[0m   ␛[38;5;105m▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄␛[39m  67
+␛[38;5;241m│␛[39m
+␛[38;5;241m│␛[39m ␛[1;38;5;16;48;5;105m ACME ␛[22;39;49m  ␛[1;38;5;105mdeploy␛[22;39m
+␛[38;5;241m│␛[39m ␛[38;5;241m──────────────────────────────────────────────────────────────────────────────␛[39m
+␛[38;5;241m│␛[39m
+␛[38;5;241m│␛[39m ␛[1;38;5;105mLive␛[22;39m
+␛[1;38;5;246m○␛[22;39m Finished spinner
+␛[1;38;5;78m✓␛[22;39m Finished spinner
+␛[1;38;5;246m○␛[22;39m Progress
+␛[1;38;5;78m✓␛[22;39m Finished progress  ␛[38;5;246m0 of 4␛[39m␛[0m
+␛[38;5;241m│␛[39m
+␛[38;5;241m│␛[39m ␛[1;38;5;105mPrompts␛[22;39m
+␛[1;38;5;78m✓␛[22;39m Confirm?  ␛[38;5;44myes␛[39m  ␛[38;5;246mdefault␛[39m␛[0m
+␛[1;38;5;78m✓␛[22;39m Input  ␛[38;5;44mmy-app␛[39m  ␛[38;5;246mdefault␛[39m␛[0m
+␛[1;38;5;78m✓␛[22;39m Number input  ␛[38;5;44m5␛[39m  ␛[38;5;246mdefault␛[39m␛[0m
+␛[38;5;241m│␛[39m
+␛[38;5;241m│␛[39m ␛[38;5;204m┃␛[39m ␛[0m␛[1m␛[38;5;204m✗ Error␛[22;39m␛[0m
+␛[38;5;241m│␛[39m ␛[38;5;204m┃␛[39m ␛[0mpterm: not interactive: "A prompt without a default" has no default answer,
+␛[38;5;241m│␛[39m ␛[38;5;204m┃␛[39m ␛[0mset one with WithDefault
+␛[38;5;241m│␛[39m
+␛[38;5;241m│␛[39m ␛[1;38;5;75mINFO ␛[22;39m Server listening  ␛[38;5;246maddr=␛[39m␛[38;5;249m:8080␛[39m
+␛[38;5;241m│␛[39m
+␛[38;5;241m└␛[39m ␛[0m␛[1m␛[38;5;78mComponent tour done␛[22;39m␛[0m
+

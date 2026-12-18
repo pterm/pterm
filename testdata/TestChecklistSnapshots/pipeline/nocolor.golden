@@ -1,0 +1,9 @@
+✓ Lint
+✓ Unit tests  1,204 passed
+✗ Integration tests  2 of 86 failed
+● Publish
+○ Deploy
+– Smoke tests  skipped
+○ Notify the release channel and every subscriber of the changelog  after the
+  deploy
+
