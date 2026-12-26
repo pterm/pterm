@@ -91,17 +91,21 @@ func escapeSequenceLen(s string) int {
 				return i + 1
 			}
 		}
+
 	case ']': // OSC: terminated by BEL or ESC \
 		for i := 2; i < len(s); i++ {
 			if s[i] == '\x07' {
 				return i + 1
 			}
+
 			if s[i] == '\x1b' && i+1 < len(s) && s[i+1] == '\\' {
 				return i + 2
 			}
 		}
+
 	default: // two-byte sequence
 		return 2
 	}
+
 	return len(s)
 }
