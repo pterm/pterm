@@ -69,6 +69,36 @@ func TestCenterText(t *testing.T) {
 			width:    6,
 			expected: "  \x1b[31mab\x1b[0m  \nabcdef",
 		},
+		{
+			name:     "CJK lines are measured by display width, not bytes",
+			text:     "你好\nab",
+			width:    0,
+			expected: "你好\n ab ",
+		},
+		{
+			name:     "Accented line as wide as the width is not chunked",
+			text:     "héllo\nx",
+			width:    0,
+			expected: "héllo\n  x  ",
+		},
+		{
+			name:     "CJK text wider than width is chunked by display width",
+			text:     "你好世界",
+			width:    4,
+			expected: "你好\n世界",
+		},
+		{
+			name:     "Mixed width chunking keeps wide runes whole",
+			text:     "a你b",
+			width:    3,
+			expected: "a你\n b ",
+		},
+		{
+			name:     "Styled text wider than width chunks on visible width",
+			text:     "\x1b[31mabcdef\x1b[0m",
+			width:    3,
+			expected: "\x1b[31mabc\ndef\x1b[0m",
+		},
 	}
 
 	for _, tt := range tests {
