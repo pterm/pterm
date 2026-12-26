@@ -15,6 +15,7 @@ func CenterText(text string, width int) string {
 	}
 
 	var lines []string
+
 	for line := range strings.SplitSeq(text, "\n") {
 		for _, chunk := range chunkByVisibleWidth(line, width) {
 			padding := max(width-visibleWidth(chunk), 0)
@@ -44,6 +45,7 @@ func chunkByVisibleWidth(line string, width int) []string {
 	flush := func() {
 		chunks = append(chunks, chunk.String())
 		chunk.Reset()
+
 		chunkWidth = 0
 	}
 
@@ -52,18 +54,25 @@ func chunkByVisibleWidth(line string, width int) []string {
 			n := escapeSequenceLen(line[i:])
 			chunk.WriteString(line[i : i+n])
 			i += n
+
 			continue
 		}
+
 		r, size := utf8.DecodeRuneInString(line[i:])
+
 		rw := runewidth.RuneWidth(r)
 		if chunkWidth > 0 && chunkWidth+rw > width {
 			flush()
 		}
+
 		chunk.WriteString(line[i : i+size])
+
 		chunkWidth += rw
 		i += size
 	}
+
 	flush()
+
 	return chunks
 }
 
@@ -74,6 +83,7 @@ func escapeSequenceLen(s string) int {
 	if len(s) < 2 {
 		return len(s)
 	}
+
 	switch s[1] {
 	case '[': // CSI: parameter/intermediate bytes, then a final byte
 		for i := 2; i < len(s); i++ {
