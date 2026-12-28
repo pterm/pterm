@@ -68,7 +68,7 @@ pterm.Info.Println("Deploying to", choice)
 | `BoxStyle` | `Box.WithTone(tone)` |
 | `DefaultPanel` | `NewColumns(cells...)`, one per row; `WithBoxPrinter` becomes `NewColumns(NewBox(a), NewBox(b))` |
 | `DefaultPanel.WithPanels(Panels{...})` with several rows | `NewStack(NewColumns(a, b), NewColumns(c)).WithGap(1)`: a stack of rows |
-| `DefaultCenter`, `putils.CenterText` | `NewStack(content...).WithAlign(AlignCenter)`; to center live printers and prompts too, `NewInset().WithWidth(n).Start()` |
+| `DefaultCenter`, `putils.CenterText` | `NewStack(content...).WithAlign(AlignCenter)`; add `WithEachLine(true)` for `WithCenterEachLineSeparately()` and `putils.CenterText`, which center every line by itself; to center live printers and prompts too, `NewInset().WithWidth(n).Start()` |
 | `DefaultSection.Println(t)` | `NewSection(t, content...).Render()`; `WithLevel(n)` |
 | `DefaultHeader.Println(t)` | `NewHeader(t).Render()`; `WithBadge`, `WithDescription`, `WithTone` |
 | `DefaultBox.Println(t)`, `DefaultCenter.Println(t)` and other printers used as a `Println` target | the printer built from the text: `NewBox(t).Render()`, `NewStack(t).WithAlign(AlignCenter).Render()` |
