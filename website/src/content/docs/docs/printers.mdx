@@ -1,0 +1,56 @@
+---
+title: Printers
+description: How to create, configure and print PTerm printers, write them to a file or another output, and print errors and log lines.
+---
+
+import Example from '../../../components/Example.astro';
+
+A printer is a value that prints one kind of output, such as a table, a tree or a bar chart. The [examples](/examples/) show all of them.
+
+## Constructors and options
+
+Constructors start with `New` and take the required input. Options start with `With`. `Render` prints the result.
+
+<Example id="barchart/demo" from="pterm.NewBarChart" to="Render()" />
+
+An option returns a changed copy, so you can reuse a configured printer:
+
+```go
+box := pterm.NewBox("5 of 5 replicas healthy").WithTitle("api")
+
+box.Render()
+box.WithTone(pterm.ToneWarning).Render() // does not change box
+```
+
+## Strings, files and other outputs
+
+| Call | Result |
+| --- | --- |
+| `table.Render()` | Prints to the default output and ends with a new line |
+| `table.String()` | Returns the text with the colors and the width of the default output |
+| `table.WriteTo(w)` | Writes plain text to a writer and returns the write error |
+| `out.Println(table)` | Prints to another output, with the colors and the width of that output |
+
+For files, use `WriteTo`, because `String` can contain color codes.
+
+`pterm.Default()` is the default output. It writes warnings and errors to stderr and everything else to stdout. `pterm.New(w)` creates an output for another writer. To keep stdout free for data, send everything to stderr:
+
+```go
+pterm.SetDefault(pterm.New(os.Stderr))
+```
+
+## Status messages
+
+`Info`, `Success`, `Warning` and `Debug` have `Println`, `Printf` and `Print`, like the `fmt` package. `WithHint` adds a short remark after the text. `Debug` prints nothing until you [turn it on](/docs/output-modes/#command-line-flags).
+
+## Errors
+
+`Error` prints the message, a hint if there is one, and the errors that yours wraps:
+
+<Example id="status/error" from="_, err := os.Open" to="Println(err)" end={'\n}'} />
+
+`Fatal` prints the same and then exits with status 1. Nothing else in PTerm ends your program.
+
+## Logging
+
+`pterm.NewLogHandler()` is a handler for `log/slog`. Its log lines use the colors of the theme and do not break a running spinner. See the [log handler examples](/examples/slog/).

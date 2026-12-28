@@ -1,0 +1,11 @@
+␛[1;2m○␛[22m Downloading
+␛[1;32m✓␛[22;39m Downloaded acme-1.4.2.tar.gz  ␛[2m29.5 MB in 7.4s␛[22m␛[0m
+␛[1;2m○␛[22m Uploading
+  ␛[2mupload 7: connection reset␛[22m
+␛[1;91m✗␛[22;39m Uploading  ␛[2m7 of 50 in 4.1s␛[22m␛[0m
+␛[1;2m○␛[22m Waiting
+␛[1;2m○␛[22m Waiting  ␛[2mstopped at 0 of 12␛[22m␛[0m
+␛[1;2m○␛[22m Indexing
+skipped vendor/
+␛[1;33m▲␛[22;39m Indexed with 1 warning  ␛[2m1,284␛[22m␛[0m
+

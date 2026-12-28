@@ -1,0 +1,4 @@
+go test fuzz v1
+string("ビ")
+int(-73)
+bool(false)

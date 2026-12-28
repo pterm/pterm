@@ -1,0 +1,8 @@
+go test fuzz v1
+string("0")
+string("0")
+string("\xe3")
+string("֦")
+int(-97)
+bool(false)
+int(0)

@@ -1,0 +1,26 @@
+┌ Deploy api  production, eu-central-1
+│
+○ Building image
+✓ Building image
+✓ Pushed ghcr.io/acme/api:1.4.2  12s
+│
+│ Plan
+│ CHANGE      FROM      TO
+│ ────────────────────────
+│ version    1.4.1   1.4.2
+│ replicas       3       5
+│
+│ ┃ ▲ Heads up
+│ ┃ Migration 0042 rewrites the orders table. Writes to it wait for about 20
+│ ┃ seconds.
+│
+✓ Deploy api to production?  yes  default
+│
+│ Rollout
+✓ Applied 2 migrations  21.8s
+✓ Rolled out 5 replicas  48s
+│
+│ 5 replicas · 2 migrations · 0 errors
+│
+└ Deployed api 1.4.2
+

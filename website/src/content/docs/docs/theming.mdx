@@ -1,0 +1,54 @@
+---
+title: Theming
+description: How to change the colors and marks of all PTerm printers with themes, tones and glyphs, on dark and light terminals.
+---
+
+import Example from '../../../components/Example.astro';
+
+## Tones
+
+Printers use tones instead of fixed colors, and the theme sets the color of each tone. If you change a tone, every printer that uses it changes.
+
+| Tone | Helper | Use |
+| --- | --- | --- |
+| `TonePrimary` | `Primary` | Headings and names |
+| `ToneAccent` | `Accent` | Important values |
+| `ToneCode` | `Code` | Commands, flags, file names and keys |
+| `ToneMuted` | `Muted` | Labels and secondary text |
+| `ToneFaint` | `Faint` | Hints, units and timings |
+| `ToneSuccess`, `ToneWarning`, `ToneDanger`, `ToneInfo` | | States |
+
+```go
+pterm.Println("Run", pterm.Code("acme deploy"), "to ship", pterm.Accent("1.4.2"))
+pterm.Println("api is", pterm.ToneSuccess.Sprint("running"))
+pterm.NewBox("Disk almost full").WithTone(pterm.ToneWarning).Render()
+```
+
+Text without a tone has the default color of the terminal.
+
+## Custom themes
+
+Start from a built-in theme, change some tones, and set it before the first output:
+
+<Example id="theme/demo" from="brand := pterm.ThemeAuto" to="pterm.SetDefault" />
+
+`ThemeAuto` is the default. It asks the terminal for its background and uses dark or light colors. `WithColor` sets one color for both backgrounds, and `WithAdaptive` sets one for each.
+
+On a terminal with 256 or 16 colors, PTerm uses the nearest color. To choose it yourself, write `color.Hex(0x7C5CFF).With16(color.BrightBlue)`.
+
+## Fixed colors
+
+A fixed tone ignores the theme, the background and `PTERM_THEME`. Use it for a logo or a brand name, and check it on a dark and on a light terminal:
+
+```go
+logo := pterm.FixedTone(color.Hex(0xFF8C00))
+pterm.Println(logo.Sprint("acme"))
+```
+
+## Glyphs
+
+Marks such as `✓` and `❯` are called glyphs. Each one has a Unicode and an ASCII version. Both should be one column wide:
+
+<Example id="theme/glyphs" from="marks := pterm.GlyphsAuto" to="pterm.SetDefault" />
+
+PTerm uses the ASCII versions on terminals without Unicode, for example when the locale is not UTF-8.

@@ -1,0 +1,13 @@
+| x Error
+| could not read config.yaml
+| -> Run acme doctor to see where acme looks for it
+| caused by: open /etc/acme/config.yaml
+| caused by: permission denied
+
+Startup
+  | x Config
+  | could not read config.yaml
+  | -> Run the command again with sudo
+  | caused by: open /etc/acme/config.yaml
+  | caused by: permission denied
+

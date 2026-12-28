@@ -1,0 +1,57 @@
+---
+title: Composition
+description: How to put PTerm printers into boxes, columns, stacks and sections, and how to write a printer of your own.
+---
+
+import Example from '../../../components/Example.astro';
+
+## Nested printers
+
+`NewBox`, `NewColumns`, `NewSection`, `NewStack` and `NewCallout` take any number of strings and printers as content:
+
+<Example id="columns/demo" from="checks := pterm.NewStack" to="pterm.NewColumns" />
+
+Pass the printer itself and not its `String()`. The container gives each printer a width, so the table above shrinks in a narrow terminal. A string already has its layout and can only be wrapped.
+
+## Stacks
+
+A stack prints its content from top to bottom. It is a single value, so a function can return it and a column can contain it:
+
+<Example id="stack/demo" from="report := pterm.NewStack" to="report.Render()" />
+
+## Sections
+
+A section prints a heading and indents its content. Sections can be nested:
+
+<Example id="section/demo" />
+
+PTerm adds a blank line before a section and after a header. For other blank lines, call `pterm.Println()`.
+
+## Your own printer
+
+Every type with a `View(c pterm.Canvas) string` method is a `Viewer`, and you can pass it wherever a printer fits. The canvas has the width, the colors and the marks of the output:
+
+```go
+type quota struct {
+	team        string
+	used, limit float64
+}
+
+func (q quota) View(c pterm.Canvas) string {
+	mark := c.Sprint(pterm.ToneSuccess, c.Glyph(pterm.GlyphSuccess))
+	if q.used > q.limit {
+		mark = c.Sprint(pterm.ToneDanger, c.Glyph(pterm.GlyphError))
+	}
+
+	head := mark + " " + q.team + "  "
+
+	// The meter takes the rest of the line.
+	return head + pterm.NewMeter(q.used, q.limit).View(c.WithWidth(c.Width()-c.Cells(head)))
+}
+
+func main() {
+	pterm.NewBox(quota{"build", 412, 500}, quota{"deploy", 96, 90}).Render()
+}
+```
+
+Return the text from `View` and print nothing there. Measure text with `c.Cells` and not with `len`, because `len` counts bytes and some characters take two columns.

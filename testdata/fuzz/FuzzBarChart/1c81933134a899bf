@@ -1,0 +1,9 @@
+go test fuzz v1
+string(" ")
+string("0")
+float64(NaN)
+float64(+Inf)
+int(7)
+int(-23)
+bool(false)
+bool(false)

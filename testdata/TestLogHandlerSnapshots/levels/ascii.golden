@@ -1,0 +1,8 @@
+14:03:12 INFO  Server listening  addr=:8080 env=production
+14:03:12 WARN  Slow query  table=orders duration=1.2s
+14:03:12 ERROR Connection lost  err="dial tcp 10.0.0.4:5432: i/o timeout" retry=3
+14:03:12 DEBUG Cache miss  key=user:42
+14:03:12 TRACE Entering handler  route=/health
+14:03:12 INFO+2 Between the levels
+14:03:12 ERROR+4 Beyond error
+

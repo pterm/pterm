@@ -1,0 +1,12 @@
+␛[91m┃␛[39m ␛[0m␛[1m␛[91m✗ Error␛[22;39m␛[0m
+␛[91m┃␛[39m ␛[0mcould not read config.yaml
+␛[91m┃␛[39m ␛[95m→␛[39m ␛[0mRun acme doctor to see where acme looks for it
+␛[91m┃␛[39m ␛[0m␛[2mcaused by: open /etc/acme/config.yaml␛[22m␛[0m
+␛[91m┃␛[39m ␛[0m␛[2mcaused by: permission denied␛[22m␛[0m
+␛[91m┃␛[39m ␛[0m␛[1m␛[91m✗ Fatal␛[22;39m␛[0m
+␛[91m┃␛[39m ␛[0mPort 8080 is already in use
+␛[91m┃␛[39m ␛[95m→␛[39m ␛[0mStop the other process or pass --port
+␛[91m┃␛[39m ␛[0m␛[1m␛[91m✗ Deploy failed␛[22;39m␛[0m
+␛[91m┃␛[39m ␛[0mThe rollout stopped after 2 of 5 replicas because the health check of the new
+␛[91m┃␛[39m ␛[0mversion did not pass in time.
+

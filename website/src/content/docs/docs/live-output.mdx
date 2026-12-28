@@ -1,0 +1,75 @@
+---
+title: Live output
+description: How to use spinners, progress bars, areas and flows in PTerm, run several at once, and cancel them with a context.
+---
+
+import Example from '../../../components/Example.astro';
+
+## Spinners
+
+`Run` shows a spinner while your function runs:
+
+<Example id="spinner/demo" from="err := pterm.NewSpinner" to="return nil" end={'\n\t})'} />
+
+To change the text or to end the spinner somewhere else in your code, use `Start`:
+
+```go
+connect := pterm.NewSpinner("Connecting").Start()
+defer connect.Stop()
+
+connect.Update("Authenticating")
+connect.SetHint("token from keychain")
+connect.Success("Connected to ", pterm.Accent("eu-west-1"))
+```
+
+End it with `Success`, `Fail`, `Warning` or `Stop`. Only the first of these calls has an effect, so the deferred `Stop` covers an early return.
+
+## Progress bars
+
+`Add` moves the bar. `WithBytes` counts in kB and MB, and `Reader` counts the bytes that you read through it:
+
+<Example id="progressbar/download" from="download := pterm.NewProgress" to="Start()" />
+
+A bar does not end when it is full. Call `Success` when the work is done.
+
+## Multiple spinners and bars
+
+Spinners and bars that run at the same time are shown below each other, in the order you started them:
+
+<Example id="progressbar/multiple" from="for _, image" to="Start()" end={'\n\n\t// ...\n}'} />
+
+To print while they run, use `pterm.Println`, a status or another printer. The line appears above them. Do not use `fmt.Println`, because it breaks the display.
+
+## Areas
+
+An area shows any content, and `Update` replaces it. Use it for a dashboard or a table that changes:
+
+<Example id="area/demo" from="area := pterm.NewArea" to="defer area.Stop()" />
+
+An area does not read keys. For full-screen applications, use a TUI framework.
+
+## Flows
+
+A flow draws a line next to everything that your function prints:
+
+<Example id="flow/demo" from="flow := pterm.NewFlow" to="err := flow.Run" end={'\n\t// ...\n})'} />
+
+## Cancellation
+
+`RunContext` and `StartContext` take a context. When it is canceled, the last line says "canceled", or "timed out" after a deadline.
+
+On Ctrl+C, PTerm restores the terminal and the program ends. To handle the signal yourself, turn that off and pass a context:
+
+```go
+pterm.SetDefault(pterm.Default().WithSignalReraise(false))
+
+ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+defer stop()
+
+err := pterm.NewSpinner("Building").RunContext(ctx, func(ctx context.Context) error {
+	return exec.CommandContext(ctx, "go", "build", "./...").Run()
+})
+if err != nil {
+	pterm.Error.Println(err)
+}
+```

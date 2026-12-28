@@ -1,0 +1,52 @@
+---
+import Terminal from './Terminal.astro';
+
+type Props = {
+	/** One of the agentExamples of scripts/generate.ts. */
+	id: string;
+};
+
+const { id } = Astro.props;
+---
+
+<div class="outputs">
+	<figure>
+		<figcaption>In a terminal</figcaption>
+		<Terminal {id} />
+	</figure>
+	<figure>
+		<figcaption>Under a coding agent</figcaption>
+		<Terminal {id} agent />
+	</figure>
+</div>
+
+<style>
+	.outputs {
+		display: grid;
+		gap: 2rem clamp(1.75rem, 4vw, 3.5rem);
+		margin-top: 2.25rem;
+	}
+
+	figure {
+		min-width: 0;
+		margin: 0;
+	}
+
+	figcaption {
+		margin-bottom: 0.9rem;
+		font-family: var(--font-mono);
+		font-size: 0.9375rem;
+		color: var(--tone-muted);
+	}
+
+	@media (min-width: 62rem) {
+		:global(.landing) .outputs {
+			grid-template-columns: 1fr 1fr;
+		}
+
+		/* Side by side, both outputs have the text size of an 80-column terminal. */
+		:global(.landing) .outputs :global(.output) {
+			--columns: 80 !important;
+		}
+	}
+</style>

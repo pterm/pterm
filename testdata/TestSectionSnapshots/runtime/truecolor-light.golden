@@ -1,0 +1,11 @@
+␛[1;38;2;90;75;235mRuntime␛[22;39m  ␛[38;2;99;102;107mwhere this run happens␛[39m
+  Go         1.27.4
+  Platform   linux/amd64
+
+␛[1;38;2;90;75;235mServices␛[22;39m
+  ␛[1mapi␛[22m
+    ␛[1;38;2;5;121;24m✓␛[22;39m 5 of 5 replicas ready
+
+  ␛[1mscheduler␛[22m  ␛[38;2;99;102;107mdegraded␛[39m
+    ␛[38;2;146;96;11m1 of 3 replicas ready␛[39m
+

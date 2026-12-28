@@ -1,0 +1,9 @@
+Version    1.4.2  released 2 hours ago
+Commit     3f9a2c1
+Image      ghcr.io/acme/api:1.4.2
+Region     eu-central-1
+Replicas   5  3 minimum
+Uptime     4d 6h
+Notes      Rolled out one replica at a time; the health check passed on every
+           one of them.
+

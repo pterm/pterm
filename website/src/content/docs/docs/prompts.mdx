@@ -1,0 +1,70 @@
+---
+title: Prompts
+description: How to ask for a choice, a confirmation, text or a number in a Go CLI with PTerm, and what prompts do in CI and when the user cancels.
+---
+
+import Example from '../../../components/Example.astro';
+
+`Show` displays a prompt and returns the answer and an error.
+
+## Select and multi-select
+
+A select takes a question and a slice of any type. It returns an element of that slice. `WithOptionLabel` sets the text of each option:
+
+<Example id="select/demo" from="r, err := pterm.NewSelect" to="WithOptionDetail" end={'\n\tShow()'} />
+
+Typing filters the list. `NewMultiSelect` has checkboxes and returns a slice. The [select](/examples/select/) and [multi-select](/examples/multiselect/) examples show the other options.
+
+## Text, numbers and confirmations
+
+| Prompt | Returns |
+| --- | --- |
+| `NewInput("Project name")` | `string`. `WithSecret(true)` hides the input, `WithMultiline(true)` allows several lines |
+| `NewNumberInput[int]("Replicas")` | A number of the given type |
+| `NewConfirm("Deploy?")` | `bool` |
+| `NewContinue()` | Only an error. It waits for Enter |
+
+## Validation
+
+`WithValidate` checks the answer. If your function returns an error, the prompt shows it and stays open:
+
+<Example id="input/demo" from="name, err := pterm.NewInput" to="Show()" />
+
+## Prompts without a terminal
+
+In a pipe, in CI and under a coding agent, a prompt does not wait for input. It returns its default. If it has none, `Show` returns `ErrNotInteractive`. `NewContinue` returns at once.
+
+Choose a default that is safe:
+
+```go
+deploy, err := pterm.NewConfirm("Deploy to production?").WithDefault(false).Show()
+if err != nil {
+	return
+}
+
+if !deploy {
+	pterm.Info.Println("Nothing was deployed")
+}
+```
+
+PTerm has no `--yes` flag. If you want one, skip the prompt when it is set.
+
+## Cancellation
+
+Esc returns `ErrCanceled` and Ctrl+C returns `ErrInterrupted`. The prompt has already shown that it was canceled, so print only other errors:
+
+```go
+name, err := pterm.NewInput("Project name").Show()
+if errors.Is(err, pterm.ErrCanceled) || errors.Is(err, pterm.ErrInterrupted) {
+	return
+}
+
+if err != nil {
+	pterm.Error.Println(err)
+	os.Exit(1)
+}
+
+pterm.Success.Println("Created", name)
+```
+
+`ShowContext` takes a context. After a deadline it returns `context.DeadlineExceeded`.

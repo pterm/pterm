@@ -1,37 +1,158 @@
-version: 3
+version: "3"
+
+vars:
+  # .golangci-lint-version is the one place for the golangci-lint version:
+  # golangci-lint-action reads the same file in CI.
+  GOLANGCI_LINT_VERSION:
+    sh: cat .golangci-lint-version
+  GOVULNCHECK_VERSION: v1.11.0
+  GOIMPORTS_VERSION: v0.54.0
+
+  BIN_DIR: "{{.ROOT_DIR}}/.bin"
+  GOLANGCI_LINT: "{{.BIN_DIR}}/golangci-lint-{{.GOLANGCI_LINT_VERSION}}{{exeExt}}"
+  # Empty while the module has no packages; the Go tasks then skip.
+  GO_PACKAGES:
+    sh: go list -e ./... 2>/dev/null
 
 tasks:
-  lint:
+  default:
     cmds:
-      - golangci-lint run
-
-  fmt:
-    cmds:
-      - golangci-lint run --fix
+      - task --list
 
   test:
-    desc: Run tests with race detection
+    desc: Run all tests with the race detector
     env:
       CGO_ENABLED: 1
     cmds:
-      - go test -race ./...
+      - '{{if .GO_PACKAGES}}go test -race {{.CLI_ARGS}} ./...{{else}}echo "No Go packages yet, nothing to test."{{end}}'
 
-  animations:
-    desc: Render and publish example animations with VHS
+  update-snapshots:
+    desc: Rewrite the golden files from the current output (review the diff before committing)
+    env:
+      PTERM_UPDATE_GOLDEN: 1
     cmds:
-      - scripts/animate.sh
+      - '{{if .GO_PACKAGES}}go test ./...{{else}}echo "No Go packages yet, nothing to update."{{end}}'
 
-  animations:dry:
-    desc: Render examples locally without publishing or updating docs
+  lint:
+    desc: Run golangci-lint at the version in .golangci-lint-version
+    deps: [install:golangci-lint]
     cmds:
-      - scripts/animate.sh --dry-run
+      - '{{if .GO_PACKAGES}}"{{.GOLANGCI_LINT}}" run{{else}}echo "No Go packages yet, nothing to lint."{{end}}'
 
-  animate:
-    desc: Render one example locally, e.g. task animate -- logger/default
+  fmt:
+    desc: Format the code and apply lint autofixes
+    deps: [install:golangci-lint]
     cmds:
-      - scripts/animate.sh --example "{{.CLI_ARGS}}"
+      - '{{if .GO_PACKAGES}}"{{.GOLANGCI_LINT}}" fmt && "{{.GOLANGCI_LINT}}" run --fix{{else}}echo "No Go packages yet, nothing to format."{{end}}'
+
+  vuln:
+    desc: Check dependencies and code for known vulnerabilities with govulncheck
+    cmds:
+      - '{{if .GO_PACKAGES}}go run golang.org/x/vuln/cmd/govulncheck@{{.GOVULNCHECK_VERSION}} ./...{{else}}echo "No Go packages yet, nothing to check."{{end}}'
+
+  examples:
+    desc: Build every example and run the non-interactive ones in static mode
+    cmds:
+      - bash scripts/examples.sh
+
+  api-diff:
+    desc: Compare the exported API of the root package with testdata/api/pterm.txt
+    cmds:
+      - bash scripts/api-diff.sh
+
+  api-update:
+    desc: Rewrite the API baseline testdata/api/pterm.txt after an intended API change
+    cmds:
+      - bash scripts/api-diff.sh --update
+
+  skills:
+    desc: Validate skill frontmatter and compile the Go code blocks in skills/, MIGRATION.md and the website docs
+    cmds:
+      - go run scripts/skillcheck.go -goimports-version {{.GOIMPORTS_VERSION}}
+
+  screenshots:
+    desc: Render screenshots of the examples into $SCREENSHOTS_DIR or .screenshots/ (flags after --, see -- --help)
+    cmds:
+      - |
+        if [ ! -f scripts/screenshots.sh ] || [ ! -d _examples ]; then
+          echo "scripts/screenshots.sh or _examples/ is missing, no screenshots to render."
+          exit 0
+        fi
+        bash scripts/screenshots.sh {{.CLI_ARGS}}
+
+  readme:
+    desc: Regenerate the README images in a clone of pterm/assets from the examples (needs vhs, ffmpeg, rsvg-convert, ImageMagick; flags after --, see -- --help)
+    cmds:
+      - bash scripts/readme-assets.sh {{.CLI_ARGS}}
+
+  examples-readme:
+    desc: Render the examples and write the README files below _examples/ (names such as table/demo after -- limit it)
+    cmds:
+      - bash scripts/readme-assets.sh --examples {{.CLI_ARGS}}
+
+  examples-readme-check:
+    desc: Check that the README files below _examples/ match their examples
+    cmds:
+      - go run scripts/examplesreadme.go -check
+
+  migration:
+    desc: Copy the mapping tables of the pterm-migrate-v0-13 skill into MIGRATION.md
+    cmds:
+      - go run scripts/migrationguide.go
+
+  migration-check:
+    desc: Check that the tables in MIGRATION.md match the pterm-migrate-v0-13 skill
+    cmds:
+      - go run scripts/migrationguide.go -check
+
+  website:dev:
+    desc: Capture the examples and start the dev server of pterm.sh on port 4321 (needs Node and pnpm)
+    dir: website
+    deps: [install:website]
+    cmds:
+      - pnpm dev
+
+  website:generate:
+    desc: Capture the examples again for a running dev server
+    dir: website
+    deps: [install:website]
+    cmds:
+      - pnpm generate
+
+  website:build:
+    desc: Build pterm.sh into website/dist/ and check its links
+    dir: website
+    deps: [install:website]
+    cmds:
+      - pnpm build
+
+  website:check:
+    desc: Check the types of the website (after website:build or website:generate)
+    dir: website
+    deps: [install:website]
+    cmds:
+      - pnpm check
 
   unittestcount:
-    desc: Update the README unit test count badge
+    desc: Update the test count badge in README.md
+    vars:
+      COUNT:
+        sh: go test -json ./... | grep -c '"Action":"run"'
     cmds:
-      - scripts/update-unittestcount.sh
+      - perl -pi -e 's/Unit_Tests-\d+-/Unit_Tests-{{.COUNT}}-/' README.md
+
+  install:golangci-lint:
+    internal: true
+    status:
+      - test -x "{{.GOLANGCI_LINT}}"
+    cmds:
+      - go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@{{.GOLANGCI_LINT_VERSION}}
+      - mv "{{.BIN_DIR}}/golangci-lint{{exeExt}}" "{{.GOLANGCI_LINT}}"
+    env:
+      GOBIN: "{{.BIN_DIR}}"
+
+  install:website:
+    internal: true
+    dir: website
+    cmds:
+      - pnpm install --frozen-lockfile --silent

@@ -1,22 +1,20 @@
+// Command customized shows one paragraph at several widths of its own. Pick
+// a width when text reads better narrower than the terminal.
 package main
 
 import "github.com/pterm/pterm"
 
 func main() {
-	longText := "This is a custom paragraph printer. As you can see, no words are separated, " +
-		"but the text is split at the spaces. This is useful for continuous text of all kinds. You can manually change the line width if you want to." +
-		"Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod tempor invidunt ut labore et dolore magna aliquyam"
+	// Styled words, here a command, keep their style across line breaks.
+	notes := "Release 1.4.2 moves the cache to the shared config directory. " +
+		"Run " + pterm.Code("acme migrate") + " once after the update; it copies the old cache and removes it."
 
-	// The paragraph printer wraps at word boundaries. WithMaxWidth caps the
-	// line width instead of using the full terminal width.
-	pterm.DefaultParagraph.WithMaxWidth(60).Println(longText)
+	for _, width := range []int{60, 40, 24} {
+		pterm.Println(pterm.Faint(width, " columns"))
 
-	pterm.Println()
-
-	longTextWithoutParagraph := "This text is written with the default Println() function. No intelligent splitting here." +
-		"Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod tempor invidunt ut labore et dolore magna aliquyam"
-
-	// For comparison: plain Println lets the terminal break lines wherever
-	// they happen to overflow, even in the middle of a word.
-	pterm.Println(longTextWithoutParagraph)
+		// WithWidth holds in a pipe too, but never makes the paragraph
+		// wider than the terminal.
+		pterm.NewParagraph(notes).WithWidth(width).Render()
+		pterm.Println()
+	}
 }

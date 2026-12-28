@@ -1,0 +1,16 @@
+| * Note
+| Migrations run before the new version receives traffic.
+
+| ! Heads up
+| This removes 3 caches and cannot be undone.
+| -> Run acme clean --dry-run to see what goes
+
+| + Done
+| All 5 replicas are healthy. The previous version stays available for a
+| rollback until tomorrow.
+
+| x Deploy failed
+| The rollout stopped after 2 of 5 replicas.
+
+| A callout without a title.
+

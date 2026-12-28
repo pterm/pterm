@@ -1,0 +1,107 @@
+name: Website
+
+# Builds pterm.sh from website/ and everything it is generated from: the
+# examples, the Go source with its docs, the skills and MIGRATION.md. A push
+# to main deploys it to GitHub Pages.
+on:
+  pull_request:
+    paths: &inputs
+      - website/**
+      - _examples/**
+      - skills/**
+      - MIGRATION.md
+      - internal/**
+      - "*.go"
+      - go.mod
+      - scripts/apidocs.go
+      - scripts/examplesreadme.go
+      - scripts/screenshots/**
+      - .github/workflows/website.yml
+  push:
+    branches:
+      - main
+    paths: *inputs
+  workflow_dispatch:
+
+# A new push to a pull request cancels its older run. A deployment that has
+# started always finishes.
+concurrency:
+  group: website-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  TASK_VERSION: 3.55.0
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    # The tour of the examples plays for three minutes while it is captured.
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.mod
+            scripts/screenshots/go.sum
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: website/package.json
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: website/pnpm-lock.yaml
+
+      - name: Set up Task
+        uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+
+      - name: Build the site and check its links
+        run: task website:build
+
+      - name: Check types
+        run: task website:check
+
+      - name: Keep the site for the deployment
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: website/dist
+
+  deploy:
+    name: Deploy
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

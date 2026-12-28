@@ -1,0 +1,214 @@
+package pterm
+
+import "fmt"
+
+// A Status prints status lines in the style of the fmt package: a mark in
+// the status color, the text, and an optional faint hint behind it.
+//
+//	pterm.Info.WithHint("pid 4821").Println("Listening on :8080")
+//	pterm.Success.Println("Deployed api to production")
+//	pterm.Warning.Printf("Certificate expires in %d days", 6)
+//
+// The ready-made statuses are [Info], [Success], [Warning], [Error], [Fatal]
+// and [Debug]. [NewStatus] makes one of your own.
+//
+// The operands are the text and nothing else, exactly as with fmt. The
+// hint is not an operand: it is set with [Status.WithHint] on the value
+// that prints, so every Print function keeps the meaning it has in fmt.
+//
+// Every call prints one complete status and ends the line, as the log
+// package does: Print and Printf add the newline that the text lacks. Text
+// wider than the output wraps and lines up under the text, not under the
+// mark. Text of more than one line is printed as a [Callout] in the color
+// of the status, with the first line as its title. That is for text that
+// happens to be long; for a note you plan, with a title, a body and a
+// hint, build the Callout.
+//
+// [Error] and [Fatal] always print the error block: a bar, the title, the
+// message, a hint line and the chain of wrapped errors.
+//
+// Inside an open [Flow] the mark of a status sits on the flow's rail.
+//
+// A status prints on the default output. To print on another output or on
+// a writer, derive a status for it:
+//
+//	pterm.Success.WithOutput(out).Println("Saved")
+//	pterm.Success.WithOutput(pterm.New(w)).Println("Saved")
+//
+// The zero Status prints plain lines without a mark.
+type Status struct {
+	out  *Output
+	kind statusKind
+
+	// glyph is the mark of a status made with NewStatus, and mark the forms
+	// that WithMark put in its place.
+	glyph   Glyph
+	mark    glyphForms
+	hasMark bool
+
+	tone    Tone
+	hasTone bool
+
+	hint, title string
+}
+
+// The ready-made statuses. Treat them as constants: assigning to one changes
+// the output of every package in the program. To restyle them, set a theme
+// with [Output.WithTheme] or replace a mark in the [Glyphs] table. For a
+// variant, derive a value:
+//
+//	var cached = pterm.Success.WithHint("cached")
+//
+// [Info], [Success] and [Debug] write to stdout. [Warning], [Error] and
+// [Fatal] write to stderr.
+var (
+	// Info prints a neutral note in one line, with the mark ●.
+	Info = Status{kind: statusInfo}
+
+	// Success reports in one line that something worked, with the mark ✓.
+	Success = Status{kind: statusSuccess}
+
+	// Warning reports in one line something that needs attention, with
+	// the mark ▲. The program goes on.
+	Warning = Status{kind: statusWarning}
+
+	// Error reports a failure as an error block: a bar, the title
+	// "Error", the message under it, then a hint and the causes. It is a
+	// block of several lines even for one short text.
+	//
+	//	┃ ✗ Error
+	//	┃ open acme.toml: no such file or directory
+	//	┃ → Run acme doctor to see where acme looks for it
+	//
+	// Pass the error itself as an operand: the block then lists the errors
+	// it wraps, one "caused by" line each, and shows the hint the error
+	// carries, see [ErrorWithHint]. [Status.WithHint] sets the hint where
+	// the error is printed instead.
+	//
+	//	pterm.Error.WithHint("Run acme doctor to see where acme looks for it").Println(err)
+	//
+	// For a failure in one line, such as one failed item among many, use
+	// a status of your own: pterm.NewStatus(pterm.GlyphError).
+	Error = Status{kind: statusError}
+
+	// Fatal prints like [Error], with the title "Fatal", and then ends the
+	// program with exit code 1 through the exit function of the output,
+	// see [Output.WithExit]. Sprint and Sprintf only format; they do not
+	// exit.
+	//
+	// To end with another exit code, or under the title "Error", print
+	// with [Error] and call [os.Exit] yourself.
+	Fatal = Status{kind: statusFatal}
+
+	// Debug prints a diagnostic line in quieter colors, with the mark ○,
+	// but only on an output with debug switched on, see
+	// [Output.WithDebug]. By default it prints nothing. Put key=value
+	// details into the hint.
+	Debug = Status{kind: statusDebug}
+)
+
+// NewStatus returns a status that leads with the given mark and prints one
+// line to stdout. The mark sets the look: [GlyphSuccess], [GlyphError],
+// [GlyphWarning] and [GlyphInfo] are drawn in their tone with the text in
+// the default color; [GlyphPending], [GlyphSkipped], [GlyphDebug] and any
+// other mark are drawn faint with quieter text.
+//
+//	skipped := pterm.NewStatus(pterm.GlyphSkipped).WithHint("skipped")
+//	skipped.Println("Smoke tests")
+//
+//	failed := pterm.NewStatus(pterm.GlyphError) // an error in one line
+//	failed.Println("Integration tests")
+//
+// For a mark that is not in the glyph table, see [Status.WithMark].
+func NewStatus(mark Glyph) Status {
+	return Status{kind: statusCustom, glyph: mark}
+}
+
+// WithHint returns a copy of the status that prints hint in the faint tone,
+// two spaces behind the text. In the error block the hint is the line that
+// tells the reader what to do, led by an arrow; there it wins over a hint
+// the error carries.
+func (s Status) WithHint(hint string) Status {
+	s.hint = hint
+
+	return s
+}
+
+// WithTitle returns a copy of the status with the title of its block form.
+// The title shows only when the status prints as a block: always for
+// [Error] and [Fatal], whose default titles are "Error" and "Fatal", and
+// for the others when the text has more than one line, where the default
+// is the first line.
+func (s Status) WithTitle(title string) Status {
+	s.title = title
+
+	return s
+}
+
+// WithTone returns a copy of the status whose mark uses tone.
+func (s Status) WithTone(tone Tone) Status {
+	s.tone, s.hasTone = tone, true
+
+	return s
+}
+
+// WithMark returns a copy of the status that leads with a mark that is not
+// in the [Glyphs] table: unicode where the output draws Unicode glyphs,
+// ascii where it draws ASCII. A mark should be one terminal cell wide, so
+// that status lines stay aligned; avoid emoji, which are two. To change
+// the mark of a ready-made status everywhere, change the table of the
+// output instead, see [Glyphs.WithGlyph].
+//
+//	starred := pterm.NewStatus(pterm.GlyphInfo).WithMark("★", "*")
+func (s Status) WithMark(unicode, ascii string) Status {
+	s.mark, s.hasMark = glyphForms{unicode: unicode, ascii: ascii}, true
+
+	return s
+}
+
+// WithOutput returns a copy of the status that prints on o instead of the
+// default output. A nil o is the default output.
+func (s Status) WithOutput(o *Output) Status {
+	s.out = o
+	return s
+}
+
+// Print formats its operands like [fmt.Print] and prints them as one
+// status. It adds the newline when the text does not end in one. An
+// operand that is a [Viewer], such as a chip, is rendered.
+func (s Status) Print(a ...any) {
+	s.print(func(operands []any) string { return fmt.Sprint(operands...) }, a)
+}
+
+// Println formats its operands like [fmt.Println] and prints them as one
+// status. An operand that is a [Viewer], such as a chip, is rendered.
+func (s Status) Println(a ...any) {
+	s.print(func(operands []any) string { return fmt.Sprintln(operands...) }, a)
+}
+
+// Printf formats like [fmt.Printf] and prints the result as one status. It
+// adds the newline when the text does not end in one.
+func (s Status) Printf(format string, a ...any) {
+	s.print(func(operands []any) string { return fmt.Sprintf(format, operands...) }, a)
+}
+
+// Sprint formats its operands like [fmt.Sprint] and returns them as a
+// status, without a trailing newline. Its use is to put a status into a
+// container as a content operand:
+//
+//	pterm.NewBox(pterm.Success.Sprint("5 of 5 replicas healthy")).Render()
+//
+// Do not print the string on another output. To print a status there, use
+// WithOutput(out).Println: only then it is laid out for that output, goes
+// to its stderr writer where it belongs, and joins the rail of a flow.
+// The string is laid out for the output of the status, by default the
+// default output.
+func (s Status) Sprint(a ...any) string {
+	return s.sprint(func(operands []any) string { return fmt.Sprint(operands...) }, a)
+}
+
+// Sprintf formats like [fmt.Sprintf] and returns the result as a status,
+// without a trailing newline. See [Status.Sprint].
+func (s Status) Sprintf(format string, a ...any) string {
+	return s.sprint(func(operands []any) string { return fmt.Sprintf(format, operands...) }, a)
+}

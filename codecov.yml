@@ -1,3 +1,4 @@
+# Coverage is reported, never enforced: no status fails a pull request.
 coverage:
   status:
     project:
@@ -6,3 +7,6 @@ coverage:
     patch:
       default:
         informational: true
+
+comment:
+  require_changes: true

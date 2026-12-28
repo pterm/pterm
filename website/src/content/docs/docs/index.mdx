@@ -1,0 +1,77 @@
+---
+title: Getting started
+description: How to install PTerm and print a status line, a spinner and a table in Go.
+---
+
+import Example from '../../../components/Example.astro';
+import Install from '../../../components/Install.astro';
+
+## Installation
+
+PTerm needs Go 1.27 or newer. Run this in your module:
+
+<Install />
+
+If your program uses v0.12, read [Migrate from v0.12](/docs/migrate/).
+
+## Status lines
+
+Create `main.go`:
+
+```go
+package main
+
+import "github.com/pterm/pterm"
+
+func main() {
+	pterm.Info.Println("Deploying to", pterm.Accent("production"))
+}
+```
+
+Run it with `go run .`. It prints a blue mark and the text, with "production" in the accent color.
+
+`Info`, `Success`, `Warning` and `Error` take the same arguments as `fmt.Println`. `Accent`, `Bold` and `Code` style a word inside a line.
+
+<Example id="status/demo" />
+
+## Spinner
+
+Add a spinner around the slow part of the program:
+
+```go
+err := pterm.NewSpinner("Building the image").
+	WithSuccessText("Built the image").
+	Run(func() error {
+		time.Sleep(2 * time.Second) // your build
+
+		return nil
+	})
+if err != nil {
+	pterm.Error.Println(err)
+	os.Exit(1)
+}
+```
+
+`Run` shows the spinner until the function returns. Then it replaces the spinner with a line that shows success or failure and the elapsed time. It returns the error of your function.
+
+## Table
+
+A table takes rows of strings. `WithHeader(true)` makes the first row the header:
+
+<Example id="table/demo" from="pterm.NewTable" to="Render()" />
+
+## Output in a pipe
+
+Run the program again and pipe its output:
+
+```sh
+go run . | cat
+```
+
+PTerm now prints without colors, and the spinner prints one line when it starts and one when it ends. [Output modes](/docs/output-modes/) describes what else changes outside a terminal.
+
+## More
+
+- [Printers](/docs/printers/): constructors, options and outputs
+- [Examples](/examples/): every printer with its output and code
+- [API reference](https://pkg.go.dev/github.com/pterm/pterm) on pkg.go.dev

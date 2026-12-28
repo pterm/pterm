@@ -1,0 +1,22 @@
+── start · cursor 59,0 hidden ──
+⠋ Downloading  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁    0%  0 of 29.5 MB
+── after 1.13s · cursor 61,0 hidden ──
+⠼ Downloading  ▄▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁    5%  1.5 of 29.5 MB
+── after 2.26s · cursor 71,0 hidden ──
+⠇ Downloading  ▄▄▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁   10%  3.0 of 29.5 MB  21s left
+── after 3.39s · cursor 71,0 hidden ──
+⠹ Downloading  ▄▄▄▄▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁   15%  4.5 of 29.5 MB  20s left
+── after 4.52s · cursor 71,0 hidden ──
+⠦ Downloading  ▄▄▄▄▄▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁   20%  6.0 of 29.5 MB  19s left
+── after 5.65s · cursor 71,0 hidden ──
+⠋ Downloading  ▄▄▄▄▄▄▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁   25%  7.5 of 29.5 MB  17s left
+── after 6.78s · cursor 71,0 hidden ──
+⠼ Downloading  ▄▄▄▄▄▄▄▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁   30%  9.0 of 29.5 MB  16s left
+── after 7.91s · cursor 72,0 hidden ──
+⠇ Downloading  ▄▄▄▄▄▄▄▄▄▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁   35%  10.5 of 29.5 MB  15s left
+── after 9.04s · cursor 72,0 hidden ──
+⠸ Downloading  ▄▄▄▄▄▄▄▄▄▄▁▁▁▁▁▁▁▁▁▁▁▁▁▁   40%  12.0 of 29.5 MB  14s left
+── full · cursor 62,0 hidden ──
+⠼ Downloading  ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄  100%  29.5 of 29.5 MB
+── success · cursor 0,1 visible ──
+✓ Downloaded acme-1.4.2.tar.gz  29.5 MB in 9.3s

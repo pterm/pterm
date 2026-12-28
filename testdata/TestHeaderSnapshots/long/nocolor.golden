@@ -1,0 +1,5 @@
+ACME  migrate
+Apply the pending database migrations of every service in the cluster, in the
+order of their dependencies
+────────────────────────────────────────────────────────────────────────────────
+

@@ -1,0 +1,9 @@
+␛[38;2;146;96;11m┃␛[39m ␛[0m␛[1m␛[38;2;146;96;11m▲␛[22;39m ␛[1mDisk almost full␛[22m␛[0m
+␛[38;2;146;96;11m┃␛[39m ␛[0m/var is at 96%. Builds start to fail when it runs out of space, so clean up
+␛[38;2;146;96;11m┃␛[39m ␛[0msoon.
+␛[38;2;13;106;187m┃␛[39m ␛[0m␛[1m␛[38;2;13;106;187m●␛[22;39m ␛[1mNote␛[22m  ␛[38;2;99;102;107mdocs␛[39m␛[0m
+␛[38;2;13;106;187m┃␛[39m ␛[0mMigrations run before the new version
+␛[38;2;13;106;187m┃␛[39m ␛[0mreceives traffic.
+␛[38;2;99;102;107m┃␛[39m ␛[0m␛[1m␛[38;2;99;102;107m○␛[22;39m ␛[1mRequest␛[22m␛[0m
+␛[38;2;99;102;107m┃␛[39m ␛[0m␛[38;2;80;83;87mGET /healthz␛[39m␛[0m
+

@@ -1,0 +1,19 @@
+---
+import { Code } from '@astrojs/starlight/components';
+import { excerpt } from '../lib/excerpt.ts';
+
+type Props = {
+	/** The example the code comes from, as "table/demo". */
+	id: string;
+	/** Text in the first line to show. */
+	from: string;
+	/** Text in the last line to show. By default the first line is the only one. */
+	to?: string;
+	/** Code to close what the excerpt leaves open. */
+	end?: string;
+};
+
+const { id, from, to, end = '' } = Astro.props;
+---
+
+<Code code={excerpt(id, from, to) + end} lang="go" />

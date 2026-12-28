@@ -1,7 +1,5 @@
+# The golangci-lint version is pinned in .golangci-lint-version.
 version: "2"
-
-run:
-  timeout: 3m
 
 linters:
   default: standard
@@ -12,6 +10,7 @@ linters:
     - durationcheck
     - errchkjson
     - errorlint
+    - gocheckcompilerdirectives
     - gosec
     - nilerr
     - nilnesserr
@@ -20,17 +19,25 @@ linters:
     # Maintainability and common hygiene
     - asasalint
     - bidichk
+    - copyloopvar
     - gocritic
+    - intrange
     - makezero
     - misspell
+    - modernize
     - nolintlint
     - prealloc
     - reassign
     - revive
     - unconvert
     - usestdlibvars
+    - usetesting
     - whitespace
     - wsl_v5
+
+    # Project rules
+    - depguard
+    - forbidigo
 
   settings:
     govet:
@@ -43,19 +50,41 @@ linters:
       disable:
         - decl
 
+    depguard:
+      rules:
+        no-assertion-library:
+          deny:
+            - pkg: github.com/stretchr/testify
+              desc: tests use the standard library with got/want messages
+
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^os\.Exit$
+          msg: the library never exits the process; only Fatal may, in log.go
+        - pattern: ^panic$
+          msg: the library never panics; only Fatal may, in log.go
+        - pattern: ^time\.Sleep$
+          msg: tests use the fake clock from internal/vttest instead of sleeping
+
   exclusions:
     generated: strict
-    paths:
-      - '(^|/)examples_test\.go$'
     rules:
-      - path: "_test(_[^/]+)?\\.go"
+      - path: _test\.go
         linters:
           - errcheck
-      # A file descriptor from os.Stdout.Fd() always fits in an int.
-      - path: 'terminal(_test)?\.go'
-        text: "G115"
+
+      # os.Exit and panic are allowed in tests and in log.go, where Fatal lives.
+      - path: (_test\.go|^log\.go)$
+        text: (os\.Exit|panic)
         linters:
-          - gosec
+          - forbidigo
+
+      # time.Sleep is only forbidden in tests.
+      - path-except: _test\.go
+        text: time\.Sleep
+        linters:
+          - forbidigo
 
 formatters:
   enable:

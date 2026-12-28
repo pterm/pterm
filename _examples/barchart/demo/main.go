@@ -1,22 +1,16 @@
+// Command demo shows a bar chart: the requests per minute that each region
+// of a service handled.
 package main
 
-import (
-	"github.com/pterm/pterm"
-)
+import "github.com/pterm/pterm"
 
 func main() {
-	// One deliberately longer label shows how the horizontal chart
-	// aligns all bars to the widest label.
-	bars := []pterm.Bar{
-		{Label: "Go", Value: 5},
-		{Label: "Rust", Value: 3},
-		{Label: "TypeScript", Value: 7},
-	}
-
-	pterm.Info.Println("Chart example with positive values only (bars use the full chart area)")
-
-	pterm.DefaultBarChart.WithBars(bars).Render()
-
-	// The same data rendered horizontally.
-	pterm.DefaultBarChart.WithHorizontal().WithBars(bars).Render()
+	// A point takes the tone of the theme unless it sets one; here the
+	// region that runs hot stands out.
+	pterm.NewBarChart([]pterm.DataPoint{
+		{Label: "eu-central-1", Value: 1284},
+		{Label: "us-east-1", Value: 842},
+		{Label: "ap-south-1", Value: 366, Tone: pterm.ToneWarning},
+		{Label: "sa-east-1", Value: 58},
+	}).Render()
 }

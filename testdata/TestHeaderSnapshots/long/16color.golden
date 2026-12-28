@@ -1,0 +1,5 @@
+␛[1;7;36m ACME ␛[22;27;39m  ␛[1;36mmigrate␛[22;39m
+Apply the pending database migrations of every service in the cluster, in the
+order of their dependencies
+␛[2m────────────────────────────────────────────────────────────────────────────────␛[22m
+

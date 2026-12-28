@@ -1,0 +1,9 @@
+␛[38;2;80;83;87mVersion␛[39m␛[0m    ␛[38;2;0;112;122m1.4.2␛[39m  ␛[38;2;99;102;107mreleased 2 hours ago␛[39m
+␛[38;2;80;83;87mCommit␛[39m␛[0m     3f9a2c1
+␛[38;2;80;83;87mImage␛[39m␛[0m      ghcr.io/acme/api:1.4.2
+␛[38;2;80;83;87mRegion␛[39m␛[0m     eu-central-1
+␛[38;2;80;83;87mReplicas␛[39m␛[0m   5  ␛[38;2;99;102;107m3 minimum␛[39m
+␛[38;2;80;83;87mUptime␛[39m␛[0m     4d 6h
+␛[38;2;80;83;87mNotes␛[39m␛[0m      Rolled out one replica at a time; the health check passed on every
+           one of them.
+

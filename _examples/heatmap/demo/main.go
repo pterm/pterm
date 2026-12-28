@@ -1,26 +1,21 @@
+// Command demo shows a heatmap: the requests per second of a service by
+// day of the week and time of day.
 package main
 
-import (
-	"github.com/pterm/pterm"
-)
+import "github.com/pterm/pterm"
 
 func main() {
-	// Each inner slice is one row; cell colors are scaled between the
-	// smallest and largest value in the whole matrix.
-	data := [][]float32{
-		{0.9, 0.2, -0.7, 0.4, -0.5, 0.6, -0.3, 0.8, -0.1, -1.0, 0.1, -0.8, 0.3},
-		{0.2, -0.7, -0.5, -0.3, -0.1, 0.1, 0.3, 0.5, 0.9, -0.9, -0.7, -0.5, -0.3},
-		{0.4, 0.4, -0.3, -1.0, 0.3, -0.2, -0.9, 0.5, -0.3, -1.0, 0.6, -0.2, -0.9},
-		{0.9, -0.5, -0.1, 0.3, 1, -0.7, -0.3, 0.1, 0.7, -0.9, -0.5, 0.2, 0.6},
-		{0.5, 0.6, 0.1, -0.2, -0.7, 0.8, 0.6, 0.1, -0.5, -0.7, 0.7, 0.3, 0.0},
+	load := [][]float64{
+		{2, 3, 2, 4, 3, 5, 9},
+		{18, 20, 19, 17, 11, 4, 5},
+		{31, 44, 46, 48, 35, 12, 6},
+		{10, 12, 11, 22, 25, 33, 14},
 	}
 
-	// Axis labels must match the data: one X label per column, one Y label per row.
-	headerData := pterm.HeatmapAxis{
-		XAxis: []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m"},
-		YAxis: []string{"1", "2", "3", "4", "5"},
-	}
+	days := []string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
+	hours := []string{"00-06", "06-12", "12-18", "18-24"}
 
-	// WithEnableRGB uses smooth TrueColor gradients instead of the ANSI palette.
-	pterm.DefaultHeatmap.WithAxisData(headerData).WithData(data).WithEnableRGB().Render()
+	// A heatmap shows a pattern. With 16 colors or none the height of a
+	// tile carries its value; exact numbers belong in a table.
+	pterm.NewHeatmap(load).WithAxes(days, hours).WithUnit("requests/s").Render()
 }

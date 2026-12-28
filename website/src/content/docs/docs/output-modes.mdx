@@ -1,0 +1,76 @@
+---
+title: Output modes
+description: What PTerm prints in a terminal, a pipe, CI and under coding agents, and the environment variables and options that change it.
+---
+
+import Playground from '../../../components/Playground.astro';
+import Example from '../../../components/Example.astro';
+
+## Interactive and static output
+
+PTerm detects where it prints. In interactive mode, spinners move and prompts wait for keys. In static mode, PTerm only adds lines: a spinner or a progress bar prints one line at the start and one at the end, an area prints its last content, and a prompt returns its default.
+
+| Where the program runs | Mode |
+| --- | --- |
+| Terminal | Interactive |
+| Pipe or file | Static |
+| CI (`CI` is set) | Static |
+| [Coding agent](/docs/coding-agents/) (`AI_AGENT` or the variable of a known tool is set) | Static |
+| `TERM=dumb` | Static |
+
+A spinner and a progress bar in static mode:
+
+<Example id="spinner/static" />
+
+## Colors
+
+In a terminal, PTerm prints colors that fit the background, also in static mode. In a pipe, in a file and under a coding agent it prints plain text, unless `FORCE_COLOR` is set. With `TERM=dumb` it uses no colors and ASCII marks.
+
+## Width
+
+In a terminal, text wraps and tables shrink to fit. Drag the handle or pick another kind of terminal:
+
+<div class="not-content"><Playground /></div>
+
+In a pipe the width is unknown, so PTerm wraps and cuts nothing.
+
+## Environment variables
+
+Users of your program can set these:
+
+| Variable | Values |
+| --- | --- |
+| `NO_COLOR` | Any value turns colors off |
+| `FORCE_COLOR` | Turns colors on outside a terminal: `1` for 16 colors, `2` for 256, `3` for 24-bit |
+| `PTERM_THEME` | `auto`, `dark`, `light`, or `ansi` for the 16 colors of the terminal |
+| `PTERM_THEME_ACCENT` | The color of the accent tone, such as `#4fd6c8`. Every tone has a variable |
+| `PTERM_GLYPHS` | `auto`, `unicode` or `ascii` |
+| `PTERM_MODE` | `auto`, `interactive` or `static` |
+| `PTERM_WIDTH` | The width in columns |
+
+The variables for the theme and the glyphs override your code. For the others, your code wins. The API reference has [all variables and their order](https://pkg.go.dev/github.com/pterm/pterm#hdr-Environment_variables).
+
+## Command-line flags
+
+PTerm reads no flags. These calls implement the common ones:
+
+```go
+pterm.SetDefault(pterm.Default().WithQuiet(true))                 // --quiet: only warnings, errors and prompts
+pterm.SetDefault(pterm.Default().WithDebug(true))                 // --verbose: show pterm.Debug
+pterm.SetDefault(pterm.Default().WithColorLevel(color.LevelMono)) // --no-color: keep bold and underline
+pterm.SetDefault(pterm.New(os.Stderr))                            // --json: keep stdout free for data
+```
+
+`color` is the package `atomicgo.dev/color`. `pterm.Default().Interactive()` reports whether the output is interactive.
+
+## Check your program
+
+Run it in each mode and read the output:
+
+```sh
+go run . | cat
+NO_COLOR=1 go run .
+CI=1 go run .
+PTERM_GLYPHS=ascii go run .
+PTERM_WIDTH=40 go run .
+```

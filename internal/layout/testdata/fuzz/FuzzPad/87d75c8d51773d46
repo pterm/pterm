@@ -1,0 +1,5 @@
+go test fuzz v1
+string("🇩🇪🇫🇷🇪\U0001f1ae")
+byte('\x06')
+byte('\x14')
+bool(false)

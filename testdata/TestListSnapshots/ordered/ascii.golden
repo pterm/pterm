@@ -1,0 +1,8 @@
+1. Build the image
+2. Run the migrations
+   1. schema first
+   2. then data
+      1. in batches of 500
+3. Replace the replicas one at a time and wait for each to report healthy  about
+   4 minutes
+

@@ -1,0 +1,44 @@
+---
+import Excerpt from './Excerpt.astro';
+import Terminal from './Terminal.astro';
+
+type Props = {
+	/** The example to show, as "table/demo". */
+	id: string;
+	/** Text in the first line of the code to show. Without it, only the output shows. */
+	from?: string;
+	/** Text in the last line of the code. */
+	to?: string;
+	/** Code to close what the excerpt leaves open. */
+	end?: string;
+};
+
+const { id, from, to, end } = Astro.props;
+const [printer, name] = id.split('/');
+---
+
+<div class="example">
+	{from && <Excerpt {id} {from} {to} {end} />}
+	<div class="output not-content"><Terminal {id} timeline /></div>
+	<a href={`/examples/${printer}/#${name}`}>Open {id} in the explorer</a>
+</div>
+
+<style>
+	.output {
+		margin-top: 1.5rem;
+	}
+
+	a {
+		display: inline-block;
+		margin-top: 0.75rem;
+		font-family: var(--font-mono);
+		font-size: 0.875rem;
+		color: var(--tone-muted);
+		text-decoration-color: var(--line);
+		text-underline-offset: 0.3em;
+	}
+
+	a:hover {
+		color: var(--tone-accent);
+	}
+</style>

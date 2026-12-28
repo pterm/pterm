@@ -1,0 +1,12 @@
+o Installing dependencies
++ Installed 214 packages  4.1s
+o Running the migrations
+  apply 0041
+  apply 0042: relation "orders" does not exist
+x Running the migrations
+o Waiting
+o Waiting  stopped
+o Compiling
+main.go:12: unused variable
+! Compiled with 1 warning
+

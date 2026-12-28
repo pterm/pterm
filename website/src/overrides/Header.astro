@@ -1,0 +1,63 @@
+---
+import Search from '@astrojs/starlight/components/Search.astro';
+import { site } from '../data/site.ts';
+import SiteTitle from './SiteTitle.astro';
+
+const path = Astro.url.pathname;
+const links = [
+	{ href: '/docs/', label: 'Docs' },
+	{ href: '/examples/', label: 'Examples' },
+];
+---
+
+<div class="bar">
+	<SiteTitle />
+	<nav aria-label="Main">
+		{links.map(({ href, label }) => (
+			<a {href} aria-current={path.startsWith(href) ? 'true' : undefined}>{label}</a>
+		))}
+		<a class="external" href={site.reference}>API</a>
+		<a class="external" href={site.repository}>GitHub</a>
+	</nav>
+	<Search />
+</div>
+
+<style>
+	.bar {
+		display: flex;
+		align-items: center;
+		gap: 1rem;
+		height: 100%;
+	}
+
+	nav {
+		display: flex;
+		gap: clamp(0.9rem, 2vw, 1.6rem);
+		margin-inline: auto 0.5rem;
+		font-family: var(--font-mono);
+		font-size: 0.9375rem;
+	}
+
+	a {
+		padding-block: 0.35rem;
+		color: var(--term-fg);
+		text-decoration: none;
+		border-bottom: 2px solid transparent;
+	}
+
+	a:hover {
+		color: var(--strong);
+		border-color: var(--line);
+	}
+
+	a[aria-current] {
+		color: var(--strong);
+		border-color: var(--tone-accent);
+	}
+
+	@media (max-width: 50rem) {
+		.external {
+			display: none;
+		}
+	}
+</style>

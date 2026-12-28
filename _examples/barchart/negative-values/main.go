@@ -1,23 +1,21 @@
+// Command negative-values shows bar charts with negative values: the change
+// in monthly active users against the month before.
 package main
 
-import (
-	"github.com/pterm/pterm"
-)
+import "github.com/pterm/pterm"
 
 func main() {
-	// With only negative values there is no positive side to draw, so the
-	// bars still use the full chart area. The longer label shows how the
-	// horizontal chart aligns bars to the widest label.
-	negativeBars := pterm.Bars{
-		{Label: "Q1", Value: -5},
-		{Label: "Q2", Value: -3},
-		{Label: "Yearly Total", Value: -7},
+	change := []pterm.DataPoint{
+		{Label: "Jan", Value: 1200},
+		{Label: "Feb", Value: -700},
+		{Label: "Mar", Value: 450},
+		{Label: "Apr", Value: -180},
+		{Label: "May", Value: 960},
 	}
 
-	pterm.Info.Println("Chart example with negative values only (bars use the full chart area)")
-
-	_ = pterm.DefaultBarChart.WithBars(negativeBars).WithShowValue().Render()
-
-	// The same data rendered horizontally.
-	_ = pterm.DefaultBarChart.WithHorizontal().WithBars(negativeBars).WithShowValue().Render()
+	// Negative values grow from the zero line in the other direction, in
+	// both orientations.
+	pterm.NewBarChart(change).Render()
+	pterm.Println()
+	pterm.NewBarChart(change).WithVertical(true).WithHeight(6).Render()
 }

@@ -1,0 +1,12 @@
+␛[1;2m○␛[22m Installing dependencies
+␛[1;32m✓␛[22;39m Installed 214 packages  ␛[2m4.1s␛[22m␛[0m
+␛[1;2m○␛[22m Running the migrations
+  ␛[2mapply 0041␛[22m
+  ␛[2mapply 0042: relation "orders" does not exist␛[22m
+␛[1;91m✗␛[22;39m Running the migrations
+␛[1;2m○␛[22m Waiting
+␛[1;2m○␛[22m Waiting  ␛[2mstopped␛[22m␛[0m
+␛[1;2m○␛[22m Compiling
+main.go:12: unused variable
+␛[1;33m▲␛[22;39m Compiled with 1 warning
+

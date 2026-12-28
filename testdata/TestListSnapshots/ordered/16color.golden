@@ -1,0 +1,8 @@
+␛[2m1.␛[22m ␛[0mBuild the image
+␛[2m2.␛[22m ␛[0mRun the migrations
+   ␛[2m1.␛[22m ␛[0mschema first
+   ␛[2m2.␛[22m ␛[0mthen data
+      ␛[2m1.␛[22m ␛[0min batches of 500
+␛[2m3.␛[22m ␛[0mReplace the replicas one at a time and wait for each to report healthy  ␛[2mabout␛[0m
+   ␛[2m4 minutes␛[22m␛[0m
+

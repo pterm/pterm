@@ -1,0 +1,85 @@
+---
+import { installCommand } from '../data/site.ts';
+---
+
+<install-command>
+	<span class="prompt" aria-hidden="true">$</span>
+	<code>{installCommand}</code>
+	<button type="button" hidden aria-label="Copy the install command"><span aria-live="polite">copy</span></button>
+</install-command>
+
+<script>
+	customElements.define(
+		'install-command',
+		class extends HTMLElement {
+			connectedCallback() {
+				const label = this.querySelector('button span')!;
+
+				const button = this.querySelector('button')!;
+				button.hidden = false;
+				button.addEventListener('click', async () => {
+					await navigator.clipboard.writeText(this.querySelector('code')!.textContent);
+					label.textContent = '✓ copied';
+					setTimeout(() => (label.textContent = 'copy'), 2000);
+				});
+			}
+		},
+	);
+</script>
+
+<style>
+	install-command {
+		display: flex;
+		align-items: center;
+		gap: 1ch;
+		width: fit-content;
+		max-width: 100%;
+		padding: 0.3rem 0.3rem 0.3rem 1rem;
+		background: var(--sunken);
+		font-family: var(--font-mono);
+		font-size: clamp(0.8125rem, 3.4vw, 0.9375rem);
+	}
+
+	.prompt {
+		color: var(--tone-faint);
+	}
+
+	code {
+		font-family: inherit;
+		color: var(--strong);
+		overflow-x: auto;
+		white-space: nowrap;
+		scrollbar-width: none;
+	}
+
+	button {
+		min-width: 5.5rem;
+		min-height: 2.25rem;
+		border: 0;
+		background: var(--raised);
+		color: var(--tone-accent);
+		font: inherit;
+		font-family: var(--font-mono);
+		cursor: pointer;
+	}
+
+	button:hover {
+		background: var(--line);
+	}
+
+	@media (max-width: 30rem) {
+		install-command {
+			padding-inline-start: 0.6rem;
+			font-size: clamp(0.75rem, 3vw, 0.875rem);
+		}
+
+		code {
+			white-space: normal;
+		}
+
+		button {
+			align-self: stretch;
+			min-width: 3.5rem;
+		}
+	}
+</style>

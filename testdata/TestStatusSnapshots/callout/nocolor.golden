@@ -1,0 +1,9 @@
+┃ ▲ Disk almost full
+┃ /var is at 96%. Builds start to fail when it runs out of space, so clean up
+┃ soon.
+┃ ● Note  docs
+┃ Migrations run before the new version
+┃ receives traffic.
+┃ ○ Request
+┃ GET /healthz
+

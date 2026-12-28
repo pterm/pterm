@@ -1,0 +1,9 @@
+␛[1;38;5;78m✓␛[22;39m Lint
+␛[1;38;5;78m✓␛[22;39m Unit tests  ␛[38;5;246m1,204 passed␛[39m␛[0m
+␛[1;38;5;204m✗␛[22;39m Integration tests  ␛[38;5;246m2 of 86 failed␛[39m␛[0m
+␛[1;38;5;44m●␛[22;39m Publish
+␛[1;38;5;246m○␛[22;39m ␛[38;5;249mDeploy␛[39m␛[0m
+␛[1;38;5;246m–␛[22;39m ␛[38;5;249mSmoke tests␛[39m  ␛[38;5;246mskipped␛[39m␛[0m
+␛[1;38;5;246m○␛[22;39m ␛[38;5;249mNotify the release channel and every subscriber of the changelog␛[39m  ␛[38;5;246mafter the␛[0m
+  ␛[38;5;246mdeploy␛[39m␛[0m
+

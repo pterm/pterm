@@ -1,0 +1,4 @@
+go test fuzz v1
+string("\xfb\u07b2\xb0\xf2\x9d")
+string("\u0601")
+int(95)

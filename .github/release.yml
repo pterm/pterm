@@ -1,19 +1,22 @@
+# Categories for generated release notes. .github/workflows/pr-labels.yml sets
+# the feature, fix and breaking labels from the pull request title.
 changelog:
   exclude:
     labels:
       - ignore-for-release
-    authors:
-      - octocat
   categories:
-    - title: Breaking Changes 🛠
+    - title: Breaking Changes
       labels:
         - breaking
-    - title: Exciting New Features 🎉
+    - title: Features
       labels:
         - feature
-    - title: Fixes 🔧
+    - title: Fixes
       labels:
         - fix
+    - title: Dependencies
+      labels:
+        - dependencies
     - title: Other Changes
       labels:
         - "*"

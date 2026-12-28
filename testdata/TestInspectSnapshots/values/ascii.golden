@@ -1,0 +1,20 @@
+inspectConfig
+|- Name      api
+|- Port      8080
+|- Timeout   30s
+|- Limits
+|  |- CPU      2
+|  `- Memory   512 MB
+|- Tags      [web public]
+`- Env
+   |- LOG      json
+   `- REGION   eu-central-1
+CPU   MEMORY
+------------
+2     512 MB
+4     1 GB
+| x Error
+| could not read config.yaml
+| caused by: permission denied
+[1 2 3]
+

@@ -1,261 +1,146 @@
+// Command demo shows PTerm in one short story. A small tool for coffee
+// orders, brewctl, takes one order, brews it, prints the receipt, watches
+// the kitchen and gives the coffee to you. Each family of printers has a
+// scene of its own.
+//
+// The demo plays by itself as a slide show. Each chapter starts with a
+// title card. Each scene clears the screen and shows one printer in the
+// middle, with other printers around it as decoration. A script types the
+// answers into the prompts. Run it with --interactive to answer them
+// yourself, with --fast to play it faster, and with --chapter to play one
+// part. In a pipe, in CI or under a coding agent the same program prints
+// plain lines from top to bottom, takes the default answers and ends at
+// once:
+//
+//	go run ./_examples/demo/demo
+//	go run ./_examples/demo/demo --interactive
+//	go run ./_examples/demo/demo | cat
+//
+// Each chapter is in a file of its own and is a list of scenes from top
+// to bottom. stage.go has the helpers for the scenes, and the player in
+// player.go sets the pace.
 package main
 
 import (
+	"errors"
 	"flag"
-	"fmt"
-	"reflect"
-	"strconv"
+	"os"
 	"strings"
-	"time"
 
 	"github.com/pterm/pterm"
-	"github.com/pterm/pterm/putils"
 )
 
-var speedup = flag.Bool("speedup", false, "Speed up the demo")
-var skipIntro = flag.Bool("skip-intro", false, "Skips the intro")
-var second = time.Second
-var section = pterm.DefaultHeader.WithBackgroundStyle(pterm.NewStyle(pterm.BgLightBlue)).WithTextStyle(pterm.NewStyle(pterm.FgLightMagenta)).WithFullWidth()
+// A chapter is one part of the show. It reads the order that the earlier
+// chapters filled in. When it plays alone, it reads the default order. A
+// hidden chapter plays only when --chapter names it, and --help does not
+// show it.
+type chapter struct {
+	name   string
+	play   func(st *stage, o *order) error
+	hidden bool
+}
 
-var pseudoProgramList = []string{"excel", "photoshop", "chrome", "outlook", "git", "vscode", "minecraft", "neovim", "gopls"}
+var chapters = []chapter{
+	{name: "intro", play: intro},
+	{name: "order", play: takeOrder},
+	{name: "brew", play: brew},
+	{name: "receipt", play: receipt},
+	{name: "kitchen", play: kitchen},
+	{name: "logs", play: logs},
+	{name: "finale", play: finale},
+	{name: "teapot", play: teapot, hidden: true},
+}
 
 func main() {
-	setup()
+	speed := flag.Float64("speed", 1, "")
+	fast := flag.Bool("fast", false, "")
+	interactive := flag.Bool("interactive", false, "")
+	only := flag.String("chapter", "", "")
 
-	if !*skipIntro {
-		introScreen()
-		clear()
-	}
+	// PTerm prints the help text too. The flag package calls Usage for
+	// --help and for a flag that it does not know.
+	flag.Usage = usage
 
-	showcase("Structured Logging", 5, func() {
-		logger := pterm.DefaultLogger.
-			WithLevel(pterm.LogLevelTrace)
-
-		logger.Trace("Doing not so important stuff", logger.Args("priority", "super low"))
-
-		time.Sleep(second * 3)
-
-		interestingStuff := map[string]any{
-			"when were crayons invented":  "1903",
-			"what is the meaning of life": 42,
-			"is this interesting":         true,
-		}
-		logger.Debug("This might be interesting", logger.ArgsFromMap(interestingStuff))
-		time.Sleep(second * 3)
-
-		logger.Info("That was actually interesting", logger.Args("such", "wow"))
-		time.Sleep(second * 3)
-		logger.Warn("Oh no, I see an error coming to us!", logger.Args("speed", 88, "measures", "mph"))
-		time.Sleep(second * 3)
-		logger.Error("Damn, here it is!", logger.Args("error", "something went wrong"))
-		time.Sleep(second * 3)
-		logger.Info("But what's really cool is, that you can print very long logs, and PTerm will automatically wrap them for you! Say goodbye to text, that has weird line breaks!", logger.Args("very", "long"))
-	})
-
-	showcase("Progress bar", 2, func() {
-		pb, _ := pterm.DefaultProgressbar.WithTotal(len(pseudoProgramList)).WithTitle("Installing stuff").Start()
-		for i := 0; i < pb.Total; i++ {
-			pb.UpdateTitle("Installing " + pseudoProgramList[i])
-			if pseudoProgramList[i] == "pseudo-minecraft" {
-				pterm.Warning.Println("Could not install pseudo-minecraft\nThe company policy forbids games.")
-			} else {
-				pterm.Success.Println("Installing " + pseudoProgramList[i])
-			}
-			pb.Increment()
-			time.Sleep(second / 2)
-		}
-		pb.Stop()
-	})
-
-	showcase("Spinner", 2, func() {
-		list := pseudoProgramList[7:]
-		spinner, _ := pterm.DefaultSpinner.Start("Installing stuff")
-		for i := 0; i < len(list); i++ {
-			spinner.UpdateText("Installing " + list[i])
-			if list[i] == "pseudo-minecraft" {
-				pterm.Warning.Println("Could not install pseudo-minecraft\nThe company policy forbids games.")
-			} else {
-				pterm.Success.Println("Installing " + list[i])
-			}
-			time.Sleep(second)
-		}
-		spinner.Success()
-	})
-
-	showcase("Live Output", 2, func() {
-		pterm.Info.Println("You can use an Area to display changing output:")
-		pterm.Println()
-		area, _ := pterm.DefaultArea.WithCenter().Start()
-		for i := 0; i < 10; i++ {
-			// Render the current time as big text and swap it into the area in place.
-			str, _ := pterm.DefaultBigText.WithLetters(putils.LettersFromString(time.Now().Format("15:04:05"))).Srender()
-			area.Update(str)
-			time.Sleep(second)
-		}
-		area.Stop()
-	})
-
-	showcase("Tables", 4, func() {
-		for i := 0; i < 3; i++ {
-			pterm.Println()
-		}
-		td := [][]string{
-			{"Library", "Description"},
-			{"PTerm", "Make beautiful CLIs"},
-			{"Testza", "Programmer friendly test framework"},
-			{"Cursor", "Move the cursor around the terminal"},
-		}
-		table, _ := pterm.DefaultTable.WithHasHeader().WithData(td).Srender()
-		boxedTable, _ := pterm.DefaultTable.WithHasHeader().WithData(td).WithBoxed().Srender()
-		pterm.DefaultCenter.Println(table)
-		pterm.DefaultCenter.Println(boxedTable)
-	})
-
-	showcase("TrueColor Support", 7, func() {
-		// Fade blends every character from the start color to the end color over the string.
-		from := pterm.NewRGB(0, 255, 255)
-		to := pterm.NewRGB(255, 0, 255)
-
-		str := "If your terminal has TrueColor support, you can use RGB colors!\nYou can even fade them :)\n\nLorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod tempor invidunt ut labore et dolore magna aliquyam erat, sed diam voluptua. At vero eos et accusam et justo duo dolores et ea rebum. Stet clita kasd gubergren, no sea takimata sanctus est Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod tempor invidunt ut labore et dolore magna aliquyam erat, sed diam voluptua. At vero eos et accusam et justo duo dolores et ea rebum. Stet clita kasd gubergren, no sea takimata sanctus est Lorem ipsum dolor sit amet."
-		strs := strings.Split(str, "")
-
-		var fadeInfo string
-		for i := 0; i < len(str); i++ {
-			fadeInfo += from.Fade(0, float32(len(str)), float32(i), to).Sprint(strs[i])
-		}
-		pterm.DefaultCenter.WithCenterEachLineSeparately().Println(fadeInfo)
-	})
-
-	showcase("Fully Customizable", 2, func() {
-		for i := 0; i < 4; i++ {
-			pterm.Println()
-		}
-		text := "All printers are fully customizable!"
-		area := pterm.DefaultArea.WithCenter()
-		area.Update(pterm.DefaultBox.Sprintln(text))
-		time.Sleep(second)
-		area.Update(pterm.DefaultBox.WithTopPadding(1).Sprintln(text))
-		time.Sleep(second / 3)
-		area.Update(pterm.DefaultBox.WithTopPadding(1).WithBottomPadding(1).Sprintln(text))
-		time.Sleep(second / 3)
-		area.Update(pterm.DefaultBox.WithTopPadding(1).WithBottomPadding(1).WithLeftPadding(1).Sprintln(text))
-		time.Sleep(second / 3)
-		area.Update(pterm.DefaultBox.WithTopPadding(1).WithBottomPadding(1).WithLeftPadding(1).WithRightPadding(1).Sprintln(text))
-		time.Sleep(second / 3)
-		area.Update(pterm.DefaultBox.WithTopPadding(1).WithBottomPadding(1).WithLeftPadding(1).WithRightPadding(1).WithTitle("Some title!").WithTitleTopLeft().Sprintln(text))
-		time.Sleep(second / 3)
-		area.Update(pterm.DefaultBox.WithTopPadding(1).WithBottomPadding(1).WithLeftPadding(1).WithRightPadding(1).WithTitle("Some title!").WithTitleTopCenter().Sprintln(text))
-		time.Sleep(second / 3)
-		area.Update(pterm.DefaultBox.WithTopPadding(1).WithBottomPadding(1).WithLeftPadding(1).WithRightPadding(1).WithTitle("Some title!").WithTitleTopRight().Sprintln(text))
-		time.Sleep(second / 3)
-		area.Update(pterm.DefaultBox.WithTopPadding(1).WithBottomPadding(1).WithLeftPadding(1).WithRightPadding(1).WithTitle("Some title!").WithTitleBottomRight().Sprintln(text))
-		time.Sleep(second / 3)
-		area.Update(pterm.DefaultBox.WithTopPadding(1).WithBottomPadding(1).WithLeftPadding(1).WithRightPadding(1).WithTitle("Some title!").WithTitleBottomCenter().Sprintln(text))
-		time.Sleep(second / 3)
-		area.Update(pterm.DefaultBox.WithTopPadding(1).WithBottomPadding(1).WithLeftPadding(1).WithRightPadding(1).WithTitle("Some title!").WithTitleBottomLeft().Sprintln(text))
-		time.Sleep(second / 3)
-		area.Update(pterm.DefaultBox.WithTopPadding(1).WithBottomPadding(1).WithLeftPadding(1).WithRightPadding(1).WithBoxStyle(pterm.NewStyle(pterm.FgCyan)).Sprintln(text))
-		time.Sleep(second / 5)
-		area.Update(pterm.DefaultBox.WithTopPadding(1).WithBottomPadding(1).WithLeftPadding(1).WithRightPadding(1).WithBoxStyle(pterm.NewStyle(pterm.FgRed)).Sprintln(text))
-		time.Sleep(second / 5)
-		area.Update(pterm.DefaultBox.WithTopPadding(1).WithBottomPadding(1).WithLeftPadding(1).WithRightPadding(1).WithBoxStyle(pterm.NewStyle(pterm.FgGreen)).Sprintln(text))
-		time.Sleep(second / 5)
-		area.Update(pterm.DefaultBox.WithTopPadding(1).
-			WithBottomPadding(1).
-			WithLeftPadding(1).
-			WithRightPadding(1).
-			WithHorizontalString("═").
-			WithVerticalString("║").
-			WithBottomLeftCornerString("╗").
-			WithBottomRightCornerString("╔").
-			WithTopLeftCornerString("╝").
-			WithTopRightCornerString("╚").
-			Sprintln(text))
-		area.Stop()
-	})
-
-	showcase("Themes", 2, func() {
-		pterm.Info.Println("You can change the color theme of PTerm easily to fit your needs!\nThis is the default one:")
-		time.Sleep(second / 2)
-
-		// Print every style of the default theme, each rendered in its own style.
-		v := reflect.ValueOf(pterm.ThemeDefault)
-		typeOfS := v.Type()
-
-		if typeOfS == reflect.TypeOf(pterm.Theme{}) {
-			for i := 0; i < v.NumField(); i++ {
-				field, ok := v.Field(i).Interface().(pterm.Style)
-				if ok {
-					field.Println(typeOfS.Field(i).Name)
-				}
-				time.Sleep(second / 4)
-			}
-		}
-	})
-
-	showcase("And much more!", 3, func() {
-		for i := 0; i < 4; i++ {
-			pterm.Println()
-		}
-		box := pterm.DefaultBox.
-			WithBottomPadding(1).
-			WithTopPadding(1).
-			WithLeftPadding(3).
-			WithRightPadding(3).
-			Sprintf("Have fun exploring %s!", pterm.Cyan("PTerm"))
-		pterm.DefaultCenter.Println(box)
-	})
-}
-
-func setup() {
 	flag.Parse()
-	if *speedup {
-		second = time.Millisecond * 200
+
+	if *fast {
+		*speed = 3
 	}
-}
 
-func introScreen() {
-	ptermLogo, _ := pterm.DefaultBigText.WithLetters(
-		putils.LettersFromStringWithStyle("P", pterm.NewStyle(pterm.FgLightCyan)),
-		putils.LettersFromStringWithStyle("Term", pterm.NewStyle(pterm.FgLightMagenta))).
-		Srender()
+	play := shownChapters()
+	if *only != "" {
+		play = chaptersNamed(*only)
+	}
 
-	pterm.DefaultCenter.Print(ptermLogo)
+	if len(play) == 0 {
+		pterm.Error.WithHint("Run with --help to see the chapters").Printf("there is no chapter %q", *only)
+		os.Exit(2)
+	}
 
-	section.Println("PTDP - PTerm Demo Program")
+	// An output hides debug lines until WithDebug turns them on. A program
+	// does that for a --verbose flag. The demo shows them.
+	pterm.SetDefault(pterm.Default().WithDebug(true))
 
-	fmt.Println()
+	p := newPlayer(*speed, *interactive)
+	defer p.close()
 
-	pterm.Info.Println("This animation was generated with the latest version of PTerm!" +
-		"\nPTerm works on nearly every terminal and operating system." +
-		"\nIt's super easy to use!" +
-		"\nIf you want, you can customize everything :)" +
-		"\nYou can see the code of this demo in the " + pterm.LightMagenta("./_examples/demo") + " directory." +
-		"\n" +
-		"\nThis demo was updated at: " + pterm.Green(time.Now().Format("02 Jan 2006 - 15:04:05 MST")))
-	pterm.Println()
-	introSpinner, _ := pterm.DefaultSpinner.WithShowTimer(false).WithRemoveWhenDone(true).Start("Waiting for 15 seconds...")
-	time.Sleep(second)
-	for i := 14; i > 0; i-- {
-		if i > 1 {
-			introSpinner.UpdateText("Waiting for " + strconv.Itoa(i) + " seconds...")
-		} else {
-			introSpinner.UpdateText("Waiting for " + strconv.Itoa(i) + " second...")
+	st := newStage(p)
+	defer st.close()
+	o := defaultOrder()
+
+	for _, c := range play {
+		err := c.play(st, &o)
+
+		// A canceled or interrupted prompt prints its own line, so the
+		// show ends without an error block.
+		if errors.Is(err, pterm.ErrCanceled) || errors.Is(err, pterm.ErrInterrupted) {
+			return
 		}
-		time.Sleep(second)
+
+		if err != nil {
+			pterm.Error.Println(err)
+			os.Exit(1)
+		}
 	}
-	introSpinner.Stop()
 }
 
-func clear() {
-	print("\033[H\033[2J")
+func shownChapters() []chapter {
+	var shown []chapter
+
+	for _, c := range chapters {
+		if !c.hidden {
+			shown = append(shown, c)
+		}
+	}
+
+	return shown
 }
 
-func showcase(title string, seconds int, content func()) {
-	section.Println(title)
-	pterm.Println()
-	time.Sleep(second / 2)
-	content()
-	time.Sleep(second * time.Duration(seconds))
-	print("\033[H\033[2J")
+func chaptersNamed(name string) []chapter {
+	for _, c := range chapters {
+		if c.name == name {
+			return []chapter{c}
+		}
+	}
+
+	return nil
+}
+
+// usage prints the flags as definitions: the flag on the left and what
+// it does on the right.
+func usage() {
+	names := make([]string, 0, len(chapters))
+	for _, c := range shownChapters() {
+		names = append(names, c.name)
+	}
+
+	pterm.NewSection("brewctl, a tour of PTerm",
+		"The demo plays by itself. Press ctrl+c to stop it at any time.",
+		pterm.NewDefinitions([]pterm.Pair{
+			{Key: "--interactive", Value: "Answer the prompts yourself. Without it, a script types the answers."},
+			{Key: "--fast", Value: "Play three times as fast."},
+			{Key: "--speed <factor>", Value: "Play at this speed. 2 is twice as fast, and 0.5 is half as fast. The default is 1."},
+			{Key: "--chapter <name>", Value: "Play one chapter: " + strings.Join(names, ", ") + "."},
+		}),
+	).WithHint("go run ./_examples/demo/demo [flags]").Render()
 }

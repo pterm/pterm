@@ -1,3 +1,5 @@
+// Command fullscreen-center shows a fullscreen area with its content in the
+// middle of the terminal. Pick it for a splash screen or a big clock.
 package main
 
 import (
@@ -7,16 +9,22 @@ import (
 )
 
 func main() {
-	// Fullscreen takes over the whole terminal; WithCenter centers the
-	// content within it.
-	area, _ := pterm.DefaultArea.WithFullscreen().WithCenter().Start()
+	area := pterm.NewArea().WithFullscreen(true).WithCenter(true).Start()
 
-	// Each Update redraws the area in place instead of appending new lines.
-	for i := range 5 {
-		area.Update(pterm.Sprintf("Current count: %d\nAreas can update their content dynamically!", i))
-		time.Sleep(time.Second)
+	// A deferred Stop gives the terminal its screen back however main
+	// returns.
+	defer area.Stop()
+
+	steps := []string{"Checking the cluster", "Pulling acme/api:1.4.2", "Starting 3 replicas", "Routing traffic"}
+
+	for i, step := range steps {
+		area.Update(
+			pterm.Primary("acme deploy"),
+			"",
+			step,
+			pterm.Muted("step ", i+1, " of ", len(steps)),
+		)
+
+		time.Sleep(1200 * time.Millisecond)
 	}
-
-	// Stop clears the area and restores the terminal.
-	area.Stop()
 }

@@ -1,0 +1,64 @@
+name: PR labels
+
+# Labels a pull request from its Conventional Commit title, so the release
+# notes in .github/release.yml can group it. pull_request_target gives the
+# write token needed for labels on fork pull requests; this workflow checks
+# out nothing and runs no third-party action, and the title reaches the
+# script only as an environment variable.
+on:
+  pull_request_target:
+    types: [opened, edited, reopened]
+
+concurrency:
+  group: pr-labels-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  label:
+    name: Label
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      NUMBER: ${{ github.event.pull_request.number }}
+      TITLE: ${{ github.event.pull_request.title }}
+    steps:
+      - name: Apply labels from the title
+        run: |
+          type_re='^([a-z]+)(\([^)]*\))?(!)?: '
+          want=()
+          if [[ "$TITLE" =~ $type_re ]]; then
+            case "${BASH_REMATCH[1]}" in
+              feat) want+=(feature) ;;
+              fix) want+=(fix) ;;
+            esac
+            if [[ -n "${BASH_REMATCH[3]}" ]]; then
+              want+=(breaking)
+            fi
+          fi
+
+          current="$(gh api "repos/$REPO/issues/$NUMBER/labels" --jq '.[].name')"
+          for label in feature fix breaking; do
+            has=false
+            grep -qx "$label" <<< "$current" && has=true
+            if [[ " ${want[*]} " == *" $label "* ]]; then
+              [[ $has == true ]] || gh api --silent -X POST "repos/$REPO/issues/$NUMBER/labels" -f "labels[]=$label"
+            elif [[ $has == true ]]; then
+              gh api --silent -X DELETE "repos/$REPO/issues/$NUMBER/labels/$label"
+            fi
+          done
+
+          {
+            echo "### PR labels"
+            echo
+            echo "Labels from the title: ${want[*]:-none}"
+          } >> "$GITHUB_STEP_SUMMARY"

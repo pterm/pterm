@@ -1,0 +1,6 @@
+␛[38;2;80;83;87mName␛[39m␛[0m   api
+␛[38;2;80;83;87mConfigured in ~/.config/acme␛[39m
+␛[38;2;80;83;87mPort␛[39m␛[0m   8080
+
+Restart the service to apply changes.
+

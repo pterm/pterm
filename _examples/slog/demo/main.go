@@ -1,30 +1,24 @@
+// Command demo shows the records of log/slog printed by PTerm.
 package main
 
 import (
+	"errors"
 	"log/slog"
+	"time"
 
 	"github.com/pterm/pterm"
 )
 
 func main() {
-	// PTerm's logger can act as a handler for the standard library's slog
-	// package, so existing slog code gets styled output for free.
-	handler := pterm.NewSlogHandler(&pterm.DefaultLogger)
-	logger := slog.New(handler)
+	// Debug records are dropped unless the minimum level lets them through.
+	slog.SetDefault(slog.New(pterm.NewLogHandler().WithMinLevel(slog.LevelDebug)))
 
-	// The PTerm logger decides which levels are shown. Its default level is
-	// Info, so this debug message is dropped.
-	logger.Debug("This is a debug message that won't show")
+	slog.Info("Server listening", "addr", ":8080", "env", "production")
+	slog.Debug("Cache warmed", "entries", 1284, "took", 1240*time.Millisecond)
+	slog.Warn("Slow query", "table", "orders", "duration", 2400*time.Millisecond)
+	slog.Error("Connection lost", "err", errors.New("dial tcp 10.0.0.4:5432: i/o timeout"), "retry", 3)
 
-	// Lowering the level on the PTerm logger takes effect immediately.
-	pterm.DefaultLogger.Level = pterm.LogLevelDebug
-
-	logger.Debug("This is a debug message", "changedLevel", true)
-	logger.Info("This is an info message")
-	logger.Warn("This is a warning message")
-	logger.Error("This is an error message")
-
-	// Attributes bound with With are printed on every record of the derived
-	// logger, and chained With calls add to them.
-	logger.With("request_id", "abc123").With("user", "alice").Info("Request handled")
+	// Groups and attributes bound with With print as dotted keys.
+	req := slog.Default().WithGroup("http").With("method", "GET", "path", "/api/orders")
+	req.Info("Request served", "status", 200, "took", 42*time.Millisecond)
 }

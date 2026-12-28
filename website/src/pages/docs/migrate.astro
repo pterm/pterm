@@ -1,0 +1,23 @@
+---
+import { getEntry, render } from 'astro:content';
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import { migration, site } from '../../data/site.ts';
+
+const entry = await getEntry('guides', 'migration');
+if (!entry?.rendered) throw new Error('MIGRATION.md is missing');
+
+const { headings } = await render(entry);
+
+/** The page has a title of its own, and links to files of the repository go to GitHub. */
+const html = entry.rendered.html
+	.replace(/^.*?<\/h1>(?:<a [^>]*>.*?<\/a><\/div>)?/s, '')
+	.replace(/<!--.*?-->/gs, '')
+	.replace(/<a href="(?!https?:|#)([^"]+)"/g, `<a href="${site.repository}/blob/main/$1"`);
+---
+
+<StarlightPage
+	frontmatter={{ ...migration, editUrl: `${site.repository}/edit/main/MIGRATION.md` }}
+	headings={headings.filter(({ depth }) => depth > 1)}
+>
+	<Fragment set:html={html} />
+</StarlightPage>

@@ -1,0 +1,6 @@
+␛[38;2;35;206;197m--env <name>␛[39m␛[0m     Environment to deploy to. Defaults to the one named in
+                 acme.toml.
+␛[38;2;35;206;197m--replicas <n>␛[39m␛[0m   Number of instances to run. The rollout replaces them one at a
+                 time, so a single replica means a short gap in service.
+␛[38;2;35;206;197m-y, --yes␛[39m␛[0m        Answer every confirmation with yes.
+
