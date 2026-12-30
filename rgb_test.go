@@ -2,7 +2,6 @@ package pterm_test
 
 import (
 	"errors"
-	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -46,7 +45,8 @@ func TestNewRGBFromHEX(t *testing.T) {
 		{hex: "faba0x", want: pterm.ErrHexCodeIsInvalid},
 		{hex: "faba", want: pterm.ErrHexCodeIsInvalid},
 		{hex: "#faba", want: pterm.ErrHexCodeIsInvalid},
-		{hex: "fax", want: strconv.ErrSyntax},
+		{hex: "fax", want: pterm.ErrHexCodeIsInvalid},
+		{hex: "-10000", want: pterm.ErrHexCodeIsInvalid},
 	}
 	for _, test := range testsFail {
 		t.Run(test.hex, func(t *testing.T) {

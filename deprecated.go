@@ -138,9 +138,15 @@ func NewRGBFromHEX(hex string) (RGB, error) {
 		return RGB{}, ErrHexCodeIsInvalid
 	}
 
+	for _, c := range hex {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return RGB{}, ErrHexCodeIsInvalid
+		}
+	}
+
 	i64, err := strconv.ParseInt(hex, 16, 32)
 	if err != nil {
-		return RGB{}, err
+		return RGB{}, ErrHexCodeIsInvalid
 	}
 
 	c := int(i64)

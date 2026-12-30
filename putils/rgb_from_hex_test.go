@@ -49,11 +49,11 @@ func TestRGBFromHEXInvalidLength(t *testing.T) {
 }
 
 func TestRGBFromHEXInvalidDigits(t *testing.T) {
-	for _, hex := range []string{"zzzzzz", "#gggggg", "12345x"} {
+	for _, hex := range []string{"zzzzzz", "#gggggg", "12345x", "-10000", "+ff000"} {
 		t.Run(hex, func(t *testing.T) {
 			rgb, err := RGBFromHEX(hex)
 
-			assert.Error(t, err)
+			assert.ErrorIs(t, err, pterm.ErrHexCodeIsInvalid)
 			assert.Equal(t, pterm.RGB{}, rgb)
 		})
 	}

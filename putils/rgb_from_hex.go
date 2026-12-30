@@ -22,9 +22,15 @@ func RGBFromHEX(hex string) (pterm.RGB, error) {
 		return pterm.RGB{}, pterm.ErrHexCodeIsInvalid
 	}
 
+	for _, c := range hex {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return pterm.RGB{}, pterm.ErrHexCodeIsInvalid
+		}
+	}
+
 	i64, err := strconv.ParseInt(hex, 16, 32)
 	if err != nil {
-		return pterm.RGB{}, err
+		return pterm.RGB{}, pterm.ErrHexCodeIsInvalid
 	}
 
 	c := int(i64)
